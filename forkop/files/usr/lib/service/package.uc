@@ -9,6 +9,7 @@ let uci = require("core.uci");
 let singbox_constants = require("singbox.constants");
 
 const FIREWALL_INPUT_MARKER = "forkop: TPROXY traffic";
+const FIREWALL_OUTPUT_MARKER = "forkop: raw TCP traffic";
 // sing-box keeps the lists of its rule sets and subscriptions in the cache path plus this suffix.
 const CORE_CACHE_LISTS_SUFFIX = ".rule-sets";
 
@@ -18,6 +19,7 @@ let paths = {
     was_running: "/tmp/forkop-package-was-running",
     firewall_init: "/etc/init.d/firewall",
     firewall_input_include: "/usr/share/nftables.d/chain-pre/input/forkop.nft",
+    firewall_output_include: "/usr/share/nftables.d/chain-pre/output/forkop.nft",
     rpcd_init: "/etc/init.d/rpcd",
     luci_index_cache: [ "/var/luci-indexcache*", "/tmp/luci-indexcache*" ],
     runtime: [ "/var/run/forkop", "/var/run/forkop.internal-config-change" ],
@@ -30,16 +32,25 @@ function exists(path) {
     return fs.stat(path) != null;
 }
 
-// fw4 reads /usr/share/nftables.d only while it builds its ruleset, so the shipped input accept
-// stays out of a running firewall until something reloads it.
-function load_firewall_input_include() {
-    if (!exists(paths.firewall_input_include) || !exists(paths.firewall_init))
+// fw4 reads the shipped includes only while it builds its ruleset.
+function load_firewall_includes() {
+    if (!exists(paths.firewall_init))
         return;
-    let chain = exec.output([ "nft", "list", "chain", "inet", "fw4", "input" ]);
-    if (chain == null || trim(chain) == "" || index(chain, FIREWALL_INPUT_MARKER) >= 0)
+    for (let include in [
+        { path: paths.firewall_input_include, chain: "input", marker: FIREWALL_INPUT_MARKER },
+        { path: paths.firewall_output_include, chain: "output", marker: FIREWALL_OUTPUT_MARKER }
+    ]) {
+        if (!exists(include.path))
+            continue;
+        let chain = exec.output([ "nft", "list", "chain", "inet", "fw4", include.chain ]);
+        if (chain == null || trim(chain) == "")
+            return;
+        if (index(chain, include.marker) >= 0)
+            continue;
+        if (!exec.ok([ paths.firewall_init, "reload" ]))
+            exec.log("warn", "Failed to reload the firewall; reload it by hand so that it accepts Forkop's traffic");
         return;
-    if (!exec.ok([ paths.firewall_init, "reload" ]))
-        exec.log("warn", "Failed to reload the firewall; reload it by hand so that its input chain accepts Forkop's traffic");
+    }
 }
 
 // The state service holds the library in memory, so an install restarts it.
@@ -88,13 +99,13 @@ function prerm(action) {
     return name_removed ? 0 : 1;
 }
 
-// The firewall include lets an isolated zone reach the TPROXY inbound, so it loads before the
-// service comes back. The logged version tells which release wrote the lines after it.
+// Load the TPROXY and raw TCP firewall accepts before the service comes back.
+// The logged version tells which release wrote the lines after it.
 function postinst() {
     exec.log("info", "Installed Forkop " + constants.FORKOP_VERSION);
     bytecode.invalidate_validation_stamp();
     restart_state_service();
-    load_firewall_input_include();
+    load_firewall_includes();
     if (!exists(paths.was_running))
         return 0;
     if (!exec.ok([ paths.init, "start" ]))

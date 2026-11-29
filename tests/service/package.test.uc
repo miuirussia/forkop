@@ -13,19 +13,21 @@ let init = dir + "/forkop-init";
 let state_init = dir + "/forkop-state";
 let firewall_init = dir + "/firewall";
 let include = dir + "/forkop.nft";
+let output_include = dir + "/forkop-output.nft";
 
 pkg.paths.init = init;
 pkg.paths.state_service_init = state_init;
 pkg.paths.was_running = dir + "/was-running";
 pkg.paths.firewall_init = firewall_init;
 pkg.paths.firewall_input_include = include;
+pkg.paths.firewall_output_include = output_include;
 pkg.paths.rpcd_init = dir + "/rpcd";
 pkg.paths.luci_index_cache = [ dir + "/luci-indexcache*" ];
 pkg.paths.runtime = [ dir + "/run", dir + "/internal-change" ];
 pkg.paths.cache = dir + "/default/cache.db";
 pkg.paths.core_workdir = dir + "/default-core";
 nft.paths.rt_tables = dir + "/rt_tables";
-for (let path in [ state_init, firewall_init, include, pkg.paths.rpcd_init ])
+for (let path in [ state_init, firewall_init, include, output_include, pkg.paths.rpcd_init ])
     fs.writefile(path, "");
 
 const RT_TABLES = "100 main\n105 forkop\n1105 forkopx\n200 custom\n";
@@ -121,23 +123,35 @@ t.test("postinst starts again only what the upgrade stopped", () => {
     fs.unlink(pkg.paths.was_running);
 });
 
-t.test("postinst loads the firewall include into a running firewall that lacks it, and nowhere else", () => {
+t.test("postinst loads both firewall includes into a running firewall that lacks either", () => {
     let chain_without = "chain input {\n\tiif \"lo\" accept\n}\n";
     let chain_with = "chain input {\n" + fs.readfile(repo.path("forkop/files/usr/share/nftables.d/chain-pre/input/forkop.nft")) + "}\n";
-    function reloads(nft_reply, reload_status) {
-        let result = run(() => pkg.postinst(), [ [ "nft list chain", nft_reply ], [ firewall_init + " reload", { status: reload_status ?? 0 } ] ]);
+    let output_with = "chain output {\n" + fs.readfile(repo.path("forkop/files/usr/share/nftables.d/chain-pre/output/forkop.nft")) + "}\n";
+    function reloads(nft_reply, reload_status, output_reply) {
+        let result = run(() => pkg.postinst(), [
+            [ "nft list chain inet fw4 input", nft_reply ],
+            [ "nft list chain inet fw4 output", output_reply ?? { stdout: output_with } ],
+            [ firewall_init + " reload", { status: reload_status ?? 0 } ]
+        ]);
         return filter(result.commands, (line) => line == firewall_init + " reload" || substr(line, 0, 32) == "logger -t forkop -p user.warning");
     }
 
     t.eq(reloads({ stdout: chain_without }), [ firewall_init + " reload" ]);
-    t.eq(reloads({ stdout: chain_with }), [], "a firewall already carrying the accept is left alone");
+    t.eq(reloads({ stdout: chain_with }, 0, { stdout: "chain output {}" }), [ firewall_init + " reload" ],
+        "an upgrade from the input-only include also loads the raw TCP accept");
+    t.eq(reloads({ stdout: chain_with }), [], "a firewall already carrying both accepts is left alone");
     t.eq(reloads({ status: 1 }), [], "a firewall the user keeps stopped is not started");
+    t.eq(reloads({ stdout: chain_with }, 0, { status: 1 }), [], "an absent output chain does not start a stopped firewall");
     t.eq(reloads({ stdout: chain_without }, 1), [ firewall_init + " reload",
-        "logger -t forkop -p user.warning [warn] Failed to reload the firewall; reload it by hand so that its input chain accepts Forkop's traffic" ]);
+        "logger -t forkop -p user.warning [warn] Failed to reload the firewall; reload it by hand so that it accepts Forkop's traffic" ]);
 
     fs.unlink(include);
+    t.eq(reloads({ stdout: chain_without }, 0, { stdout: "chain output {}" }), [ firewall_init + " reload" ],
+        "the output include can load independently");
+    fs.unlink(output_include);
     t.eq(reloads({ stdout: chain_without }), [], "without the shipped include there is nothing to load");
     fs.writefile(include, "");
+    fs.writefile(output_include, "");
 });
 
 t.test("the LuCI app starts the state service on install and stops it on removal", () => {

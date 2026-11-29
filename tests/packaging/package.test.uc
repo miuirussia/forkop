@@ -106,11 +106,13 @@ t.test("every postinst migrates the configuration, then runs its hook with the c
     t.eq(calls, 4, "the feed postinst, the IPK postinst and the two APK upgrade paths");
 });
 
-t.test("both packagers install the reset configuration and the fw4 include", () => {
+t.test("both packagers install the reset configuration and both fw4 includes", () => {
     t.contains(MAKEFILE, "./files/etc/config/forkop $(1)/usr/share/forkop/default-config");
     t.contains(BUILD_SH, "forkop/files/etc/config/forkop\" \"$output_root/usr/share/forkop/default-config\"");
     t.contains(MAKEFILE, "./files/usr/share/nftables.d/chain-pre/input/forkop.nft $(1)/usr/share/nftables.d/chain-pre/input/forkop.nft");
     t.contains(BUILD_SH, "\"$output_root/usr/share/nftables.d/chain-pre/input/forkop.nft\"");
+    t.contains(MAKEFILE, "./files/usr/share/nftables.d/chain-pre/output/forkop.nft $(1)/usr/share/nftables.d/chain-pre/output/forkop.nft");
+    t.contains(BUILD_SH, "\"$output_root/usr/share/nftables.d/chain-pre/output/forkop.nft\"");
 });
 
 t.test("a sysupgrade keeps the Tailscale identities, which no UCI option holds", () => {

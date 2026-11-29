@@ -1,0 +1,5 @@
+# Raw TCP desync packets can intentionally fail conntrack validation. Accept
+# locally generated TCP with Forkop's bypass mark before fw4's zone rules drop
+# invalid packets to prevent NAT leakage. Forwarded traffic stays subject to
+# those rules, and unmarked output keeps the configured firewall policy.
+meta mark & 0x08000000 == 0x08000000 ct state invalid meta l4proto tcp counter accept comment "forkop: raw TCP traffic"

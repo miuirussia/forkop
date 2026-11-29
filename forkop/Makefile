@@ -77,6 +77,8 @@ define Package/forkop/install
 
 	$(INSTALL_DIR) $(1)/usr/share/nftables.d/chain-pre/input
 	$(INSTALL_DATA) ./files/usr/share/nftables.d/chain-pre/input/forkop.nft $(1)/usr/share/nftables.d/chain-pre/input/forkop.nft
+	$(INSTALL_DIR) $(1)/usr/share/nftables.d/chain-pre/output
+	$(INSTALL_DATA) ./files/usr/share/nftables.d/chain-pre/output/forkop.nft $(1)/usr/share/nftables.d/chain-pre/output/forkop.nft
 
 	$(INSTALL_DIR) $(1)/lib/upgrade/keep.d
 	$(INSTALL_DATA) ./files/lib/upgrade/keep.d/forkop $(1)/lib/upgrade/keep.d/forkop
