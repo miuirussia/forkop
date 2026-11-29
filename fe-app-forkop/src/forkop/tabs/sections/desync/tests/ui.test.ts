@@ -26,6 +26,7 @@ class NodeStub {
   value = '';
   textContent = '';
   disabled = false;
+  checked = false;
   hidden = false;
   isConnected = true;
   validity = { badInput: false };
@@ -84,6 +85,9 @@ class NodeStub {
   }
   reportValidity() {
     return true;
+  }
+  querySelectorAll(selector: string) {
+    return nodes(this).filter((node) => node.tag === selector);
   }
 }
 function nodes(root: NodeStub): NodeStub[] {
@@ -176,6 +180,335 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 describe('Desync editor and tuner', () => {
+  it('offers only applicable catalogue profiles and drops ineligible selections when the transport changes', () => {
+    const { root, source } = editor();
+    const before = source.value;
+    const checkboxes = () =>
+      nodes(root).filter((node) => node.attrs.type === 'checkbox');
+    expect(checkboxes().some((node) => node.value === 'GT1')).toBe(false);
+    const split = checkboxes().find((node) => node.value === 'split')!;
+    split.checked = true;
+    split.dispatchEvent(new Event('change'));
+    field(root, 'Protocol').change('http');
+    expect(checkboxes().find((node) => node.value === 'split')?.checked).toBe(
+      true,
+    );
+    field(root, 'Search candidate profiles').change('no matches');
+    field(root, 'Search candidate profiles').dispatchEvent(new Event('input'));
+    field(root, 'Protocol').change('quic');
+    expect(button(root, 'Use selected profiles').disabled).toBe(true);
+    field(root, 'Search candidate profiles').change('');
+    field(root, 'Search candidate profiles').dispatchEvent(new Event('input'));
+    expect(checkboxes().map((node) => node.value)).toEqual([
+      'GT1',
+      'GT2',
+      'GT3',
+      'GT4',
+    ]);
+    checkboxes()[0].checked = true;
+    checkboxes()[0].dispatchEvent(new Event('change'));
+    field(root, 'Protocol').change('tls');
+    expect(button(root, 'Use selected profiles').disabled).toBe(true);
+    expect(checkboxes().find((node) => node.value === 'split')?.checked).toBe(
+      false,
+    );
+    field(root, 'Protocol').change('quic');
+    expect(checkboxes().every((node) => !node.checked)).toBe(true);
+    expect(source.value).toBe(before);
+  });
+
+  it.each([
+    ['tls', 'quic', 'split', 'GT1'],
+    ['quic', 'tls', 'GT1', 'split'],
+  ])(
+    'refuses stale catalogue candidates after changing %s to %s and permits a matching replacement',
+    async (from, to, previous, next) => {
+      const { root, source } = editor();
+      const before = source.value;
+      field(root, 'Protocol').change(from);
+      const split = nodes(root).find(
+        (node) => node.attrs.type === 'checkbox' && node.value === previous,
+      )!;
+      split.checked = true;
+      split.dispatchEvent(new Event('change'));
+      button(root, 'Use selected profiles').click();
+      field(root, 'Protocol').change(to);
+      field(root, 'Test target').value = 'example.org:443';
+      button(root, 'Find a strategy').click();
+      await settle();
+      expect(desyncApi.start).not.toHaveBeenCalled();
+      expect(
+        nodes(root).some(
+          (node) => node.textContent === 'Enter candidates for this protocol',
+        ),
+      ).toBe(true);
+      const gt = nodes(root).find(
+        (node) => node.attrs.type === 'checkbox' && node.value === next,
+      )!;
+      gt.checked = true;
+      gt.dispatchEvent(new Event('change'));
+      button(root, 'Use selected profiles').click();
+      vi.mocked(desyncApi.start).mockResolvedValueOnce({
+        id: '1-2-3',
+        state: 'completed',
+        results: [],
+      });
+      button(root, 'Find a strategy').click();
+      await settle();
+      expect(desyncApi.start).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          protocol: to,
+          candidates: [{ preset: next, auto_tune: false }],
+        }),
+      );
+      expect(source.value).toBe(before);
+    },
+  );
+
+  it('keeps an explicitly enabled TCP mechanism in a manually overridden UDP profile', async () => {
+    const { root, source } = editor();
+    const before = source.value;
+    const options = { preset: 'GT1', mode: 'split', auto_tune: false };
+    field(root, 'Candidates (JSON array; empty uses protocol defaults)').value =
+      JSON.stringify([options]);
+    field(root, 'Test target').value = 'example.org:443';
+    vi.mocked(desyncApi.start).mockResolvedValueOnce({
+      id: '1-2-3',
+      state: 'completed',
+      results: [],
+    });
+    button(root, 'Find a strategy').click();
+    await settle();
+    expect(desyncApi.start).toHaveBeenCalledWith(
+      expect.objectContaining({ protocol: 'tls', candidates: [options] }),
+    );
+    expect(source.value).toBe(before);
+  });
+
+  it('pages and searches the candidate catalogue while keeping selections across filters', () => {
+    const { root, source } = editor();
+    const before = source.value;
+    const checkboxes = () =>
+      nodes(root).filter((node) => node.attrs.type === 'checkbox');
+    expect(checkboxes()).toHaveLength(30);
+    const first = checkboxes()[0];
+    first.checked = true;
+    first.dispatchEvent(new Event('change'));
+    button(root, 'Show more profiles').click();
+    expect(checkboxes()).toHaveLength(60);
+    const search = field(root, 'Search candidate profiles');
+    search.value = 'zapret-484';
+    search.dispatchEvent(new Event('input'));
+    expect(checkboxes()).toHaveLength(1);
+    checkboxes()[0].checked = true;
+    checkboxes()[0].dispatchEvent(new Event('change'));
+    field(root, 'Profile family').change('1');
+    expect(checkboxes()).toHaveLength(0);
+    button(root, 'Use selected profiles').click();
+    expect(
+      JSON.parse(
+        field(root, 'Candidates (JSON array; empty uses protocol defaults)')
+          .value,
+      ),
+    ).toEqual([
+      { preset: first.value, auto_tune: false },
+      { preset: 'zapret-484', auto_tune: false },
+    ]);
+    expect(source.value).toBe(before);
+  });
+
+  it('enforces candidate selection limits without dropping selected profiles', () => {
+    const { root } = editor(undefined, {
+      probe_limits: { candidates: 2, repetitions: 3 },
+    });
+    const checkboxes = nodes(root).filter(
+      (node) => node.attrs.type === 'checkbox',
+    );
+    for (const input of checkboxes.slice(0, 2)) {
+      input.checked = true;
+      input.dispatchEvent(new Event('change'));
+    }
+    expect(checkboxes[2].disabled).toBe(true);
+    expect(checkboxes[0].disabled).toBe(false);
+    checkboxes[0].checked = false;
+    checkboxes[0].dispatchEvent(new Event('change'));
+    expect(checkboxes[2].disabled).toBe(false);
+  });
+
+  it('fills a broader candidate set with representatives from every available family', async () => {
+    const { root } = editor();
+    button(root, 'Use a sample of profile families').click();
+    await settle();
+    const candidates = JSON.parse(
+      field(root, 'Candidates (JSON array; empty uses protocol defaults)')
+        .value,
+    );
+    expect(candidates).toHaveLength(29);
+    expect(
+      new Set(
+        candidates
+          .map(
+            (candidate: { preset: string }) =>
+              desyncSupport.preset_descriptions.find(
+                (entry: DesyncPreset) => entry.name === candidate.preset,
+              )?.family,
+          )
+          .filter(Boolean),
+      ).size,
+    ).toBe(23);
+  });
+
+  it('pages and filters a large result set without losing the matching strategy', async () => {
+    const { root } = editor();
+    vi.mocked(desyncApi.start).mockResolvedValueOnce({
+      id: '1-2-3',
+      state: 'completed',
+      results: Array.from({ length: 32 }, (_, candidate) => ({
+        candidate,
+        options: { preset: `zapret-${candidate + 1}` },
+        success: candidate % 2 === 0,
+      })),
+    });
+    field(root, 'Test target').value = 'example.org:443';
+    button(root, 'Find a strategy').click();
+    await settle();
+    const cards = () =>
+      nodes(root).filter((node) => node.attrs.class === 'fkp-desync__result');
+    expect(cards()).toHaveLength(8);
+    expect(
+      nodes(cards()[0]).find((node) => node.tag === 'details')?.attrs.open,
+    ).toBeUndefined();
+    button(root, 'Next results').click();
+    expect(cards()).toHaveLength(8);
+    field(root, 'Show results').change('failed');
+    expect(
+      cards().every((card) => button(card, 'Use this strategy').disabled),
+    ).toBe(true);
+    const search = field(root, 'Search test results');
+    search.value = 'zapret-32';
+    search.dispatchEvent(new Event('input'));
+    expect(cards()).toHaveLength(1);
+    expect(
+      nodes(cards()[0]).find((node) => node.tag === 'pre')?.textContent,
+    ).toContain('zapret-32');
+  });
+  it('starts Adaptive with one learning strategy and separate SNI/Host overrides', async () => {
+    const { root } = editor();
+    vi.mocked(desyncApi.start).mockResolvedValueOnce({
+      id: '1-2-3',
+      state: 'completed',
+      results: [],
+    });
+    field(root, 'Probe mode').change('adaptive');
+    field(root, 'Protocol').change('http');
+    field(root, 'Test target').value = 'https://192.0.2.1/';
+    field(root, 'Server name (SNI)').value = 'example.org';
+    field(root, 'HTTP Host override').value = 'www.example.org';
+    button(root, 'Find a strategy').click();
+    await settle();
+    expect(desyncApi.start).toHaveBeenCalledWith(
+      expect.objectContaining({
+        probe_mode: 'adaptive',
+        protocol: 'http',
+        sni: 'example.org',
+        http_host: 'www.example.org',
+        candidates: [{ preset: 'auto', auto_tune: true }],
+      }),
+    );
+  });
+
+  it('tests the current Adaptive form without flattening its retry options', async () => {
+    const { root } = editor();
+    field(root, 'Probe mode').change('adaptive');
+    button(root, 'Test the current form strategy').click();
+    await settle();
+    expect(desyncApi.custom).not.toHaveBeenCalled();
+    expect(
+      JSON.parse(
+        field(root, 'Candidates (JSON array; empty uses protocol defaults)')
+          .value,
+      ),
+    ).toEqual([
+      expect.objectContaining({
+        auto_tune: true,
+        adaptive: { max_attempts: 2 },
+      }),
+    ]);
+  });
+
+  it('rejects Adaptive over QUIC before starting a job', async () => {
+    const { root } = editor();
+    field(root, 'Probe mode').change('adaptive');
+    field(root, 'Protocol').change('quic');
+    field(root, 'Test target').value = 'example.org:443';
+    button(root, 'Find a strategy').click();
+    await settle();
+    expect(desyncApi.start).not.toHaveBeenCalled();
+    expect(
+      nodes(root).some((node) => node.textContent.includes('TCP-only')),
+    ).toBe(true);
+  });
+
+  it('keeps direct Sweep results as a baseline and copies only successful desync candidates', async () => {
+    const { root } = editor();
+    vi.mocked(desyncApi.start).mockResolvedValueOnce({
+      id: '1-2-3',
+      state: 'completed',
+      improved_over_direct: true,
+      results: [
+        {
+          candidate: -1,
+          options: { mode: 'none' },
+          baseline: true,
+          success: true,
+        },
+        {
+          candidate: 0,
+          options: { mode: 'split', auto_tune: false },
+          selected: true,
+          success: true,
+        },
+      ],
+    });
+    field(root, 'Probe mode').change('sweep');
+    field(root, 'Test target').value = 'example.org:443';
+    button(root, 'Find a strategy').click();
+    await settle();
+    expect(desyncApi.start).toHaveBeenCalledWith(
+      expect.objectContaining({ probe_mode: 'sweep' }),
+    );
+    const choices = nodes(root).filter(
+      (node) =>
+        node.tag === 'button' && node.textContent === 'Use this strategy',
+    );
+    expect(choices.map((node) => node.disabled)).toEqual([true, false]);
+    expect(
+      nodes(root).some((node) =>
+        node.textContent.includes('improved reliability'),
+      ),
+    ).toBe(true);
+  });
+
+  it('hides unsupported modes for older cores and discards HTTP Host after changing protocol', async () => {
+    const legacy = editor(['tls', 'http'], { probe_modes: undefined });
+    expect(field(legacy.root, 'Probe mode')).toBeUndefined();
+    const { root } = editor();
+    vi.mocked(desyncApi.start).mockResolvedValueOnce({
+      id: '1-2-3',
+      state: 'completed',
+      results: [],
+    });
+    field(root, 'Protocol').change('http');
+    field(root, 'HTTP Host override').value = 'example.org';
+    field(root, 'Protocol').change('tls');
+    field(root, 'Test target').value = 'example.org:443';
+    button(root, 'Find a strategy').click();
+    await settle();
+    expect(desyncApi.start).toHaveBeenCalledWith(
+      expect.not.objectContaining({ http_host: expect.anything() }),
+    );
+  });
+
   it.each([
     'mode=fake_split auto_tune=false',
     '{"strategy":"mode=fake_split","auto_tune":false}',
@@ -1700,7 +2033,11 @@ describe('Desync editor and tuner', () => {
       'Successful probes': '100%',
       Speed: 'Not measured',
     });
-    const details = nodes(card).find((node) => node.tag === 'details')!;
+    const details = nodes(card).find(
+      (node) =>
+        node.tag === 'details' &&
+        nodes(node).some((child) => child.tag === 'pre'),
+    )!;
     expect(details.attrs.open).toBeUndefined();
     expect(nodes(details).find((node) => node.tag === 'pre')?.textContent).toBe(
       JSON.stringify(options, null, 2),
@@ -1897,7 +2234,9 @@ describe('Desync editor and tuner', () => {
     field(root, 'Test target').value = 'example.org:443';
     button(root, 'Find a strategy').click();
     await settle();
-    const status = nodes(root).find((node) => node.attrs.role === 'status')!;
+    const status = nodes(root).find(
+      (node) => node.attrs['aria-label'] === 'Test progress',
+    )!;
     expect(status.attrs.class).toBe('fkp-desync__failure');
     expect(status.textContent).toContain('Connection timed out');
     const failures = nodes(root).filter(

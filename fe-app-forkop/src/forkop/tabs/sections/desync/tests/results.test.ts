@@ -2,6 +2,63 @@ import { describe, expect, it } from 'vitest';
 import { summarizeDesyncResults } from '../results';
 
 describe('desync probe metrics', () => {
+  it('uses the first successful Adaptive recipe rather than a failed or differently selected repetition', () => {
+    const value = summarizeDesyncResults([
+      {
+        candidate: 0,
+        options: { preset: 'auto' },
+        success: false,
+        error: 'reset',
+      },
+      {
+        candidate: 0,
+        options: { mode: 'split', auto_tune: false },
+        selected_strategy: 'split',
+        success: true,
+      },
+      {
+        candidate: 0,
+        options: { mode: 'tlsrec', auto_tune: false },
+        selected_strategy: 'tlsrec',
+        success: true,
+      },
+    ]);
+    expect(value[0]).toMatchObject({
+      options: { mode: 'split', auto_tune: false },
+      selected_strategy: 'split',
+      success: true,
+      stability: 67,
+    });
+    expect(value[0].error).toBeUndefined();
+  });
+  it('keeps Sweep baseline identity and structured errors distinct from candidate results', () => {
+    const value = summarizeDesyncResults([
+      {
+        candidate: -1,
+        options: { mode: 'none' },
+        baseline: true,
+        success: false,
+        error: 'redirect',
+        error_kind: 'redirect',
+        stage: 'redirect',
+        redirect_url: 'https://example.org/final',
+      },
+      {
+        candidate: 0,
+        options: { mode: 'split' },
+        selected: true,
+        success: true,
+      },
+    ]);
+    expect(value).toHaveLength(2);
+    expect(value[0]).toMatchObject({
+      baseline: true,
+      error_kind: 'redirect',
+      stage: 'redirect',
+      redirect_url: 'https://example.org/final',
+    });
+    expect(value[1]).toMatchObject({ selected: true, success: true });
+  });
   it('shows measured stability and latency without inventing speed or QUIC results', () => {
     const options = { preset: 'split' };
     const value = summarizeDesyncResults([

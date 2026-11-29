@@ -7,8 +7,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: FORKOP\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-29 16:54+0300\n"
-"PO-Revision-Date: 2026-11-29 16:54+0300\n"
+"POT-Creation-Date: 2026-11-29 22:52+0300\n"
+"PO-Revision-Date: 2026-11-29 22:52+0300\n"
 "Last-Translator: Kirill Kuznetsov\n"
 "Language-Team: none\n"
 "Language: ru\n"
@@ -44,8 +44,14 @@ msgstr "%d мин"
 msgid "%d ms"
 msgstr "%d мс"
 
+msgid "%d results; page %d of %d"
+msgstr "%d результатов; страница %d из %d"
+
 msgid "%d s"
 msgstr "%d с"
+
+msgid "%d selected of %d; %d matching profiles"
+msgstr "Выбрано %d из %d; найдено профилей: %d"
 
 msgid "%s (section is unavailable)"
 msgstr "%s (секция недоступна)"
@@ -221,6 +227,9 @@ msgstr "Активные"
 msgid "Active probes"
 msgstr "Активные проверки"
 
+msgid "Adaptive"
+msgstr "Адаптивный режим"
+
 msgid "Adaptive chooses strategies for future connections and retries only eligible initial TLS data within configured limits. Learning uses cache.db when available and otherwise stays in memory."
 msgstr "Адаптивный режим выбирает стратегии для следующих соединений и повторяет только допустимые начальные данные TLS в заданных пределах. Обучение сохраняется в cache.db, если файл кеша доступен, иначе остаётся в памяти."
 
@@ -232,6 +241,15 @@ msgstr "Ограничения автоподбора (объект JSON)"
 
 msgid "Adaptive mode"
 msgstr "Адаптивный режим"
+
+msgid "Adaptive probes are TCP-only; use Sweep for QUIC"
+msgstr "Адаптивные пробы работают только с TCP; для QUIC используйте Sweep"
+
+msgid "Adaptive probes require one strategy"
+msgstr "Для адаптивных проб нужна одна стратегия"
+
+msgid "Adaptive uses one strategy and its retry limits. Sweep compares fixed strategies with direct on the same IP; results arrive after the comparison."
+msgstr "Адаптивный режим проверяет одну стратегию с её лимитами повторных попыток. Sweep сравнивает фиксированные стратегии с прямым соединением на одном IP; результаты появятся после сравнения."
 
 msgid "Add"
 msgstr "Добавить"
@@ -317,8 +335,14 @@ msgstr "Кроме выбранных"
 msgid "All of the clients' traffic goes to the selected routing mode"
 msgstr "Весь трафик клиентов уходит в выбранный режим маршрутизации"
 
+msgid "All profile families"
+msgstr "Все семейства профилей"
+
 msgid "All remaining"
 msgstr "Все оставшиеся"
+
+msgid "All results"
+msgstr "Все результаты"
 
 msgid "All routes"
 msgstr "Все маршруты"
@@ -371,11 +395,11 @@ msgstr "Применение..."
 msgid "Approved"
 msgstr "Одобрено"
 
+msgid "At most %d candidates and %d trials each, plus a direct baseline in Sweep. One connection at a time."
+msgstr "До %d стратегий и %d проверок каждой, плюс прямое соединение для сравнения в Sweep. По одному соединению одновременно."
+
 msgid "At most %d KB, this is %d KB"
 msgstr "Не больше %d КБ, здесь %d КБ"
-
-msgid "At most 8 candidates and 24 probes, one connection at a time."
-msgstr "Не более 8 стратегий и 24 проверок, по одному соединению одновременно."
 
 msgid "At most one IPv4 subnet"
 msgstr "Не больше одной подсети IPv4"
@@ -463,6 +487,9 @@ msgstr "Вход через браузер"
 
 msgid "Built-in lists"
 msgstr "Встроенные списки"
+
+msgid "Built-in profiles"
+msgstr "Базовые профили"
 
 msgid "By default only the domain conditions of a rule set are applied. This option adds its IP addresses and subnets to nftables. Large lists can load the router heavily. Enable it only if you know the set holds the subnets you need"
 msgstr "По умолчанию из набора правил применяются только доменные условия. Опция добавляет IP-адреса и подсети в nftables. Крупные списки могут сильно нагружать роутер. Включайте, только если знаете, что набор содержит необходимые подсети"
@@ -557,6 +584,9 @@ msgstr "Проверки пройдены"
 msgid "Choose a dedicated absolute directory"
 msgstr "Укажите отдельную папку полным путём"
 
+msgid "Choose candidates from the catalogue"
+msgstr "Выбрать стратегии из каталога"
+
 msgid "Choose Geodata tag"
 msgstr "Выбрать тег Geodata"
 
@@ -583,6 +613,9 @@ msgstr "Очистить"
 
 msgid "Clear learning results"
 msgstr "Очистить результаты обучения"
+
+msgid "Clear selection"
+msgstr "Снять выделение"
 
 msgid "Click a node to pin it, and click it again to unpin it."
 msgstr "Нажмите на узел, чтобы закрепить его, и ещё раз, чтобы открепить."
@@ -875,6 +908,9 @@ msgstr "Desync"
 msgid "Desync details"
 msgstr "Диагностика Desync"
 
+msgid "Desync improved reliability over direct"
+msgstr "Desync повысил успешность соединений по сравнению с прямым подключением"
+
 msgid "Desync needs a direct socket. Remove connection sources and cascades before changing this section to Desync, or create a new section."
 msgstr "Desync требуется прямой сокет. Удалите источники соединений и каскады перед сменой действия на Desync или создайте новую секцию."
 
@@ -907,6 +943,9 @@ msgstr "Отчёт диагностики"
 
 msgid "Direct"
 msgstr "Напрямую"
+
+msgid "Direct connection (baseline)"
+msgstr "Прямое соединение (для сравнения)"
 
 msgid "Direct HTTPS responds"
 msgstr "Прямой HTTPS отвечает"
@@ -1076,6 +1115,9 @@ msgstr "Укажите стратегии для этого протокола"
 msgid "Ephemeral node"
 msgstr "Временный узел"
 
+msgid "Error kind"
+msgstr "Категория ошибки"
+
 msgid "Exclude by pattern"
 msgstr "Исключить по шаблону"
 
@@ -1142,6 +1184,9 @@ msgstr "ошибка"
 msgid "Failed"
 msgstr "Ошибка"
 
+msgid "Failed only"
+msgstr "Только неуспешные"
+
 msgid "Failed to close connection"
 msgstr "Не удалось закрыть подключение"
 
@@ -1192,6 +1237,9 @@ msgstr "Ошибка обновления подписок"
 
 msgid "Failed to upload the file: %s"
 msgstr "Не удалось загрузить файл на роутер: %s"
+
+msgid "Failure stage"
+msgstr "Этап ошибки"
 
 msgid "Fake HTTP Host"
 msgstr "Поддельный HTTP Host"
@@ -1274,6 +1322,9 @@ msgstr "Исправьте настройки"
 msgid "Fixed addresses for domains in the hosts format"
 msgstr "Постоянные адреса для доменов в формате hosts"
 
+msgid "Fixed strategies"
+msgstr "Фиксированные стратегии"
+
 msgid "Flow"
 msgstr "Flow"
 
@@ -1291,6 +1342,9 @@ msgstr "Для своего сервера: центр сертификации,
 
 msgid "For a server that admits only some systems"
 msgstr "Для сервера, который пускает только некоторые системы"
+
+msgid "For an IP target, set SNI or HTTP Host to the real domain. SNI also overrides HTTP Host unless set separately. Redirects fail; test the final URL."
+msgstr "Для проверки IP укажите настоящий домен в SNI или HTTP Host. SNI также задаёт HTTP Host, если он не указан отдельно. Редирект означает ошибку: проверяйте конечный URL."
 
 msgid "For example 30m, 12h or 1d"
 msgstr "Например: 30m, 12h или 1d"
@@ -1484,6 +1538,12 @@ msgstr "HTTP"
 msgid "HTTP error"
 msgstr "Ошибка HTTP"
 
+msgid "HTTP Host"
+msgstr "HTTP Host"
+
+msgid "HTTP Host override"
+msgstr "Подмена HTTP Host"
+
 msgid "HTTP modifications"
 msgstr "Изменения HTTP"
 
@@ -1672,6 +1732,9 @@ msgstr "Неверный pin-sha256"
 
 msgid "Invalid port"
 msgstr "Неверный порт"
+
+msgid "Invalid probe server name or HTTP Host"
+msgstr "Неверное имя сервера или HTTP Host для пробы"
 
 msgid "Invalid regular expression"
 msgstr "Неверное регулярное выражение"
@@ -2009,6 +2072,9 @@ msgstr "Сетевой интерфейс: %s"
 msgid "Next"
 msgstr "Далее"
 
+msgid "Next results"
+msgstr "Следующие результаты"
+
 msgid "No"
 msgstr "Нет"
 
@@ -2083,6 +2149,9 @@ msgstr "В сети нет других устройств"
 
 msgid "no public address"
 msgstr "публичный адрес не указан"
+
+msgid "No reliability improvement over direct"
+msgstr "Успешность соединений не выше, чем при прямом подключении"
 
 msgid "No remote directive"
 msgstr "Нет директивы remote"
@@ -2411,6 +2480,9 @@ msgstr "Профиль задаёт значения по умолчанию; з
 msgid "Previous"
 msgstr "Назад"
 
+msgid "Previous results"
+msgstr "Предыдущие результаты"
+
 msgid "Private key"
 msgstr "Приватный ключ"
 
@@ -2423,11 +2495,20 @@ msgstr "Путь к приватному ключу на роутере"
 msgid "Probably a subscription URL: paste it into Subscription"
 msgstr "Возможно, это URL подписки: вставьте его в поле «Подписка»"
 
+msgid "Probe details"
+msgstr "Подробности проверки"
+
+msgid "Probe mode"
+msgstr "Режим проверки"
+
 msgid "Probe response limit (KiB)"
 msgstr "Объём пробного ответа, КиБ"
 
 msgid "Profile"
 msgstr "Профиль"
+
+msgid "Profile family"
+msgstr "Семейство профилей"
 
 msgid "Profile family %s"
 msgstr "Семейство профилей %s"
@@ -2441,8 +2522,8 @@ msgstr "Протокол"
 msgid "Protocol %s is not supported"
 msgstr "Протокол %s не поддерживается"
 
-msgid "Provide 1 to 8 candidate JSON objects"
-msgstr "Укажите от 1 до 8 объектов JSON со стратегиями"
+msgid "Provide 1 to %d candidate JSON objects"
+msgstr "Укажите от 1 до %d стратегий в формате JSON"
 
 msgid "Proxy link is unavailable"
 msgstr "Ссылка прокси недоступна"
@@ -2509,6 +2590,9 @@ msgstr "Повторная проверка, минуты"
 
 msgid "Reconnect after silence, seconds"
 msgstr "Переподключение после тишины, секунд"
+
+msgid "Redirect URL"
+msgstr "URL перенаправления"
 
 msgid "Refill"
 msgstr "Сброс"
@@ -2708,11 +2792,17 @@ msgstr "Расписание для встроенных списков и уд�
 msgid "Search"
 msgstr "Поиск"
 
+msgid "Search candidate profiles"
+msgstr "Поиск стратегий для проверки"
+
 msgid "Search rule sets"
 msgstr "Поиск наборов правил"
 
 msgid "Search tags"
 msgstr "Поиск тегов"
+
+msgid "Search test results"
+msgstr "Поиск по результатам"
 
 msgid "Seconds, or a range such as 25-35"
 msgstr "Секунды или диапазон, например 25-35"
@@ -2746,6 +2836,15 @@ msgstr "Выберите WAN интерфейсы для мониторинга"
 
 msgid "Selected"
 msgstr "Выбран"
+
+msgid "Selected by Sweep"
+msgstr "Выбрано в Sweep"
+
+msgid "Selected profiles"
+msgstr "Выбранные профили"
+
+msgid "Selected strategy"
+msgstr "Выбранная стратегия"
 
 msgid "Selected: %s"
 msgstr "Выбрано: %s"
@@ -2882,6 +2981,12 @@ msgstr "Показать подробности"
 msgid "Show metadata"
 msgstr "Отображать метаданные"
 
+msgid "Show more profiles"
+msgstr "Показать ещё профили"
+
+msgid "Show results"
+msgstr "Показать результаты"
+
 msgid "Show the metadata block on the dashboard"
 msgstr "Отображать блок метаданных в дашборде"
 
@@ -2962,6 +3067,9 @@ msgstr "Ключи SSH-сервера"
 
 msgid "SSO and SAML through the sing-box dashboard, which the tunnel waits for at every connection"
 msgstr "SSO и SAML через панель sing-box: туннель будет ждать входа при каждом подключении"
+
+msgid "Stability measures Adaptive across repetitions. The selected manual recipe comes from one successful repetition."
+msgstr "Стабильность оценивает адаптивный подбор во всех повторах. Выбранный ручной рецепт получен в одной из успешных проверок."
 
 msgid "Stall threshold (seconds)"
 msgstr "Порог зависания, секунды"
@@ -3083,6 +3191,9 @@ msgstr "Подписки успешно обновлены"
 msgid "Success"
 msgstr "Успешно"
 
+msgid "Successful only"
+msgstr "Только успешные"
+
 msgid "Successful probes"
 msgstr "Успешные проверки"
 
@@ -3091,6 +3202,9 @@ msgstr "Поддержка"
 
 msgid "Supported URIs: %s"
 msgstr "Поддерживаются URI: %s"
+
+msgid "Sweep with direct baseline"
+msgstr "Sweep с прямым соединением для сравнения"
 
 msgid "Switch reason"
 msgstr "Причина переключения"
@@ -3160,6 +3274,9 @@ msgstr "Тестирование задержки"
 
 msgid "Test limits"
 msgstr "Ограничения проверок"
+
+msgid "Test progress"
+msgstr "Ход проверки"
 
 msgid "Test target"
 msgstr "Цель проверки"
@@ -3581,6 +3698,9 @@ msgstr "URLTest: %s"
 msgid "Use a positive duration up to 1 minute"
 msgstr "Укажите положительное время до 1 минуты"
 
+msgid "Use a sample of profile families"
+msgstr "Добавить представителей семейств"
+
 msgid "Use an interval from 5m to 365d, for example 12h or 1d"
 msgstr "Укажите интервал от 5m до 365d, например 12h или 1d"
 
@@ -3589,6 +3709,12 @@ msgstr "Оставить английский и удалить русский �
 
 msgid "Use pin-sha256 instead of a certificate SHA-256"
 msgstr "Нужен pin-sha256, а не SHA-256 сертификата"
+
+msgid "Use protocol defaults"
+msgstr "Набор ядра для протокола"
+
+msgid "Use selected profiles"
+msgstr "Использовать выбранные профили"
 
 msgid "Use subnets other devices share"
 msgstr "Использовать подсети, анонсированные другими устройствами"

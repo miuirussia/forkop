@@ -14,6 +14,7 @@ export function summarizeDesyncResults(probes: DesyncResult[]): DesyncResult[] {
   }
   return [...groups.values()].map((group) => {
     const passed = group.filter((result) => result.success);
+    const representative = passed[0] || group[0];
     const mean = (key: 'latency_ms' | 'throughput_bps') => {
       const values = passed
         .map((result) => result[key])
@@ -39,7 +40,7 @@ export function summarizeDesyncResults(probes: DesyncResult[]): DesyncResult[] {
         : undefined;
     };
     return {
-      options: group[0].options,
+      ...representative,
       success: passed.length > 0,
       latency_ms: mean('latency_ms'),
       throughput_bps: mean('throughput_bps'),

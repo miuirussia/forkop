@@ -15,6 +15,16 @@ let runtime_dns = require("singbox.dns");
 let paths = { jobs: "/var/run/forkop/desync", proc: "/proc" };
 const METHODS = [ "desync_capabilities", "desync_validate", "desync_diagnostics", "desync_tune_start", "desync_tune_progress", "desync_tune_cancel", "desync_apply_custom", "desync_clear_cache" ];
 const LIMITS = { candidates: 8, repetitions: 3, timeout: 15, max_duration: 120, max_bytes: 1048576, concurrency: 1 };
+// Compact Sweep reports repeat each <=4 KiB recipe in options, attempts and
+// outbound for up to 32 * 5 trials, plus targets, metrics and the direct baseline.
+const SWEEP_REPORT_LIMIT = 4 * 1048576;
+
+function probe_limits(caps) {
+    let candidates = caps?.limits?.max_candidates, repetitions = caps?.limits?.sweep_max_attempts;
+    return { ...LIMITS,
+        candidates: type(candidates) == "int" && candidates > 0 ? min(candidates, 32) : LIMITS.candidates,
+        repetitions: type(repetitions) == "int" && repetitions > 0 ? min(repetitions, 5) : LIMITS.repetitions };
+}
 
 function valid_id(id) { return type(id) == "string" && match(id, /^[0-9]+-[0-9]+-[0-9]+$/) != null; }
 function dir(id) {
@@ -51,7 +61,7 @@ function capabilities() {
     let reason = strategy.support_problem(features.version(), caps);
     return { available: reason == "", reason, required_version: strategy.REQUIRED_VERSION,
         version: features.version(), capabilities: caps,
-        editor: reason == "" ? features.desync_description() : null, limits: LIMITS };
+        editor: reason == "" ? features.desync_description() : null, limits: probe_limits(caps) };
 }
 function validate_strategy(request) {
     support();
@@ -96,13 +106,25 @@ function bounded(request, key, fallback, low, high) {
 }
 function probe_request(request) {
     for (let key in keys(request))
-        if (index([ "section", "target", "protocol", "candidates", "timeout", "repetitions", "max_duration", "max_bytes", "concurrency" ], key) < 0)
+        if (index([ "section", "target", "protocol", "probe_mode", "sni", "http_host", "candidates", "timeout", "repetitions", "max_duration", "max_bytes", "concurrency" ], key) < 0)
             die("Unknown Desync probe option " + key);
     // Probes use form candidates, not a saved outbound. The section is only a job label.
     validate_section_name(request.section);
     let protocol = request.protocol ?? "tls";
     let caps = features.desync_capabilities();
+    let limits = probe_limits(caps);
     if (index(caps?.protocols ?? [], protocol) < 0) die("Probe protocol is not supported by the installed core");
+    let mode = request.probe_mode ?? "single";
+    if (index([ "single", "adaptive", "sweep" ], mode) < 0 ||
+        (mode != "single" && index(caps?.probe_modes ?? [], mode) < 0))
+        die("Probe mode is not supported by the installed core");
+    if (mode == "adaptive" && protocol == "quic") die("Adaptive probes are TCP-only; use Sweep for QUIC");
+    let sni = request.sni ?? "", http_host = request.http_host ?? "";
+    for (let value in [ sni, http_host ])
+        if (type(value) != "string" || length(value) > 253 || match(value, /[[:space:][:cntrl:]\/@?#]/) || index(value, "\0") >= 0)
+            die("Invalid probe server name or HTTP Host");
+    if (http_host != "" && (protocol != "http" || index(caps?.probe_modes ?? [], "single") < 0))
+        die("HTTP Host override requires an HTTP probe and an updated core");
     let target = request.target;
     if (type(target) != "string" || length(target) > 2048 || (match(target, /[[:space:][:cntrl:]]/) || index(target, "\0") >= 0)) die("Invalid probe target");
     // Restrict schemes and credentials before handing a target to the core. Local test
@@ -113,13 +135,14 @@ function probe_request(request) {
     else if (!match(target, /^([A-Za-z0-9._-]+|\[[A-Fa-f0-9:]+\]):[0-9]+$/)) die("TLS/QUIC target must be host:port or [IPv6]:port");
     if (request.concurrency != null && (type(request.concurrency) != "int" || request.concurrency != 1)) die("Desync probes run serially (concurrency=1)");
     let timeout = bounded(request, "timeout", 5, 1, LIMITS.timeout);
-    let repetitions = bounded(request, "repetitions", 1, 1, LIMITS.repetitions);
+    let repetitions = bounded(request, "repetitions", 1, 1, limits.repetitions);
     let max_duration = bounded(request, "max_duration", 60, 1, LIMITS.max_duration);
     let max_bytes = bounded(request, "max_bytes", 65536, 1024, LIMITS.max_bytes);
     let kind = protocol == "http" && substr(target, 0, 7) == "http://" ? "http_plain" : protocol;
     let defaults = caps?.probe_presets?.[kind] ?? [];
-    let candidates = request.candidates ?? map(defaults, (preset) => ({ preset, auto_tune: false }));
-    if (type(candidates) != "array" || length(candidates) < 1 || length(candidates) > LIMITS.candidates) die("Use 1..8 Desync candidates");
+    let candidates = request.candidates ?? (mode == "adaptive" ? [ { preset: "auto", auto_tune: true } ] : map(defaults, (preset) => ({ preset, auto_tune: false })));
+    if (type(candidates) != "array" || length(candidates) < 1 || length(candidates) > limits.candidates) die("Use 1.." + limits.candidates + " Desync candidates");
+    if (mode == "adaptive" && length(candidates) != 1) die("Adaptive probes require one strategy");
     candidates = map(candidates, (value) => {
         strategy.validate(value, true);
         if (value.strategy != null) {
@@ -129,11 +152,37 @@ function probe_request(request) {
         }
         if (length(sprintf("%J", value)) > 4096) die("Tuner candidate exceeds 4 KiB");
         strategy.validate(value);
-        // A tuner measures the named strategy, without background learning/retries.
-        if (value.auto_tune === true || value.preset == "auto" || value.adaptive != null) die("Tuner candidates must be fixed manual strategies");
-        return { ...value, auto_tune: false };
+        // Fixed comparisons measure the named strategy without Adaptive retries.
+        if (mode != "adaptive" && (value.auto_tune === true || value.preset == "auto" || value.adaptive != null)) die("Tuner candidates must be fixed manual strategies");
+        return { ...value, auto_tune: mode == "adaptive" };
     });
-    return { section: request.section, target, protocol, candidates, timeout, repetitions, max_duration, max_bytes };
+    return { section: request.section, target, protocol, probe_mode: mode, sni, http_host, candidates, timeout, repetitions, max_duration, max_bytes };
+}
+
+// A successful Adaptive probe exports the actual winning recipe. Socket and
+// routing fields in the reusable core outbound still belong to Forkop.
+function probe_result(result, options, candidate, repetition, status, timed_out, error_text) {
+    let success = status == 0 && result?.success === true && !timed_out;
+    let metrics = {};
+    for (let key in [ "protocol", "latency_ms", "duration_ms", "bytes", "throughput_bps", "status", "tls_version",
+        "error_kind", "stage", "selected_strategy", "server_name", "http_host", "redirect_url" ])
+        if (result?.[key] != null) metrics[key] = result[key];
+    let effective = options;
+    if (success && options.auto_tune === true) {
+        if (type(result.outbound) != "object" || result.outbound.type != "desync")
+            return { ...metrics, options, candidate, repetition, success: false, error: "Core did not return the selected Adaptive strategy" };
+        effective = {};
+        let fields = features.desync_capabilities().schema.properties;
+        for (let key, value in result.outbound)
+            if (key in fields) effective[key] = value;
+        effective.preset = "custom";
+        effective.auto_tune = false;
+        delete effective.adaptive;
+        delete effective.strategy;
+        strategy.validate(effective);
+    }
+    return { ...metrics, options: effective, candidate, repetition, success,
+        error: timed_out ? "Probe timed out" : success ? null : substr(result?.error ?? (error_text || "Probe failed"), 0, 1024) };
 }
 function owns_worker(job) {
     let pid = common.as_string(job.pid);
@@ -143,7 +192,8 @@ function stop_orphan(job) {
     let pid = common.as_string(job.child_pid);
     let cmdline = fs.readfile(paths.proc + "/" + pid + "/cmdline") ?? "";
     if (common.pid_alive(pid) && index(cmdline, "\0desync\0probe\0") >= 0 &&
-        index(cmdline, "\0" + dir(job.id) + "/options.json\0") >= 0)
+        (index(cmdline, "\0" + dir(job.id) + "/options.json\0") >= 0 ||
+         index(cmdline, "\0" + dir(job.id) + "/report.json\0") >= 0))
         exec.ok([ "kill", "-KILL", pid ]);
 }
 function remove_files(id, all) {
@@ -230,7 +280,7 @@ function start(request) {
         let id = sprintf("%d-%d-%d", common.own_pid(), now[0], now[1]);
         if (!fs.mkdir(dir(id), 0700)) die("Cannot create Desync job directory");
         let job = { ...value, id, state: "running", results: [], completed: 0,
-            total: length(value.candidates) * value.repetitions, started_at: common.now_seconds(), started_monotonic_ms: common.monotonic_ms() };
+            total: (length(value.candidates) + (value.probe_mode == "sweep" ? 1 : 0)) * value.repetitions, started_at: common.now_seconds(), started_monotonic_ms: common.monotonic_ms() };
         write(job);
         if (!exec.background([ constants.FORKOP_BIN, "desync_tune_worker", id ])) {
             remove_files(id, true);
@@ -316,7 +366,7 @@ function worker(id) {
     let stopping = false, finished = false, timed_out = false;
     let base = dir(id);
     let deadline = common.monotonic_ms() + job.max_duration * 1000;
-    let output = base + "/probe.json", error = base + "/probe.err", options_file = base + "/options.json";
+    let output = base + "/probe.json", report_file = base + "/report.json", error = base + "/probe.err", options_file = base + "/options.json";
     let finish = (state, reason) => {
         if (finished) return;
         finished = true;
@@ -346,14 +396,22 @@ function worker(id) {
         if (fs.access(base + "/cancel")) { stop("cancelled"); return; }
         if (common.monotonic_ms() >= deadline) { finish("completed", "Total probe time limit reached"); return; }
         if (job.completed >= job.total) { finish("completed"); return; }
-        let index = int(job.completed / job.repetitions);
+        let sweep = job.probe_mode == "sweep";
+        let index = sweep ? 0 : int(job.completed / job.repetitions);
         let options = job.candidates[index];
         if (!common.write_file(options_file, sprintf("%J", options))) { finish("failed", "Cannot write probe options"); return; }
         timed_out = false;
         let seconds = min(job.timeout, max(1, int((deadline - common.monotonic_ms()) / 1000)));
-        let argv = [ features.paths.binary, "desync", "probe", "--options", options_file, "--target", job.target,
+        let argv = [ features.paths.binary, "desync", "probe", "--target", job.target,
             "--protocol", job.protocol, "--routing-mark", "" + runtime_constants.OUTBOUND_MARK,
             "--timeout", seconds + "s", "--max-bytes", "" + job.max_bytes ];
+        if (sweep) {
+            push(argv, "--sweep", "--attempts", "" + job.repetitions, "--output", report_file);
+            for (let candidate in job.candidates) push(argv, "--candidate", sprintf("%J", candidate));
+        }
+        else push(argv, "--options", options_file);
+        if (job.sni != null && job.sni != "") push(argv, "--sni", job.sni);
+        if (job.http_host != null && job.http_host != "") push(argv, "--http-host", job.http_host);
         if (job.bind_interface != "") push(argv, "--interface", job.bind_interface);
         for (let server in job.dns_servers) push(argv, "--dns-server", server);
         child = uloop.process("/bin/sh", [ "-c", 'umask 077; exec "$@" > "$0" 2> "$FORKOP_DESYNC_ERROR"', output, ...argv ],
@@ -362,15 +420,34 @@ function worker(id) {
                 delete job.child_pid;
                 if (deadline_timer != null) deadline_timer.cancel(); if (kill_timer != null) kill_timer.cancel();
                 if (stopping) { finish(job.stop_state, job.stop_reason); return; }
-                let result = (fs.stat(output)?.size ?? 0) <= 32768 ? common.read_json_file(output) : null;
+                let result_file = sweep ? report_file : output;
+                let result = (fs.stat(result_file)?.size ?? 0) <= (sweep ? SWEEP_REPORT_LIMIT : 1048576) ? common.read_json_file(result_file) : null;
                 let error_text = (fs.stat(error)?.size ?? 0) <= 4096 ? trim(fs.readfile(error) ?? "") : "Core probe error output exceeded its limit";
-                let success = status == 0 && result?.success === true && !timed_out;
-                let metrics = {};
-                for (let key in [ "protocol", "latency_ms", "duration_ms", "bytes", "throughput_bps", "status", "tls_version" ])
-                    if (result?.[key] != null) metrics[key] = result[key];
-                push(job.results, { ...metrics, options, candidate: index,
-                    repetition: job.completed % job.repetitions + 1, success,
-                    error: timed_out ? "Probe timed out" : success ? null : substr(result?.error ?? (error_text || "Probe failed"), 0, 1024) });
+                if (sweep) {
+                    if (type(result?.baseline) != "object" || type(result?.candidates) != "array") {
+                        finish("failed", timed_out ? "Probe timed out" : error_text || "Core did not return a Sweep report");
+                        return;
+                    }
+                    let groups = [ result.baseline, ...result.candidates ];
+                    for (let i, group in groups) {
+                        for (let n, trial in group.trials ?? []) {
+                            // The job deadline does not invalidate trials already completed by the core.
+                            let value = probe_result(trial, i == 0 ? { mode: "none", auto_tune: false } : job.candidates[i - 1], i - 1, n + 1,
+                                trial.success === true ? 0 : 1, false, error_text);
+                            value.baseline = i == 0;
+                            value.selected = result.selected == group.name;
+                            push(job.results, value);
+                            job.completed++;
+                        }
+                    }
+                    for (let key in [ "selected", "improved_over_direct", "resolved_address" ])
+                        if (result[key] != null) job[key] = result[key];
+                    if (result.error != null) job.error = substr(result.error, 0, 1024);
+                    write(job);
+                    finish(timed_out ? "failed" : "completed", timed_out ? "Probe timed out" : null);
+                    return;
+                }
+                push(job.results, probe_result(result, options, index, job.completed % job.repetitions + 1, status, timed_out, error_text));
                 job.completed++;
                 write(job);
                 fs.unlink(output); fs.unlink(error); fs.unlink(options_file);
@@ -380,7 +457,8 @@ function worker(id) {
         child_pid = child.pid();
         job.child_pid = child_pid;
         write(job);
-        deadline_timer = uloop.timer(min(seconds * 1000 + 500, max(1, deadline - common.monotonic_ms())), () => { timed_out = true; terminate(); });
+        let probe_budget = sweep ? seconds * (job.total + 1) * 1000 + 500 : seconds * 1000 + 500;
+        deadline_timer = uloop.timer(min(probe_budget, max(1, deadline - common.monotonic_ms())), () => { timed_out = true; terminate(); });
     };
     uloop.init();
     let cancellation = uloop.interval(100, () => {

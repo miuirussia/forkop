@@ -20,6 +20,10 @@ export const desyncEditor = JSON.parse(
 );
 export const desyncSupport = {
   ...desyncCapabilities,
+  probe_limits: {
+    candidates: desyncCapabilities.limits.max_candidates,
+    repetitions: desyncCapabilities.limits.sweep_max_attempts,
+  },
   parameters: Object.keys(desyncCapabilities.parameters),
   preset_descriptions: desyncEditor.presets,
 };

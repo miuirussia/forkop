@@ -10527,7 +10527,7 @@ function matrix(value, expected) {
   });
 }
 function currentCapabilities(core) {
-  return object(core) && core.capability === "forkop-desync-v1" && core.version === 1 && core.editor_version === 1 && core.supported === true && typeof core.platform === "string" && /^[a-z0-9]+$/.test(core.platform) && core.active_api === "/desync" && names(core.modes) && names(core.presets) && names(core.protocols) && object(core.schema) && core.schema.type === "object" && object(core.schema.properties) && Object.keys(core.schema.properties).length > 0 && core.schema.additionalProperties === false && matrix(core.parameters, Object.keys(core.schema.properties)) && matrix(core.mode_support, core.modes);
+  return object(core) && core.capability === "forkop-desync-v1" && core.version === 1 && core.editor_version === 1 && core.supported === true && typeof core.platform === "string" && /^[a-z0-9]+$/.test(core.platform) && core.active_api === "/desync" && names(core.modes) && names(core.presets) && names(core.protocols) && (core.probe_modes === void 0 || names(core.probe_modes)) && object(core.schema) && core.schema.type === "object" && object(core.schema.properties) && Object.keys(core.schema.properties).length > 0 && core.schema.additionalProperties === false && matrix(core.parameters, Object.keys(core.schema.properties)) && matrix(core.mode_support, core.modes);
 }
 async function desyncRequest(method, payload = {}) {
   const response = await callUbus({
@@ -10569,6 +10569,7 @@ var desyncApi = {
     );
     return {
       ...core,
+      probe_limits: reply.limits,
       parameters: Object.keys(matrix2),
       preset_descriptions: reply.editor.presets,
       unsupported,
@@ -17962,6 +17963,36 @@ var DesyncStyles = `
     display: none !important;
 }
 
+.fkp-desync__catalogue {
+    max-height: 24rem;
+    overflow-y: auto;
+}
+
+.fkp-desync__catalogue-row {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+    padding: 8px 4px;
+    border-bottom: 1px solid var(--border-color-low, #8886);
+}
+
+.fkp-desync__catalogue-row > span {
+    min-width: 0;
+}
+
+.fkp-desync__catalogue-row strong,
+.fkp-desync__catalogue-row small {
+    display: block;
+    overflow-wrap: anywhere;
+}
+
+.fkp-desync__catalogue-row small {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+}
+
 .fkp-desync__tabs > .cbi-tabmenu {
     display: flex;
     flex-wrap: wrap;
@@ -20328,6 +20359,7 @@ function summarizeDesyncResults(probes) {
   }
   return [...groups.values()].map((group) => {
     const passed = group.filter((result) => result.success);
+    const representative = passed[0] || group[0];
     const mean = (key) => {
       const values = passed.map((result) => result[key]).filter(
         (value) => typeof value === "number" && Number.isFinite(value)
@@ -20343,7 +20375,7 @@ function summarizeDesyncResults(probes) {
       return attempts.length ? attempts.some((result) => result.success) : void 0;
     };
     return {
-      options: group[0].options,
+      ...representative,
       success: passed.length > 0,
       latency_ms: mean("latency_ms"),
       throughput_bps: mean("throughput_bps"),
@@ -20354,6 +20386,171 @@ function summarizeDesyncResults(probes) {
       error: passed.length ? void 0 : group.find((result) => result.error)?.error
     };
   });
+}
+
+// src/forkop/tabs/sections/desync/candidates.ts
+function probeCandidateLimit(capabilities) {
+  return Math.max(1, Math.min(32, capabilities.probe_limits?.candidates ?? 8));
+}
+function probeTransportEligible(options, protocol) {
+  if (protocol === "quic")
+    return ["auto", "quic"].includes(String(options.udp_mode)) && options.quic_desync !== false;
+  return options.mode !== "none" || protocol === "http" && !!options.http_mod;
+}
+function probeCandidatePresets(capabilities, protocol, target2, extended = false) {
+  const kind = protocol === "http" && target2.startsWith("http:") ? "http_plain" : protocol;
+  const names2 = new Set(capabilities.probe_presets?.[kind] || []);
+  if (extended) {
+    const families = /* @__PURE__ */ new Set();
+    for (const entry of capabilities.preset_descriptions || []) {
+      if (["auto", "custom"].includes(entry.name)) continue;
+      if (capabilities.unsupported_modes?.[String(entry.options.mode)])
+        continue;
+      if (!probeTransportEligible(entry.options, protocol)) continue;
+      if (kind === "http_plain" && (entry.options.mode === "tlsrec" || entry.options.tlsrec_first === true))
+        continue;
+      if (entry.family !== void 0) {
+        if (families.has(entry.family)) continue;
+        families.add(entry.family);
+      }
+      names2.add(entry.name);
+    }
+  }
+  return [...names2].slice(0, probeCandidateLimit(capabilities));
+}
+
+// src/forkop/tabs/sections/desync/catalogue.ts
+function renderProbeCatalogue(capabilities, protocol, apply) {
+  const limit = probeCandidateLimit(capabilities);
+  const entries = (capabilities.preset_descriptions || []).filter(
+    (entry) => !["auto", "custom"].includes(entry.name) && !capabilities.unsupported_modes?.[String(entry.options.mode)]
+  );
+  const selected = /* @__PURE__ */ new Set();
+  const search = textE("input", { type: "search", class: "cbi-input-text" });
+  const family = textE("select", { class: "cbi-input-select" }, [
+    textE("option", { value: "" }, _("All profile families")),
+    textE("option", { value: "selected" }, _("Selected profiles")),
+    textE("option", { value: "base" }, _("Built-in profiles")),
+    ...[
+      ...new Set(
+        entries.map((entry) => entry.family).filter((value) => value !== void 0)
+      )
+    ].map(
+      (value) => textE(
+        "option",
+        { value: String(value) },
+        _("Profile family %s").format(String(value))
+      )
+    )
+  ]);
+  const count = textE("p", { role: "status", "aria-live": "polite" });
+  const list3 = textE("div", { class: "fkp-desync__catalogue" });
+  let shown2 = 30;
+  const more = textE(
+    "button",
+    {
+      type: "button",
+      class: "btn cbi-button",
+      click: () => {
+        shown2 += 30;
+        render7();
+      }
+    },
+    _("Show more profiles")
+  );
+  const use = textE(
+    "button",
+    {
+      type: "button",
+      class: "btn cbi-button",
+      click: () => apply([...selected])
+    },
+    _("Use selected profiles")
+  );
+  const clear = textE(
+    "button",
+    {
+      type: "button",
+      class: "btn cbi-button",
+      click: () => {
+        selected.clear();
+        render7();
+      }
+    },
+    _("Clear selection")
+  );
+  function render7() {
+    const eligible = entries.filter(
+      (entry) => probeTransportEligible(entry.options, protocol.value)
+    );
+    const names2 = new Set(eligible.map((entry) => entry.name));
+    for (const name of selected) if (!names2.has(name)) selected.delete(name);
+    const query = search.value.trim().toLowerCase();
+    const matches = eligible.filter(
+      (entry) => (!query || `${entry.name} ${entry.title}`.toLowerCase().includes(query)) && (!family.value || (family.value === "selected" ? selected.has(entry.name) : family.value === "base" ? entry.family === void 0 : String(entry.family) === family.value))
+    );
+    count.textContent = _("%d selected of %d; %d matching profiles").format(
+      selected.size,
+      limit,
+      matches.length
+    );
+    list3.replaceChildren(
+      ...matches.slice(0, shown2).map((entry) => {
+        const input = textE("input", {
+          type: "checkbox",
+          value: entry.name,
+          "aria-label": entry.name
+        });
+        input.checked = selected.has(entry.name);
+        input.disabled = !input.checked && selected.size >= limit;
+        input.addEventListener("change", () => {
+          if (input.checked && selected.size < limit) selected.add(entry.name);
+          else selected.delete(entry.name);
+          count.textContent = _(
+            "%d selected of %d; %d matching profiles"
+          ).format(selected.size, limit, matches.length);
+          for (const node of list3.querySelectorAll("input"))
+            node.disabled = !node.checked && selected.size >= limit;
+          use.disabled = selected.size === 0;
+          clear.disabled = selected.size === 0;
+          if (family.value === "selected") render7();
+        });
+        return textE(
+          "label",
+          { class: "fkp-desync__catalogue-row", title: entry.title },
+          [
+            input,
+            textE("span", {}, [
+              textE("strong", {}, entry.name),
+              textE("small", {}, entry.title)
+            ])
+          ]
+        );
+      })
+    );
+    more.hidden = matches.length <= shown2;
+    use.disabled = selected.size === 0;
+    clear.disabled = selected.size === 0;
+  }
+  for (const input of [search, family])
+    input.addEventListener(input === search ? "input" : "change", () => {
+      shown2 = 30;
+      render7();
+    });
+  protocol.addEventListener("change", () => {
+    shown2 = 30;
+    render7();
+  });
+  render7();
+  return desyncPanel(_("Choose candidates from the catalogue"), [
+    textE("div", { class: "fkp-desync__fields" }, [
+      desyncField(_("Search candidate profiles"), search),
+      desyncField(_("Profile family"), family)
+    ]),
+    count,
+    list3,
+    desyncActions([more, clear, use])
+  ]);
 }
 
 // src/forkop/tabs/sections/desync/pending.ts
@@ -20404,6 +20601,20 @@ function renderDesyncTools(section2, read, apply, capabilities, strategyLabels, 
     class: "cbi-input-textarea",
     placeholder: '[{"preset":"split"},{"preset":"fake_split"}]'
   });
+  const probeMode = textE("select", {}, [
+    textE("option", { value: "single" }, _("Fixed strategies")),
+    ...capabilities.probe_modes?.includes("adaptive") ? [textE("option", { value: "adaptive" }, _("Adaptive"))] : [],
+    ...capabilities.probe_modes?.includes("sweep") ? [textE("option", { value: "sweep" }, _("Sweep with direct baseline"))] : []
+  ]);
+  const sni = textE("input", { type: "text", class: "cbi-input-text" });
+  const httpHost = textE("input", { type: "text", class: "cbi-input-text" });
+  const hostField2 = desyncField(_("HTTP Host override"), httpHost);
+  const refreshProtocol = () => {
+    hostField2.hidden = protocol.value !== "http" || !capabilities.probe_modes?.includes("single");
+    target2.placeholder = protocol.value === "http" ? "https://example.org/" : "example.org:443";
+  };
+  protocol.addEventListener("change", refreshProtocol);
+  refreshProtocol();
   let candidateRevision = 0;
   const pendingCandidate = createPending();
   candidates.addEventListener("input", () => {
@@ -20412,6 +20623,42 @@ function renderDesyncTools(section2, read, apply, capabilities, strategyLabels, 
   candidates.addEventListener("change", () => {
     candidateRevision++;
   });
+  const candidateLimit = probeCandidateLimit(capabilities);
+  const setCandidates = (presets) => {
+    candidateRevision++;
+    candidates.value = JSON.stringify(
+      presets.map((preset) => ({ preset, auto_tune: false })),
+      null,
+      2
+    );
+  };
+  const chooseDefaults = button(_("Use protocol defaults"), async () => {
+    setCandidates(
+      probeCandidatePresets(capabilities, protocol.value, target2.value.trim())
+    );
+  });
+  const chooseFamilies = button(
+    _("Use a sample of profile families"),
+    async () => {
+      setCandidates(
+        probeCandidatePresets(
+          capabilities,
+          protocol.value,
+          target2.value.trim(),
+          true
+        )
+      );
+    }
+  );
+  const catalogue = renderProbeCatalogue(capabilities, protocol, setCandidates);
+  const refreshMode = () => {
+    const adaptive = probeMode.value === "adaptive";
+    chooseDefaults.disabled = adaptive;
+    chooseFamilies.disabled = adaptive;
+    catalogue.hidden = adaptive;
+  };
+  probeMode.addEventListener("change", refreshMode);
+  refreshMode();
   const useCurrent = textE(
     "button",
     {
@@ -20420,12 +20667,13 @@ function renderDesyncTools(section2, read, apply, capabilities, strategyLabels, 
       click: async () => {
         const current = ++candidateRevision;
         const revision = getRevision();
+        const mode = probeMode.value;
         const previous = candidates.value;
         const operation = pendingCandidate.begin(
-          () => revision === getRevision() && current === candidateRevision && candidates.value === previous
+          () => revision === getRevision() && mode === probeMode.value && current === candidateRevision && candidates.value === previous
         );
         try {
-          const fixed = await desyncApi.custom(read());
+          const fixed = mode === "adaptive" ? { ...await desyncApi.validate(read()), auto_tune: true } : await desyncApi.custom(read());
           if (!operation.current() || !root.isConnected) return;
           candidates.value = JSON.stringify([fixed], null, 2);
           error.textContent = "";
@@ -20439,11 +20687,63 @@ function renderDesyncTools(section2, read, apply, capabilities, strategyLabels, 
     _("Test the current form strategy")
   );
   const timeout = numeric("5", "1", "15");
-  const repetitions = numeric("2", "1", "3");
+  const repetitionLimit = Math.max(
+    1,
+    Math.min(5, capabilities.probe_limits?.repetitions ?? 3)
+  );
+  const repetitions = numeric("2", "1", String(repetitionLimit));
   const budget = numeric("60", "1", "120");
   const bytes = numeric("65536", "1024", "1048576");
-  const status = textE("p", { role: "status", "aria-live": "polite" });
+  const status = textE("p", {
+    role: "status",
+    "aria-live": "polite",
+    "aria-label": _("Test progress")
+  });
   const results = textE("div", { class: "fkp-desync__results" });
+  const resultSearch = textE("input", { type: "search", class: "cbi-input-text" });
+  const resultFilter = textE("select", {}, [
+    textE("option", { value: "" }, _("All results")),
+    textE("option", { value: "success" }, _("Successful only")),
+    textE("option", { value: "failed" }, _("Failed only"))
+  ]);
+  let resultPage = 0;
+  const resultCount = textE("p", { role: "status", "aria-live": "polite" });
+  const previousResults = textE(
+    "button",
+    {
+      type: "button",
+      class: "btn cbi-button",
+      click: () => {
+        resultPage--;
+        refreshResults();
+      }
+    },
+    _("Previous results")
+  );
+  const nextResults = textE(
+    "button",
+    {
+      type: "button",
+      class: "btn cbi-button",
+      click: () => {
+        resultPage++;
+        refreshResults();
+      }
+    },
+    _("Next results")
+  );
+  const resultControls = textE("div", {}, [
+    textE("div", { class: "fkp-desync__fields" }, [
+      desyncField(_("Search test results"), resultSearch),
+      desyncField(_("Show results"), resultFilter)
+    ]),
+    resultCount
+  ]);
+  for (const input of [resultSearch, resultFilter])
+    input.addEventListener(input === resultSearch ? "input" : "change", () => {
+      resultPage = 0;
+      refreshResults();
+    });
   let job;
   let pending = false;
   let timer;
@@ -20473,6 +20773,7 @@ function renderDesyncTools(section2, read, apply, capabilities, strategyLabels, 
     }, delay);
   }
   function update(value) {
+    if (job?.id !== value.id) resultPage = 0;
     job = value;
     const state = {
       running: _("Running"),
@@ -20481,14 +20782,37 @@ function renderDesyncTools(section2, read, apply, capabilities, strategyLabels, 
       failed: _("Failed")
     }[job.state] || job.state;
     status.textContent = `${state}: ${job.completed ?? job.results?.length ?? 0}/${job.total ?? "?"}${job.error ? ` \u2014 ${job.error}` : ""}`;
+    if (job.improved_over_direct !== void 0)
+      status.textContent += ` \u2014 ${job.improved_over_direct ? _("Desync improved reliability over direct") : _("No reliability improvement over direct")}`;
     status.setAttribute(
       "class",
       job.state === "failed" || job.error ? "fkp-desync__failure" : ""
     );
     start.disabled = pending || job.state === "running";
     cancel.disabled = pending || job.state !== "running";
+    refreshResults();
+  }
+  function refreshResults() {
+    const query = resultSearch.value.trim().toLowerCase();
+    const items = summarizeDesyncResults(job?.results || []).filter(
+      (item) => (!resultFilter.value || item.success === (resultFilter.value === "success")) && (!query || `${JSON.stringify(item.options)} ${item.error || ""} ${item.selected_strategy || ""}`.toLowerCase().includes(query))
+    ).sort(
+      (a, b) => Number(!!b.baseline) - Number(!!a.baseline) || (b.stability || 0) - (a.stability || 0)
+    );
+    const pages = Math.max(1, Math.ceil(items.length / 8));
+    resultPage = Math.max(0, Math.min(resultPage, pages - 1));
+    resultControls.hidden = !job?.results?.length;
+    resultCount.textContent = _("%d results; page %d of %d").format(
+      items.length,
+      resultPage + 1,
+      pages
+    );
+    previousResults.hidden = pages <= 1;
+    nextResults.hidden = pages <= 1;
+    previousResults.disabled = resultPage === 0;
+    nextResults.disabled = resultPage === pages - 1;
     results.replaceChildren(
-      renderResults(summarizeDesyncResults(job.results || []))
+      renderResults(items.slice(resultPage * 8, (resultPage + 1) * 8))
     );
   }
   function report2(reason) {
@@ -20541,7 +20865,7 @@ function renderDesyncTools(section2, read, apply, capabilities, strategyLabels, 
             operation.finish();
           }
         });
-        choose.disabled = !item.success;
+        choose.disabled = !item.success || item.baseline === true;
         const name = String(
           item.options.preset && item.options.preset !== "custom" ? item.options.preset : item.options.mode || "custom"
         );
@@ -20549,7 +20873,7 @@ function renderDesyncTools(section2, read, apply, capabilities, strategyLabels, 
           textE(
             "h5",
             { class: "fkp-desync__result-title" },
-            strategyLabels[name] || name
+            item.baseline ? _("Direct connection (baseline)") : job?.probe_mode === "adaptive" ? _("Adaptive") : strategyLabels[name] || name
           ),
           textE("dl", { class: "fkp-desync__metrics" }, [
             measurement2(
@@ -20557,16 +20881,36 @@ function renderDesyncTools(section2, read, apply, capabilities, strategyLabels, 
               item.error || check(item.success),
               !!item.error || !item.success
             ),
-            ...["tls", "http", "quic"].map(
-              (protocol2) => measurement2(
-                protocol2.toUpperCase(),
-                check(item[protocol2]),
-                item[protocol2] === false
-              )
-            ),
             measurement2(_("Latency"), metric(item.latency_ms, " ms")),
-            measurement2(_("Successful probes"), metric(item.stability, "%")),
-            measurement2(_("Speed"), metric(item.throughput_bps, " B/s"))
+            measurement2(_("Successful probes"), metric(item.stability, "%"))
+          ]),
+          desyncPanel(_("Probe details"), [
+            ...job?.probe_mode === "adaptive" ? [
+              textE(
+                "p",
+                {},
+                _(
+                  "Stability measures Adaptive across repetitions. The selected manual recipe comes from one successful repetition."
+                )
+              )
+            ] : [],
+            textE("dl", { class: "fkp-desync__metrics" }, [
+              ...["tls", "http", "quic"].map(
+                (protocol2) => measurement2(
+                  protocol2.toUpperCase(),
+                  check(item[protocol2]),
+                  item[protocol2] === false
+                )
+              ),
+              measurement2(_("Speed"), metric(item.throughput_bps, " B/s")),
+              ...item.selected_strategy ? [measurement2(_("Selected strategy"), item.selected_strategy)] : [],
+              ...item.error_kind ? [measurement2(_("Error kind"), item.error_kind, !item.success)] : [],
+              ...item.stage ? [measurement2(_("Failure stage"), item.stage, !item.success)] : [],
+              ...item.redirect_url ? [measurement2(_("Redirect URL"), item.redirect_url)] : [],
+              ...item.server_name ? [measurement2(_("Server name (SNI)"), item.server_name)] : [],
+              ...item.http_host ? [measurement2(_("HTTP Host"), item.http_host)] : [],
+              ...item.selected ? [measurement2(_("Selected by Sweep"), _("Yes"))] : []
+            ])
           ]),
           desyncPanel(_("Strategy settings (JSON)"), [
             textE(
@@ -20598,14 +20942,33 @@ function renderDesyncTools(section2, read, apply, capabilities, strategyLabels, 
             target2.focus();
             throw new Error(_("Enter a test target (host:port or URL)"));
           }
+          if (probeMode.value === "adaptive" && protocol.value === "quic")
+            throw new Error(
+              _("Adaptive probes are TCP-only; use Sweep for QUIC")
+            );
+          if (!validServerName(sni.value.trim())) {
+            sni.focus();
+            throw new Error(_("Invalid probe server name or HTTP Host"));
+          }
+          const host = protocol.value === "http" ? httpHost.value.trim() : "";
+          if (!validHttpHost(host)) {
+            httpHost.focus();
+            throw new Error(_("Invalid probe server name or HTTP Host"));
+          }
           let strategies;
           if (candidates.value.trim()) {
             const value = JSON.parse(candidates.value);
-            if (!Array.isArray(value) || !value.length || value.length > 8)
-              throw new Error(_("Provide 1 to 8 candidate JSON objects"));
+            if (!Array.isArray(value) || !value.length || value.length > candidateLimit)
+              throw new Error(
+                _("Provide 1 to %d candidate JSON objects").format(
+                  candidateLimit
+                )
+              );
             strategies = value.map(
               (value2) => importDesync(JSON.stringify(value2), capabilities)
             );
+          } else if (probeMode.value === "adaptive") {
+            strategies = [{ preset: "auto", auto_tune: true }];
           } else {
             const kind = protocol.value === "http" && destination.startsWith("http:") ? "http_plain" : protocol.value;
             const presets = capabilities.probe_presets?.[kind];
@@ -20616,12 +20979,22 @@ function renderDesyncTools(section2, read, apply, capabilities, strategyLabels, 
               auto_tune: false
             }));
           }
+          if (probeMode.value === "adaptive" && strategies.length !== 1)
+            throw new Error(_("Adaptive probes require one strategy"));
           for (const options of strategies) {
-            if (options.preset === "auto" || options.auto_tune === true || options.adaptive !== void 0)
+            const preset = capabilities.preset_descriptions?.find(
+              (entry) => entry.name === options.preset && !["auto", "custom"].includes(entry.name)
+            );
+            if (preset && !probeTransportEligible(
+              { ...preset.options, ...options },
+              protocol.value
+            ))
+              throw new Error(_("Enter candidates for this protocol"));
+            if (probeMode.value !== "adaptive" && (options.preset === "auto" || options.auto_tune === true || options.adaptive !== void 0))
               throw new Error(
                 _("Tuner candidates must be fixed manual strategies")
               );
-            options.auto_tune = false;
+            options.auto_tune = probeMode.value === "adaptive";
             const valid = validateDesync(options, capabilities);
             if (valid !== true) throw new Error(valid);
           }
@@ -20645,7 +21018,10 @@ function renderDesyncTools(section2, read, apply, capabilities, strategyLabels, 
                 timeout: +timeout.value,
                 repetitions: +repetitions.value,
                 max_duration: +budget.value,
-                max_bytes: +bytes.value
+                max_bytes: +bytes.value,
+                ...probeMode.value !== "single" ? { probe_mode: probeMode.value } : {},
+                ...sni.value.trim() ? { sni: sni.value.trim() } : {},
+                ...host ? { http_host: host } : {}
               })
             );
             schedulePoll(1e3);
@@ -20691,13 +21067,31 @@ function renderDesyncTools(section2, read, apply, capabilities, strategyLabels, 
     ),
     textE("div", { class: "fkp-desync__fields" }, [
       desyncField(_("Test target"), target2),
-      desyncField(_("Protocol"), protocol)
+      desyncField(_("Protocol"), protocol),
+      ...capabilities.probe_modes?.length ? [desyncField(_("Probe mode"), probeMode)] : [],
+      desyncField(_("Server name (SNI)"), sni),
+      hostField2
     ]),
+    textE(
+      "p",
+      {},
+      _(
+        "For an IP target, set SNI or HTTP Host to the real domain. SNI also overrides HTTP Host unless set separately. Redirects fail; test the final URL."
+      )
+    ),
+    textE(
+      "p",
+      {},
+      _(
+        "Adaptive uses one strategy and its retry limits. Sweep compares fixed strategies with direct on the same IP; results arrive after the comparison."
+      )
+    ),
     desyncField(
       _("Candidates (JSON array; empty uses protocol defaults)"),
       candidates
     ),
-    desyncActions([useCurrent]),
+    desyncActions([useCurrent, chooseDefaults, chooseFamilies]),
+    catalogue,
     desyncGroup(_("Test limits"), [
       textE("div", { class: "fkp-desync__fields" }, [
         desyncField(_("Timeout per probe (seconds)"), timeout),
@@ -20708,13 +21102,18 @@ function renderDesyncTools(section2, read, apply, capabilities, strategyLabels, 
       textE(
         "p",
         {},
-        _("At most 8 candidates and 24 probes, one connection at a time.")
+        _(
+          "At most %d candidates and %d trials each, plus a direct baseline in Sweep. One connection at a time."
+        ).format(candidateLimit, repetitionLimit)
       )
     ]),
     desyncActions([start, cancel]),
     status,
-    results
+    resultControls,
+    results,
+    desyncActions([previousResults, nextResults])
   );
+  refreshResults();
   return { error, testing: root };
 }
 function numeric(value, min, max) {
@@ -20741,6 +21140,21 @@ function validTarget(value, protocol) {
   }
   const match = /^(?:[A-Za-z0-9._-]+|\[[A-Fa-f0-9:]+\]):([0-9]+)$/.exec(value);
   return !!match && +match[1] >= 1 && +match[1] <= 65535;
+}
+function validServerName(value) {
+  return value.length <= 253 && !/[\s/@?#\\]/.test(value) && ![...value].some(
+    (char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127
+  );
+}
+function validHttpHost(value) {
+  if (!value) return true;
+  if (!validServerName(value)) return false;
+  try {
+    const url = new URL(`http://${value}`);
+    return !!url.hostname && url.pathname === "/" && url.port !== "0";
+  } catch {
+    return false;
+  }
 }
 
 // src/forkop/tabs/sections/desync/widget.ts

@@ -35,12 +35,19 @@ def free_port():
 
 class Target(http.server.BaseHTTPRequestHandler):
     hits = []
+    hosts = []
     entered = threading.Event()
     release = threading.Event()
 
     def do_GET(self):
         self.hits.append(self.path)
-        if self.path == "/hang":
+        self.hosts.append(self.headers.get("Host"))
+        if self.path == "/redirect":
+            self.send_response(302)
+            self.send_header("Location", "/ok")
+            self.end_headers()
+            return
+        if self.path == "/hang" or (self.path == "/sweep-deadline" and self.hits.count(self.path) > 2):
             self.entered.set()
             self.release.wait(20)
         try:
@@ -97,9 +104,9 @@ exit(require("service.cli").main(ARGV,getenv("FORKOP_DESYNC_RUNTIME_LIB")));
         env = {**os.environ, "FORKOP_DESYNC_RUNTIME_DIR": str(directory),
                "FORKOP_DESYNC_RUNTIME_CORE": str(core), "FORKOP_DESYNC_RUNTIME_LIB": str(ROOT / "forkop/files/usr/lib")}
 
-        def call(method, payload=None):
+        def call(method, payload=None, timeout=10):
             result = subprocess.run([str(wrapper), "desync_" + method, json.dumps(payload or {})],
-                                    env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=10)
+                                    env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout)
             assert result.stdout, result.stderr
             value = json.loads(result.stdout)
             assert value["success"], value
@@ -156,6 +163,53 @@ exit(require("service.cli").main(ARGV,getenv("FORKOP_DESYNC_RUNTIME_LIB")));
             assert all(item["bytes"] == 2048 for item in result["results"]), result
             assert Target.hits.count("/ok") == 2, Target.hits
 
+            adaptive = call("tune_start", {**request, "probe_mode": "adaptive", "repetitions": 1,
+                "sni": "probe.example", "http_host": "www.probe.example",
+                "candidates": [{"preset": "auto", "adaptive": {"max_attempts": 2}}]})
+            result = wait_job(adaptive, "completed", timeout=10)
+            selected = result["results"][0]
+            assert selected["success"] and selected["selected_strategy"], result
+            assert selected["options"]["auto_tune"] is False and selected["options"]["preset"] == "custom", result
+            assert not ({"adaptive", "routing_mark", "bind_interface", "domain_resolver", "type", "tag"} & selected["options"].keys()), result
+            assert selected["server_name"] == "probe.example" and selected["http_host"] == "www.probe.example", result
+            assert Target.hosts[-1] == "www.probe.example", Target.hosts
+
+            sweep = call("tune_start", {**request, "probe_mode": "sweep", "repetitions": 1})
+            result = wait_job(sweep, "completed", timeout=10)
+            assert result["completed"] == result["total"] == 2, result
+            assert result["selected"] == "direct" and result["improved_over_direct"] is False, result
+            assert result["resolved_address"] == f"127.0.0.1:{server.server_port}", result
+            assert result["results"][0]["baseline"] is True and result["results"][0]["success"], result
+            assert result["results"][1]["baseline"] is False and result["results"][1]["success"], result
+
+            # The UDP decoy is unused by this HTTP probe but remains a valid part
+            # of the strategy and is repeated in the core's full Sweep report.
+            large_candidate = {**candidate, "udp_mode": "auto", "udp_fake_payload": "AAAA" * 950, "udp_repeats": 1}
+            checked = json.loads(subprocess.check_output([str(core), "desync", "check", json.dumps(large_candidate)]))
+            assert 3800 < len(json.dumps(checked, separators=(",", ":")).encode()) <= 4096
+            large = call("tune_start", {**request, "probe_mode": "sweep", "repetitions": 5,
+                "candidates": [large_candidate] * 32}, timeout=60)
+            result = wait_job(large, "completed", timeout=60)
+            assert result["completed"] == result["total"] == len(result["results"]) == 165, (result["state"], result.get("error"), result["completed"])
+            assert all(item["success"] for item in result["results"]), "large Sweep lost successful trials"
+            assert result["results"][-1]["options"]["udp_fake_payload"] == large_candidate["udp_fake_payload"]
+
+            limited = call("tune_start", {**request, "probe_mode": "sweep", "repetitions": 1,
+                "target": f"http://127.0.0.1:{server.server_port}/sweep-deadline", "timeout": 15,
+                "max_duration": 2, "candidates": [candidate] * 8})
+            result = wait_job(limited, "failed", timeout=5)
+            assert result["error"] == "Probe timed out", result
+            assert 2 <= result["completed"] < result["total"], result
+            assert all(item["success"] and item["bytes"] == 2048 and item["duration_ms"] > 0 for item in result["results"][:2]), result
+            assert all(not item["success"] for item in result["results"][2:]), result
+
+            redirected = call("tune_start", {**request, "target": f"http://127.0.0.1:{server.server_port}/redirect", "repetitions": 1})
+            result = wait_job(redirected, "completed", timeout=5)
+            failed = result["results"][0]
+            assert failed["success"] is False and failed["status"] == 302, result
+            assert failed["error_kind"] == failed["stage"] == "redirect", result
+            assert failed["redirect_url"] == request["target"], result
+
             Target.entered.clear()
             hanging = call("tune_start", {**request, "target": f"http://127.0.0.1:{server.server_port}/hang", "timeout": 15})
             assert Target.entered.wait(3), "probe did not reach the HTTP target"
@@ -167,6 +221,15 @@ exit(require("service.cli").main(ARGV,getenv("FORKOP_DESYNC_RUNTIME_LIB")));
             assert not Path(f"/proc/{child_pid}").exists(), "cancelled core child survived"
 
             Target.entered.clear()
+            hanging = call("tune_start", {**request, "probe_mode": "sweep", "target": f"http://127.0.0.1:{server.server_port}/hang", "timeout": 15})
+            assert Target.entered.wait(3), "Sweep baseline did not reach the HTTP target"
+            metadata = json.loads((directory / "jobs" / hanging["id"] / "job.json").read_text())
+            child_pid = metadata["child_pid"]
+            call("tune_cancel", {"id": hanging["id"]})
+            wait_job(hanging, "cancelled", timeout=3)
+            assert not Path(f"/proc/{child_pid}").exists(), "cancelled Sweep child survived"
+
+            Target.entered.clear()
             timed = call("tune_start", {**request, "target": f"http://127.0.0.1:{server.server_port}/hang", "timeout": 1, "repetitions": 1})
             result = wait_job(timed, "completed", timeout=4)
             assert result["results"][0]["success"] is False, result
@@ -175,7 +238,7 @@ exit(require("service.cli").main(ARGV,getenv("FORKOP_DESYNC_RUNTIME_LIB")));
                 assert json.load(response) == initial, "probes changed active learning/configuration"
             with api("DELETE") as response:
                 assert response.status == 200
-            print("PASS real worker HTTP, repeated probes, byte cap, progress, cancellation/reaping, timeout, isolated active core and authenticated diagnostics/cache clear")
+            print("PASS real worker HTTP, Adaptive winning recipe, SNI/Host, Sweep baseline and same IP, 32 large candidates x 5 trials, partial Sweep deadline results, redirects, byte cap, progress, cancellation/reaping, timeout, isolated active core and authenticated diagnostics/cache clear")
         finally:
             for metadata_file in (directory / "jobs").glob("*/job.json"):
                 value = json.loads(metadata_file.read_text())

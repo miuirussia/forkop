@@ -1,8 +1,12 @@
 {
   "active_api": "/desync",
   "capability": "forkop-desync-v1",
+  "probe_modes": ["single", "adaptive", "sweep"],
   "limits": {
     "attempts": 1,
+    "adaptive_max_attempts": 8,
+    "sweep_max_attempts": 5,
+    "max_candidates": 32,
     "max_bytes": 1048576,
     "timeout": "1s..15s"
   },

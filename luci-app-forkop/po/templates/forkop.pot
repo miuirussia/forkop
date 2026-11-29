@@ -7,8 +7,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: FORKOP\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-29 17:17+0300\n"
-"PO-Revision-Date: 2026-11-29 17:17+0300\n"
+"POT-Creation-Date: 2026-11-29 22:52+0300\n"
+"PO-Revision-Date: 2026-11-29 22:52+0300\n"
 "Last-Translator: Kirill Kuznetsov <kdevlab@yandex.ru>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "Language: \n"
@@ -53,8 +53,16 @@ msgstr ""
 msgid "%d ms"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
+msgid "%d results; page %d of %d"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/helpers/formatDuration.ts
 msgid "%d s"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/catalogue.ts
+msgid "%d selected of %d; %d matching profiles"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/cbi/choices.ts
@@ -292,6 +300,10 @@ msgstr ""
 msgid "Active probes"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
+msgid "Adaptive"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
 msgid "Adaptive chooses strategies for future connections and retries only eligible initial TLS data within configured limits. Learning uses cache.db when available and otherwise stays in memory."
 msgstr ""
@@ -306,6 +318,18 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
 msgid "Adaptive mode"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
+msgid "Adaptive probes are TCP-only; use Sweep for QUIC"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
+msgid "Adaptive probes require one strategy"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
+msgid "Adaptive uses one strategy and its retry limits. Sweep compares fixed strategies with direct on the same IP; results arrive after the comparison."
 msgstr ""
 
 #: fe-app-forkop/src/forkop/entry/gridSection.ts
@@ -430,8 +454,16 @@ msgstr ""
 msgid "All of the clients' traffic goes to the selected routing mode"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/desync/catalogue.ts
+msgid "All profile families"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/sections/fallback.ts
 msgid "All remaining"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
+msgid "All results"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/monitoring/initController.ts
@@ -505,12 +537,12 @@ msgstr ""
 msgid "Approved"
 msgstr ""
 
-#: fe-app-forkop/src/validators/validateSavedSize.ts
-msgid "At most %d KB, this is %d KB"
+#: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
+msgid "At most %d candidates and %d trials each, plus a direct baseline in Sweep. One connection at a time."
 msgstr ""
 
-#: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
-msgid "At most 8 candidates and 24 probes, one connection at a time."
+#: fe-app-forkop/src/validators/validateSavedSize.ts
+msgid "At most %d KB, this is %d KB"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/servers/form/tunnel.ts
@@ -632,6 +664,10 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/form.ts
 msgid "Built-in lists"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/catalogue.ts
+msgid "Built-in profiles"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/ruleSets.ts
@@ -768,6 +804,10 @@ msgstr ""
 msgid "Choose a dedicated absolute directory"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/desync/catalogue.ts
+msgid "Choose candidates from the catalogue"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/sections/ruleSets.ts
 msgid "Choose Geodata tag"
 msgstr ""
@@ -804,6 +844,10 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/dashboard/desync.ts
 msgid "Clear learning results"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/catalogue.ts
+msgid "Clear selection"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/dashboard/initController.ts
@@ -1227,6 +1271,10 @@ msgstr ""
 msgid "Desync details"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
+msgid "Desync improved reliability over direct"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/sections/references.ts
 msgid "Desync needs a direct socket. Remove connection sources and cascades before changing this section to Desync, or create a new section."
 msgstr ""
@@ -1275,6 +1323,10 @@ msgstr ""
 #: fe-app-forkop/src/forkop/tabs/servers/constants.ts
 #: fe-app-forkop/src/forkop/tabs/servers/routing.ts
 msgid "Direct"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
+msgid "Direct connection (baseline)"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/autodetect/index.ts
@@ -1515,6 +1567,10 @@ msgstr ""
 msgid "Ephemeral node"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
+msgid "Error kind"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/sections/serverFilters.ts
 msgid "Exclude by pattern"
 msgstr ""
@@ -1607,6 +1663,10 @@ msgstr ""
 msgid "Failed"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
+msgid "Failed only"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/monitoring/initController.ts
 msgid "Failed to close connection"
 msgstr ""
@@ -1677,6 +1737,10 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/components/configFile.ts
 msgid "Failed to upload the file: %s"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
+msgid "Failure stage"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
@@ -1790,6 +1854,10 @@ msgstr ""
 msgid "Fixed addresses for domains in the hosts format"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
+msgid "Fixed strategies"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/servers/clients.ts
 msgid "Flow"
 msgstr ""
@@ -1813,6 +1881,10 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/tunnels/openconnectForm.ts
 msgid "For a server that admits only some systems"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
+msgid "For an IP target, set SNI or HTTP Host to the real domain. SNI also overrides HTTP Host unless set separately. Redirects fail; test the final URL."
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/subscriptions/options.ts
@@ -2077,6 +2149,14 @@ msgstr ""
 msgid "HTTP error"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
+msgid "HTTP Host"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
+msgid "HTTP Host override"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
 msgid "HTTP modifications"
 msgstr ""
@@ -2332,6 +2412,10 @@ msgstr ""
 
 #: fe-app-forkop/src/validators/messages.ts
 msgid "Invalid port"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
+msgid "Invalid probe server name or HTTP Host"
 msgstr ""
 
 #: fe-app-forkop/src/validators/messages.ts
@@ -2803,6 +2887,10 @@ msgstr ""
 msgid "Next"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
+msgid "Next results"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/dashboard/initController.ts
 msgid "No"
 msgstr ""
@@ -2904,6 +2992,10 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/diagnostic/checks/servers.ts
 msgid "no public address"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
+msgid "No reliability improvement over direct"
 msgstr ""
 
 #: fe-app-forkop/src/helpers/parseOpenVPNConfig.ts
@@ -3364,6 +3456,10 @@ msgstr ""
 msgid "Previous"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
+msgid "Previous results"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/sections/tunnels/dialog.ts
 #: fe-app-forkop/src/forkop/tabs/sections/tunnels/sshForm.ts
 #: fe-app-forkop/src/forkop/tabs/servers/form/security.ts
@@ -3382,6 +3478,14 @@ msgstr ""
 msgid "Probably a subscription URL: paste it into Subscription"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
+msgid "Probe details"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
+msgid "Probe mode"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/settings/form/autodetect.ts
 msgid "Probe response limit (KiB)"
 msgstr ""
@@ -3390,6 +3494,11 @@ msgstr ""
 msgid "Profile"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/desync/catalogue.ts
+msgid "Profile family"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/catalogue.ts
 #: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
 msgid "Profile family %s"
 msgstr ""
@@ -3409,7 +3518,7 @@ msgid "Protocol %s is not supported"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
-msgid "Provide 1 to 8 candidate JSON objects"
+msgid "Provide 1 to %d candidate JSON objects"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/dashboard/initController.ts
@@ -3499,6 +3608,10 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/tunnels/openvpnForm.ts
 msgid "Reconnect after silence, seconds"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
+msgid "Redirect URL"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/dashboard/partials/renderSections.ts
@@ -3777,12 +3890,20 @@ msgstr ""
 msgid "Search"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/desync/catalogue.ts
+msgid "Search candidate profiles"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/sections/sagerNetCatalog.ts
 msgid "Search rule sets"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/geodata/catalog.ts
 msgid "Search tags"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
+msgid "Search test results"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/tunnels/dialog.ts
@@ -3831,6 +3952,18 @@ msgstr ""
 #: fe-app-forkop/src/forkop/tabs/dashboard/initController.ts
 #: fe-app-forkop/src/forkop/tabs/sections/sagerNetCatalog.ts
 msgid "Selected"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
+msgid "Selected by Sweep"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/catalogue.ts
+msgid "Selected profiles"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
+msgid "Selected strategy"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/sagerNetCatalog.ts
@@ -3929,6 +4062,7 @@ msgstr ""
 msgid "Server name"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
 #: fe-app-forkop/src/forkop/tabs/sections/tunnels/openconnectForm.ts
 msgid "Server name (SNI)"
 msgstr ""
@@ -4025,6 +4159,14 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/subscriptions/options.ts
 msgid "Show metadata"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/catalogue.ts
+msgid "Show more profiles"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
+msgid "Show results"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/subscriptions/options.ts
@@ -4133,6 +4275,10 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/tunnels/openconnectForm.ts
 msgid "SSO and SAML through the sing-box dashboard, which the tunnel waits for at every connection"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
+msgid "Stability measures Adaptive across repetitions. The selected manual recipe comes from one successful repetition."
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/settings/form/autodetect.ts
@@ -4301,6 +4447,10 @@ msgid "Success"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
+msgid "Successful only"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
 msgid "Successful probes"
 msgstr ""
 
@@ -4310,6 +4460,10 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/coreSupport.ts
 msgid "Supported URIs: %s"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
+msgid "Sweep with direct baseline"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
@@ -4405,6 +4559,10 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
 msgid "Test limits"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
+msgid "Test progress"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
@@ -4987,6 +5145,10 @@ msgstr ""
 msgid "Use a positive duration up to 1 minute"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
+msgid "Use a sample of profile families"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/services/geodata.service.ts
 msgid "Use an interval from 5m to 365d, for example 12h or 1d"
 msgstr ""
@@ -4997,6 +5159,14 @@ msgstr ""
 
 #: fe-app-forkop/src/helpers/parseOpenConnectConfig.ts
 msgid "Use pin-sha256 instead of a certificate SHA-256"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
+msgid "Use protocol defaults"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/catalogue.ts
+msgid "Use selected profiles"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/tunnels/dialog.ts
@@ -5168,6 +5338,7 @@ msgid "YAML is not supported"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/dashboard/initController.ts
+#: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
 msgid "Yes"
 msgstr ""
 

@@ -13,6 +13,36 @@ export const DesyncStyles = `
     display: none !important;
 }
 
+.fkp-desync__catalogue {
+    max-height: 24rem;
+    overflow-y: auto;
+}
+
+.fkp-desync__catalogue-row {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+    padding: 8px 4px;
+    border-bottom: 1px solid var(--border-color-low, #8886);
+}
+
+.fkp-desync__catalogue-row > span {
+    min-width: 0;
+}
+
+.fkp-desync__catalogue-row strong,
+.fkp-desync__catalogue-row small {
+    display: block;
+    overflow-wrap: anywhere;
+}
+
+.fkp-desync__catalogue-row small {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+}
+
 .fkp-desync__tabs > .cbi-tabmenu {
     display: flex;
     flex-wrap: wrap;

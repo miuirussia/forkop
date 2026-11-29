@@ -33,6 +33,8 @@ export interface DesyncCapabilities {
   modes?: string[];
   presets?: string[];
   protocols?: string[];
+  probe_modes?: string[];
+  probe_limits?: { candidates: number; repetitions: number };
   probe_presets?: Record<string, string[]>;
   parameters?: string[];
   unsupported?: Record<string, string>;

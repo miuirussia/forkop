@@ -25,6 +25,7 @@ interface CoreDesyncCapabilities {
   modes: string[];
   presets: string[];
   protocols: string[];
+  probe_modes?: string[];
   parameters: CapabilityMatrix;
   mode_support: CapabilityMatrix;
 }
@@ -63,6 +64,7 @@ function currentCapabilities(core?: CoreDesyncCapabilities) {
     names(core.modes) &&
     names(core.presets) &&
     names(core.protocols) &&
+    (core.probe_modes === undefined || names(core.probe_modes)) &&
     object(core.schema) &&
     core.schema.type === 'object' &&
     object(core.schema.properties) &&
@@ -85,6 +87,14 @@ export interface DesyncResult {
   http?: boolean;
   quic?: boolean;
   error?: string;
+  error_kind?: string;
+  stage?: string;
+  selected_strategy?: string;
+  server_name?: string;
+  http_host?: string;
+  redirect_url?: string;
+  baseline?: boolean;
+  selected?: boolean;
 }
 export interface DesyncJob {
   id: string;
@@ -93,11 +103,18 @@ export interface DesyncJob {
   completed?: number;
   total?: number;
   error?: string;
+  probe_mode?: 'single' | 'adaptive' | 'sweep';
+  selected?: string;
+  improved_over_direct?: boolean;
+  resolved_address?: string;
 }
 export interface TuneRequest {
   section: string;
   target: string;
   protocol: string;
+  probe_mode?: 'single' | 'adaptive' | 'sweep';
+  sni?: string;
+  http_host?: string;
   candidates: DesyncOptions[];
   timeout: number;
   repetitions: number;
@@ -128,6 +145,7 @@ export const desyncApi = {
       reason?: string;
       capabilities?: CoreDesyncCapabilities;
       editor?: { version: number; presets: DesyncPreset[] };
+      limits?: { candidates: number; repetitions: number };
     }>('desync_capabilities');
     const core = reply.capabilities;
     if (
@@ -165,6 +183,7 @@ export const desyncApi = {
     );
     return {
       ...core,
+      probe_limits: reply.limits,
       parameters: Object.keys(matrix),
       preset_descriptions: reply.editor!.presets,
       unsupported,
