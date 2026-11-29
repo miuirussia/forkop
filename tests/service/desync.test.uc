@@ -15,7 +15,7 @@ function setup() {
     d.paths.jobs = stub.tmpdir() + "/jobs";
     fixture.seed({ settings: fixture.settings({ output_network_interface: "wan0" }),
         section: [ { ".name": "dpi", label: "DPI exit", action: "desync", desync_options: '{"preset":"split"}' } ] });
-    features.version = () => "1.14.4-r20";
+    features.version = () => "1.14.4-r23";
     features.desync_capabilities = () => json(fs.readfile(require("repo").path("tests/fixtures/desync_capabilities.json")));
     features.paths.binary = "/test/sing-box";
     uloop.__reset();

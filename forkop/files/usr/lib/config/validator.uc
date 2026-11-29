@@ -1124,8 +1124,8 @@ function validate_rule(section, sections, context) {
 
     if (action == "desync") {
         let desync = require("config.desync");
-        let options = desync.options(section);
         let capabilities = context.desync_capabilities ?? features.desync_capabilities();
+        let options = desync.options(section, capabilities);
         let problem = desync.support_problem(context.sing_box_version, capabilities);
         if (problem != "") fail_validation(problem);
         // A desync socket is always opened by its own direct dialer. Leaving stale

@@ -8,19 +8,25 @@ import {
   desyncTabs,
 } from './ui';
 import {
-  DESYNC_MODES,
-  DESYNC_PRESETS,
+  resolveSchema,
   exportDesync,
   importDesync,
   validateDesync,
 } from './model';
 import type { DesyncCapabilities, DesyncOptions } from './model';
+import { desyncApi } from './api';
+import { createPending, type PendingOperation } from './pending';
 
 type Kind = 'text' | 'number' | 'boolean' | 'json';
 const editorValidators = new WeakMap<Node, () => true | string>();
+const editorRevisions = new WeakMap<Node, () => number>();
 
 export function validateDesyncEditor(node?: Node) {
   return (node && editorValidators.get(node)?.()) || true;
+}
+
+export function getDesyncEditorRevision(node?: Node) {
+  return node ? editorRevisions.get(node)?.() : undefined;
 }
 
 export function renderDesyncEditor(
@@ -51,6 +57,7 @@ export function renderDesyncEditor(
     multi_disorder: _('Multiple reordered segments (multi_disorder)'),
     disoob: _('Reordering + urgent data (disoob)'),
     hostfakesplit: _('Fake HTTP Host + segmentation (hostfakesplit)'),
+    chain: _('Zapret stage chain (chain)'),
     quic: _('QUIC only (quic)'),
     stun: _('STUN only (stun)'),
     GT1: _('Game traffic profile 1 (GT1)'),
@@ -67,25 +74,58 @@ export function renderDesyncEditor(
     legacy: _('Legacy decoy (legacy)'),
     replace: _('Replace host (replace)'),
   };
+  const descriptions = capabilities.preset_descriptions || [];
+  const families = [
+    ...new Set(
+      descriptions
+        .map((entry) => entry.family)
+        .filter((family) => family !== undefined),
+    ),
+  ];
+  for (const entry of descriptions)
+    choiceLabels[entry.name] ||=
+      entry.title === entry.name ? entry.name : `${entry.name}: ${entry.title}`;
   const controls = new Map<
     string,
     HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
   >();
+  const jsonFields = new Set<string>();
   const drafts = new Map<string, string>();
+  let revision = 0;
+  let exchangeRevision = 0;
+  const pendingStrategy = createPending();
   let updating = false;
   let editedKey: string | undefined;
-  editorValidators.set(sourceNode, () => drafts.values().next().value || true);
+  function beginStrategy(current = ++revision, transfer?: number) {
+    return pendingStrategy.begin(
+      () =>
+        revision === current &&
+        (transfer === undefined || exchangeRevision === transfer),
+    );
+  }
+  function draftProblem() {
+    return pendingStrategy.isPending()
+      ? _('Resolving strategy…')
+      : drafts.values().next().value || true;
+  }
+  editorValidators.set(sourceNode, draftProblem);
+  editorRevisions.set(sourceNode, () => revision);
   function read() {
-    const invalid = drafts.values().next().value;
-    if (invalid) throw new Error(invalid);
-    return importDesync(source.value);
+    const invalid = draftProblem();
+    if (invalid !== true) throw new Error(invalid);
+    return importDesync(source.value, capabilities);
   }
   function report(reason: unknown, fieldKey?: string) {
     const message = reason instanceof Error ? reason.message : String(reason);
     error.textContent = [
       ...new Set([...drafts.values(), message].filter(Boolean)),
     ].join('\n');
-    const key = fieldKey || message.split(':', 1)[0];
+    const key =
+      fieldKey ||
+      message
+        .split(':', 1)[0]
+        .replace(/^strategy\./, '')
+        .split(/[.[]/, 1)[0];
     for (const [name, control] of controls) {
       control.setAttribute(
         'aria-invalid',
@@ -95,7 +135,7 @@ export function renderDesyncEditor(
   }
   function sync() {
     try {
-      const options = importDesync(source.value);
+      const options = importDesync(source.value, capabilities);
       for (const [key, control] of controls) {
         if (drafts.has(key) || key === editedKey) continue;
         const value = options[key];
@@ -104,7 +144,7 @@ export function renderDesyncEditor(
             ? key === 'preset'
               ? 'auto'
               : ''
-            : typeof value === 'object'
+            : jsonFields.has(key) || typeof value === 'object'
               ? JSON.stringify(value)
               : String(value);
       }
@@ -115,6 +155,7 @@ export function renderDesyncEditor(
     }
   }
   function set(options: DesyncOptions, key?: string) {
+    revision++;
     if (!key) drafts.clear();
     editedKey = key;
     updating = true;
@@ -134,13 +175,33 @@ export function renderDesyncEditor(
     kind: Kind = 'text',
     choices?: string[],
   ) {
+    const rootSchema = capabilities.schema;
+    const fieldSchema = rootSchema?.properties?.[key];
+    const definition =
+      fieldSchema && rootSchema
+        ? resolveSchema(fieldSchema, rootSchema)
+        : undefined;
+    if (definition?.enum) choices = definition.enum.map(String);
+    if (definition?.type === 'boolean') kind = 'boolean';
+    if (definition?.type === 'integer' || definition?.type === 'number')
+      kind = 'number';
+    if (definition?.type === 'object' || definition?.type === 'array')
+      kind = 'json';
+    if (definition?.anyOf || definition?.oneOf || definition?.allOf)
+      kind = 'json';
     const control =
       choices || kind === 'boolean'
         ? E('select', { class: 'cbi-input-select' }, [
             ...(key === 'preset'
               ? [E('option', { value: '' }, _('Core defaults (empty preset)'))]
               : [E('option', { value: '' }, _('Inherit preset'))]),
-            ...(choices || ['true', 'false']).map((value) =>
+            ...(key === 'preset'
+              ? (choices || []).filter(
+                  (value) =>
+                    !descriptions.find((entry) => entry.name === value)?.family,
+                )
+              : choices || ['true', 'false']
+            ).map((value) =>
               E(
                 'option',
                 { value },
@@ -149,6 +210,23 @@ export function renderDesyncEditor(
                   : choiceLabels[value] || value,
               ),
             ),
+            ...(key === 'preset'
+              ? families.map((family) =>
+                  E(
+                    'optgroup',
+                    { label: _('Profile family %s').format(String(family)) },
+                    descriptions
+                      .filter((entry) => entry.family === family)
+                      .map((entry) =>
+                        E(
+                          'option',
+                          { value: entry.name },
+                          choiceLabels[entry.name],
+                        ),
+                      ),
+                  ),
+                )
+              : []),
           ])
         : kind === 'json'
           ? E('textarea', { rows: 2, class: 'cbi-input-textarea' })
@@ -156,18 +234,39 @@ export function renderDesyncEditor(
               type: kind === 'number' ? 'number' : 'text',
               class: 'cbi-input-text',
             });
+    if (kind === 'number' && definition) {
+      if (definition.minimum !== undefined)
+        control.setAttribute('min', String(definition.minimum));
+      if (definition.maximum !== undefined)
+        control.setAttribute('max', String(definition.maximum));
+    }
     control.setAttribute('aria-label', label);
     control.setAttribute('aria-describedby', errorId);
     controls.set(key, control);
-    const update = () => {
+    if (kind === 'json' && !choices) jsonFields.add(key);
+    const update = async () => {
+      const current = ++revision;
+      let operation: PendingOperation | undefined;
       try {
-        const options = importDesync(source.value);
+        const options = importDesync(source.value, capabilities);
         if (
           kind === 'number' &&
           (control as HTMLInputElement).validity?.badInput
         )
           throw new Error(_('%s: needs a whole number').format(key));
         const value = control.value.trim();
+        if (key === 'preset' && value === 'custom') {
+          for (const [name, problem] of drafts)
+            if (name !== key) throw new Error(problem);
+          // Keep the displayed profile aligned with the source until core resolves it.
+          control.value = String(options.preset ?? 'auto');
+          operation = beginStrategy(current);
+          const fixed = await desyncApi.custom(options);
+          if (revision !== current) return;
+          drafts.delete(key);
+          set(fixed);
+          return;
+        }
         if (!value && !['preset', 'udp_out_range'].includes(key))
           delete options[key];
         else
@@ -179,15 +278,11 @@ export function renderDesyncEditor(
                 : kind === 'json'
                   ? JSON.parse(value)
                   : value;
-        if (key === 'preset') {
-          if (value === 'custom') {
-            options.auto_tune = false;
-            delete options.adaptive;
-          } else if (value === 'auto') options.auto_tune = true;
-        }
+        if (key === 'preset' && value === 'auto') options.auto_tune = true;
         drafts.delete(key);
         set(options, key);
       } catch (reason) {
+        if (revision !== current) return;
         const message =
           reason instanceof Error ? reason.message : String(reason);
         drafts.set(
@@ -195,9 +290,12 @@ export function renderDesyncEditor(
           message.startsWith(`${key}:`) ? message : `${key}: ${message}`,
         );
         report(drafts.get(key)!, key);
+      } finally {
+        operation?.finish();
       }
     };
-    control.addEventListener('input', update);
+    if (!choices && kind !== 'boolean')
+      control.addEventListener('input', update);
     control.addEventListener('change', update);
     const unavailable =
       capabilities.unsupported?.[key] ||
@@ -217,7 +315,7 @@ export function renderDesyncEditor(
   const preset = E(
     'div',
     { class: 'fkp-desync__preset' },
-    row('preset', _('Strategy profile'), 'text', DESYNC_PRESETS),
+    row('preset', _('Strategy profile'), 'text', capabilities.presets || []),
   );
   const manual = desyncGroup(_('TCP and TLS'), [
     E(
@@ -228,7 +326,8 @@ export function renderDesyncEditor(
       ),
     ),
     fields([
-      row('mode', _('TCP mode'), 'text', DESYNC_MODES),
+      row('mode', _('TCP mode'), 'text', capabilities.modes || []),
+      row('chain', _('Zapret stages (JSON array)'), 'json'),
       row('split_pos', _('Split positions')),
       row('delay', _('Delay (for example 100ms)')),
       row('fake_sni', _('Fake SNI')),
@@ -241,6 +340,13 @@ export function renderDesyncEditor(
       {},
       _(
         'Split positions accept byte offsets and markers: sni, midsld+1, host+1, endhost-1, sniext+1, extlen.',
+      ),
+    ),
+    E(
+      'p',
+      {},
+      _(
+        'Zapret profiles contain ordered TCP stages. To edit a profile, select Custom settings and change the stage JSON. Configure TCP transformations inside each stage; UDP and Adaptive settings remain separate.',
       ),
     ),
   ]);
@@ -368,20 +474,32 @@ export function renderDesyncEditor(
     class: 'cbi-input-textarea',
     'aria-label': _('Strategy import or export'),
   });
+  exchange.addEventListener('input', () => {
+    exchangeRevision++;
+  });
   const importButton = E(
     'button',
     {
       type: 'button',
       class: 'btn cbi-button',
-      click: () => {
+      click: async () => {
+        const current = ++revision;
+        const transfer = ++exchangeRevision;
+        let operation: PendingOperation | undefined;
         try {
-          const options = importDesync(exchange.value);
+          importDesync(exchange.value, capabilities);
+          operation = beginStrategy(current, transfer);
+          const options = await desyncApi.import(exchange.value);
+          if (revision !== current || exchangeRevision !== transfer) return;
           const valid = validateDesync(options, capabilities);
           if (valid !== true) throw new Error(valid);
           set(options);
         } catch (reason) {
+          if (revision !== current || exchangeRevision !== transfer) return;
           report(reason);
           error.focus();
+        } finally {
+          operation?.finish();
         }
       },
     },
@@ -396,13 +514,20 @@ export function renderDesyncEditor(
       {
         type: 'button',
         class: 'btn cbi-button',
-        click: () => {
+        click: async () => {
+          const current = revision;
+          const transfer = ++exchangeRevision;
           try {
-            exchange.value = stringify(read());
+            let options = read();
+            if (options.strategy !== undefined)
+              options = await desyncApi.import(JSON.stringify(options));
+            if (revision !== current || exchangeRevision !== transfer) return;
+            exchange.value = stringify(options);
             exchange.focus();
             exchange.select();
           } catch (reason) {
-            report(reason);
+            if (revision === current && exchangeRevision === transfer)
+              report(reason);
           }
         },
       },
@@ -425,22 +550,33 @@ export function renderDesyncEditor(
     desyncGroup(_('Strategy JSON'), [sourceNode as HTMLElement]),
   ]);
   source.addEventListener('input', () => {
-    if (!updating) drafts.clear();
+    if (!updating) {
+      revision++;
+      drafts.clear();
+    }
     sync();
   });
-  sync();
   const tools = renderDesyncTools(
     sectionId,
     read,
     set,
     capabilities,
     choiceLabels,
+    () => revision,
+    beginStrategy,
   );
+  const extra = Object.keys(capabilities.schema?.properties || {})
+    .filter((key) => !controls.has(key) && key !== 'strategy')
+    .map((key) => row(key, key));
+  sync();
   const parameters = E('div', {}, [
     preset,
     manual,
     udp,
     adaptive,
+    ...(extra.length
+      ? [desyncGroup(_('Additional core settings'), extra)]
+      : []),
     desyncPanel(_('Advanced settings'), [
       advancedTcp,
       advancedUdp,

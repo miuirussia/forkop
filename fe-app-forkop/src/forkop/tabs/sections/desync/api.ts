@@ -1,7 +1,12 @@
 import type { DesyncDiagnostics } from './diagnostics';
 import { callUbus } from '../../../../helpers/callUbus';
 import type { DesyncCapabilities, DesyncOptions } from './model';
-import { DESYNC_KEYS, DESYNC_MODES, DESYNC_PRESETS } from './model';
+import {
+  customDesync,
+  object,
+  type StrategySchema,
+  type DesyncPreset,
+} from './model';
 
 type Reply<T> = T & { success: boolean; message?: string };
 type CapabilityMatrix = Record<
@@ -9,6 +14,8 @@ type CapabilityMatrix = Record<
   { supported: boolean; requirements: string }
 >;
 interface CoreDesyncCapabilities {
+  schema: StrategySchema;
+  editor_version: number;
   capability: string;
   version: number;
   supported: boolean;
@@ -22,26 +29,25 @@ interface CoreDesyncCapabilities {
   mode_support: CapabilityMatrix;
 }
 
-function object(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === 'object' && !Array.isArray(value);
-}
-function names(value: unknown, expected: string[]) {
+function names(value: unknown): value is string[] {
   return (
     Array.isArray(value) &&
-    value.length === expected.length &&
-    expected.every((name) => value.includes(name))
+    value.length > 0 &&
+    value.every((name) => typeof name === 'string' && name !== '') &&
+    new Set(value).size === value.length
   );
 }
 function matrix(value: unknown, expected: string[]) {
   return (
     object(value) &&
-    names(Object.keys(value), expected) &&
-    Object.values(value).every(
-      (entry) =>
+    expected.every((name) => {
+      const entry = value[name];
+      return (
         object(entry) &&
         typeof entry.supported === 'boolean' &&
-        typeof entry.requirements === 'string',
-    )
+        typeof entry.requirements === 'string'
+      );
+    })
   );
 }
 function currentCapabilities(core?: CoreDesyncCapabilities) {
@@ -49,20 +55,21 @@ function currentCapabilities(core?: CoreDesyncCapabilities) {
     object(core) &&
     core.capability === 'forkop-desync-v1' &&
     core.version === 1 &&
+    core.editor_version === 1 &&
     core.supported === true &&
     typeof core.platform === 'string' &&
     /^[a-z0-9]+$/.test(core.platform) &&
     core.active_api === '/desync' &&
-    object(core.limits) &&
-    core.limits.attempts === 1 &&
-    core.limits.max_bytes === 1048576 &&
-    core.limits.timeout === '1s..15s' &&
-    matrix(core.parameters, DESYNC_KEYS) &&
-    matrix(core.mode_support, DESYNC_MODES) &&
-    names(core.modes, DESYNC_MODES) &&
-    names(core.presets, DESYNC_PRESETS) &&
-    (names(core.protocols, ['tls', 'http']) ||
-      names(core.protocols, ['tls', 'http', 'quic']))
+    names(core.modes) &&
+    names(core.presets) &&
+    names(core.protocols) &&
+    object(core.schema) &&
+    core.schema.type === 'object' &&
+    object(core.schema.properties) &&
+    Object.keys(core.schema.properties).length > 0 &&
+    core.schema.additionalProperties === false &&
+    matrix(core.parameters, Object.keys(core.schema.properties)) &&
+    matrix(core.mode_support, core.modes)
   );
 }
 export interface DesyncResult {
@@ -120,9 +127,16 @@ export const desyncApi = {
       available: boolean;
       reason?: string;
       capabilities?: CoreDesyncCapabilities;
+      editor?: { version: number; presets: DesyncPreset[] };
     }>('desync_capabilities');
     const core = reply.capabilities;
-    if (!reply.available || !core || !currentCapabilities(core))
+    if (
+      !reply.available ||
+      !core ||
+      !currentCapabilities(core) ||
+      reply.editor?.version !== 1 ||
+      !Array.isArray(reply.editor.presets)
+    )
       return {
         supported: false,
         reason: reply.reason || _('The installed core does not support Desync'),
@@ -152,12 +166,30 @@ export const desyncApi = {
     return {
       ...core,
       parameters: Object.keys(matrix),
+      preset_descriptions: reply.editor!.presets,
       unsupported,
       requirements,
       unsupported_modes: unsupportedModes,
       supported: true,
     };
   },
+  import: async (source: string): Promise<DesyncOptions> => {
+    if (source.length > 32768) throw new Error(_('Strategy exceeds 32 KiB'));
+    const reply = await desyncRequest<{ strategy: DesyncOptions }>(
+      'desync_validate',
+      { source },
+    );
+    return reply.strategy;
+  },
+  validate: async (options: DesyncOptions) => {
+    const reply = await desyncRequest<{ options: DesyncOptions }>(
+      'desync_validate',
+      { options },
+    );
+    return reply.options;
+  },
+  custom: async (options: DesyncOptions): Promise<DesyncOptions> =>
+    customDesync(await desyncApi.validate(options)),
   diagnostics: async (section: string) => {
     const response = await desyncRequest<{ diagnostics: DesyncDiagnostics }>(
       'desync_diagnostics',

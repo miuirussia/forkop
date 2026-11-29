@@ -13,7 +13,7 @@ let lock = require("service.lock");
 let runtime_dns = require("singbox.dns");
 
 let paths = { jobs: "/var/run/forkop/desync", proc: "/proc" };
-const METHODS = [ "desync_capabilities", "desync_diagnostics", "desync_tune_start", "desync_tune_progress", "desync_tune_cancel", "desync_apply_custom", "desync_clear_cache" ];
+const METHODS = [ "desync_capabilities", "desync_validate", "desync_diagnostics", "desync_tune_start", "desync_tune_progress", "desync_tune_cancel", "desync_apply_custom", "desync_clear_cache" ];
 const LIMITS = { candidates: 8, repetitions: 3, timeout: 15, max_duration: 120, max_bytes: 1048576, concurrency: 1 };
 
 function valid_id(id) { return type(id) == "string" && match(id, /^[0-9]+-[0-9]+-[0-9]+$/) != null; }
@@ -51,7 +51,16 @@ function capabilities() {
     let reason = strategy.support_problem(features.version(), caps);
     return { available: reason == "", reason, required_version: strategy.REQUIRED_VERSION,
         version: features.version(), capabilities: caps,
-        limits: LIMITS };
+        editor: reason == "" ? features.desync_description() : null, limits: LIMITS };
+}
+function validate_strategy(request) {
+    support();
+    if ("source" in request && "options" in request) die("Use either source or options");
+    let input = "source" in request ? strategy.import_strategy(request.source) : request.options;
+    // Use the same expansion/defaults as configuration generation. Return the thin
+    // strategy too: editing must not freeze inherited core defaults as overrides.
+    let expanded = strategy.options({ desync_options: sprintf("%J", input) });
+    return { strategy: expanded, options: strategy.check_core(expanded) };
 }
 function api(method, request) {
     let path = "/desync";
@@ -92,7 +101,8 @@ function probe_request(request) {
     // Probes use form candidates, not a saved outbound. The section is only a job label.
     validate_section_name(request.section);
     let protocol = request.protocol ?? "tls";
-    if (index([ "tls", "http", "quic" ], protocol) < 0) die("Probe protocol must be tls, http or quic");
+    let caps = features.desync_capabilities();
+    if (index(caps?.protocols ?? [], protocol) < 0) die("Probe protocol is not supported by the installed core");
     let target = request.target;
     if (type(target) != "string" || length(target) > 2048 || (match(target, /[[:space:][:cntrl:]]/) || index(target, "\0") >= 0)) die("Invalid probe target");
     // Restrict schemes and credentials before handing a target to the core. Local test
@@ -106,9 +116,8 @@ function probe_request(request) {
     let repetitions = bounded(request, "repetitions", 1, 1, LIMITS.repetitions);
     let max_duration = bounded(request, "max_duration", 60, 1, LIMITS.max_duration);
     let max_bytes = bounded(request, "max_bytes", 65536, 1024, LIMITS.max_bytes);
-    let defaults = protocol == "quic" ? [ "GT1", "GT2", "GT3", "GT4" ]
-        : protocol == "http" && substr(target, 0, 7) == "http://" ? [ "split", "disorder", "fake_split" ]
-        : [ "split", "tlsrec", "fake_split" ];
+    let kind = protocol == "http" && substr(target, 0, 7) == "http://" ? "http_plain" : protocol;
+    let defaults = caps?.probe_presets?.[kind] ?? [];
     let candidates = request.candidates ?? map(defaults, (preset) => ({ preset, auto_tune: false }));
     if (type(candidates) != "array" || length(candidates) < 1 || length(candidates) > LIMITS.candidates) die("Use 1..8 Desync candidates");
     candidates = map(candidates, (value) => {
@@ -277,6 +286,7 @@ function dispatch(method, payload, session) {
         if (type(request) != "object") die("Desync request must be a JSON object");
         let result;
         if (method == "desync_capabilities") result = capabilities();
+        else if (method == "desync_validate") result = validate_strategy(request);
         else if (method == "desync_diagnostics") result = diagnostics(request);
         else if (method == "desync_clear_cache") result = clear_cache(request);
         else if (method == "desync_tune_start") result = start(request);

@@ -7,12 +7,19 @@ vi.mock('../api', () => ({
     diagnostics: vi.fn(),
     clear: vi.fn(),
     capabilities: vi.fn(),
+    validate: vi.fn(),
+    import: vi.fn(),
+    custom: vi.fn(),
   },
 }));
+vi.mock('../../../../../helpers/showToast', () => ({ showToast: vi.fn() }));
 import { desyncApi } from '../api';
+import { desyncSupport } from '../../../../../../tests/lib/desync.js';
+import { customDesync, type DesyncPreset } from '../model';
 import { renderDesyncEditor, validateDesyncEditor } from '../widget';
 import { addDesyncOptions } from '../form';
 import { bindInlineValidation } from '../../../../cbi/validation';
+import { saveSectionModal } from '../../../../cbi/modal';
 
 class NodeStub {
   children: Array<NodeStub | string> = [];
@@ -118,7 +125,7 @@ function field(root: NodeStub, label: string) {
   );
   return row?.children[1] as NodeStub;
 }
-function editor(protocols = ['tls', 'http', 'quic']) {
+function editor(protocols = ['tls', 'http', 'quic'], overrides = {}) {
   const source = new NodeStub('textarea', {
     value:
       '{"preset":"auto","auto_tune":true,"adaptive":{"max_attempts":2},"seqovl":0}',
@@ -127,7 +134,7 @@ function editor(protocols = ['tls', 'http', 'quic']) {
     source as unknown as Node,
     source as unknown as HTMLTextAreaElement,
     's1',
-    { supported: true, protocols },
+    { ...desyncSupport, ...overrides, protocols },
   ) as unknown as NodeStub;
   return { root, source };
 }
@@ -138,9 +145,26 @@ async function settle() {
   await Promise.resolve();
 }
 
+function pendingStrategy() {
+  let resolve!: (options: Record<string, unknown>) => void;
+  let reject!: (error: Error) => void;
+  const promise = new Promise<Record<string, unknown>>((pass, fail) => {
+    resolve = pass;
+    reject = fail;
+  });
+  return { promise, resolve, reject };
+}
+
 beforeEach(() => {
   vi.useFakeTimers();
   vi.clearAllMocks();
+  vi.mocked(desyncApi.import)
+    .mockReset()
+    .mockImplementation(async (source) => JSON.parse(source));
+  vi.mocked(desyncApi.validate).mockImplementation(async (options) => options);
+  vi.mocked(desyncApi.custom).mockImplementation(async (options) =>
+    customDesync(options),
+  );
   vi.stubGlobal(
     'E',
     (tag: string, attrs: Record<string, unknown>, children: unknown) =>
@@ -152,7 +176,1151 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 describe('Desync editor and tuner', () => {
-  it('keeps empty preset and UDP range through imports, edits and exports', () => {
+  it.each([
+    'mode=fake_split auto_tune=false',
+    '{"strategy":"mode=fake_split","auto_tune":false}',
+  ])(
+    'blocks saving the previous strategy during import of %s',
+    async (text) => {
+      const stored = '{"preset":"split","auto_tune":false}';
+      const writes = vi.fn();
+      vi.stubGlobal('uci', { get: () => stored, set: writes });
+      vi.mocked(desyncApi.capabilities).mockResolvedValue(desyncSupport);
+      const source = Object.assign(new NodeStub('textarea'), {
+        tagName: 'TEXTAREA',
+      });
+      const option = {
+        renderWidget: () => source,
+        depends: vi.fn(),
+        getUIElement: () => ({ node: source }),
+      } as unknown as CBIOption;
+      addDesyncOptions({ taboption: () => option } as unknown as CBISection);
+      source.value = String(await option.load('s1'));
+      const root = (await option.renderWidget(
+        's1',
+        '0',
+        source.value,
+      )) as unknown as NodeStub;
+      const map = { save: () => option.write('s1', source.value) };
+      const section = {
+        getActiveModalMap: () => ({ querySelector: () => null }),
+        handleModalCancel: vi.fn(),
+      } as unknown as CBISection;
+      vi.stubGlobal('dom', { findClassInstance: () => map });
+      const save = () =>
+        saveSectionModal(section, map as unknown as CBIMap, new Event('click'));
+      const imported = pendingStrategy();
+      vi.mocked(desyncApi.import).mockReturnValueOnce(imported.promise);
+      control(root, 'Strategy import or export').value = text;
+      button(root, 'Import strategy').click();
+
+      // A save validation RPC could finish before the pending import reply.
+      expect(await save()).toBe(false);
+      expect(writes).not.toHaveBeenCalled();
+      expect(section.handleModalCancel).not.toHaveBeenCalled();
+      expect(desyncApi.validate).not.toHaveBeenCalled();
+      expect(option.validate('s1', source.value)).toContain('Resolving');
+      expect(JSON.parse(source.value)).toEqual(JSON.parse(stored));
+
+      const options = { preset: 'fake_split', auto_tune: false };
+      imported.resolve(options);
+      await settle();
+      expect(option.validate('s1', source.value)).toBe(true);
+      expect(await save()).toBe(true);
+      expect(writes).toHaveBeenCalledExactlyOnceWith(
+        'forkop',
+        's1',
+        'desync_options',
+        JSON.stringify(options),
+      );
+      expect(section.handleModalCancel).toHaveBeenCalledTimes(1);
+    },
+  );
+  it('releases a failed import and permits a retry without changing the old strategy', async () => {
+    const { root, source } = editor();
+    const before = source.value;
+    const imported = pendingStrategy();
+    vi.mocked(desyncApi.import).mockReturnValueOnce(imported.promise);
+    control(root, 'Strategy import or export').value = 'mode=split';
+    button(root, 'Import strategy').click();
+    expect(validateDesyncEditor(source as unknown as Node)).toContain(
+      'Resolving',
+    );
+    imported.reject(new Error('core unavailable'));
+    await settle();
+    expect(source.value).toBe(before);
+    expect(validateDesyncEditor(source as unknown as Node)).toBe(true);
+    expect(
+      nodes(root).some((n) => n.textContent.includes('core unavailable')),
+    ).toBe(true);
+
+    const retry = pendingStrategy();
+    vi.mocked(desyncApi.import).mockReturnValueOnce(retry.promise);
+    button(root, 'Import strategy').click();
+    expect(validateDesyncEditor(source as unknown as Node)).toContain(
+      'Resolving',
+    );
+    retry.resolve({ preset: 'split', auto_tune: false });
+    await settle();
+    expect(JSON.parse(source.value)).toEqual({
+      preset: 'split',
+      auto_tune: false,
+    });
+    expect(validateDesyncEditor(source as unknown as Node)).toBe(true);
+  });
+  it.each(['success', 'failure'])(
+    'does not let a stale import %s unblock a newer import or Custom request',
+    async (outcome) => {
+      for (const next of ['import', 'custom']) {
+        const { root, source } = editor();
+        const before = source.value;
+        const old = pendingStrategy();
+        const latest = pendingStrategy();
+        vi.mocked(desyncApi.import).mockReturnValueOnce(old.promise);
+        const exchange = control(root, 'Strategy import or export');
+        exchange.value = 'mode=split';
+        button(root, 'Import strategy').click();
+        if (next === 'import') {
+          vi.mocked(desyncApi.import).mockReturnValueOnce(latest.promise);
+          exchange.value = 'mode=tlsrec';
+          exchange.dispatchEvent(new Event('input'));
+          button(root, 'Import strategy').click();
+        } else {
+          vi.mocked(desyncApi.custom).mockReturnValueOnce(latest.promise);
+          control(root, 'Strategy profile').change('custom');
+        }
+        expect(validateDesyncEditor(source as unknown as Node)).toContain(
+          'Resolving',
+        );
+        if (outcome === 'success') old.resolve({ mode: 'split' });
+        else old.reject(new Error('stale import failure'));
+        await settle();
+        expect(source.value).toBe(before);
+        expect(validateDesyncEditor(source as unknown as Node)).toContain(
+          'Resolving',
+        );
+        const options = { preset: 'custom', mode: 'tlsrec', auto_tune: false };
+        latest.resolve(options);
+        await settle();
+        expect(JSON.parse(source.value)).toEqual(options);
+        expect(validateDesyncEditor(source as unknown as Node)).toBe(true);
+      }
+    },
+  );
+  it.each(['success', 'failure'])(
+    'ignores a late import %s after a newer import has already completed',
+    async (outcome) => {
+      const { root, source } = editor();
+      const old = pendingStrategy();
+      const latest = pendingStrategy();
+      vi.mocked(desyncApi.import)
+        .mockReturnValueOnce(old.promise)
+        .mockReturnValueOnce(latest.promise);
+      const exchange = control(root, 'Strategy import or export');
+      exchange.value = 'mode=split';
+      button(root, 'Import strategy').click();
+      exchange.value = 'mode=tlsrec';
+      button(root, 'Import strategy').click();
+      const options = { preset: 'tlsrec', auto_tune: false };
+      latest.resolve(options);
+      await settle();
+      expect(validateDesyncEditor(source as unknown as Node)).toBe(true);
+      if (outcome === 'success') old.resolve({ preset: 'split' });
+      else old.reject(new Error('stale import failure'));
+      await settle();
+      expect(JSON.parse(source.value)).toEqual(options);
+      expect(validateDesyncEditor(source as unknown as Node)).toBe(true);
+      expect(
+        nodes(root).some((n) => n.textContent.includes('stale import failure')),
+      ).toBe(false);
+    },
+  );
+  it.each(['success', 'failure'])(
+    'does not let a stale Custom %s unblock a newer import',
+    async (outcome) => {
+      const { root, source } = editor();
+      const before = source.value;
+      const custom = pendingStrategy();
+      const imported = pendingStrategy();
+      vi.mocked(desyncApi.custom).mockReturnValueOnce(custom.promise);
+      vi.mocked(desyncApi.import).mockReturnValueOnce(imported.promise);
+      control(root, 'Strategy profile').change('custom');
+      control(root, 'Strategy import or export').value = 'mode=tlsrec';
+      button(root, 'Import strategy').click();
+      if (outcome === 'success') custom.resolve({ preset: 'custom' });
+      else custom.reject(new Error('stale Custom failure'));
+      await settle();
+      expect(source.value).toBe(before);
+      expect(validateDesyncEditor(source as unknown as Node)).toContain(
+        'Resolving',
+      );
+      imported.reject(new Error('import failed'));
+      await settle();
+      expect(source.value).toBe(before);
+      expect(validateDesyncEditor(source as unknown as Node)).toBe(true);
+      expect(
+        nodes(root).some((n) => n.textContent.includes('stale Custom failure')),
+      ).toBe(false);
+    },
+  );
+  it.each(['form', 'exchange'])(
+    'releases pending import on newer %s edits even before its reply',
+    async (kind) => {
+      const { root, source } = editor();
+      const imported = pendingStrategy();
+      vi.mocked(desyncApi.import).mockReturnValueOnce(imported.promise);
+      const exchange = control(root, 'Strategy import or export');
+      exchange.value = 'mode=split';
+      button(root, 'Import strategy').click();
+      expect(validateDesyncEditor(source as unknown as Node)).toContain(
+        'Resolving',
+      );
+      if (kind === 'form') control(root, 'TCP mode').change('tlsrec');
+      else {
+        exchange.value = 'mode=tlsrec';
+        exchange.dispatchEvent(new Event('input'));
+      }
+      const before = source.value;
+      expect(validateDesyncEditor(source as unknown as Node)).toBe(true);
+      imported.reject(new Error('stale import failure'));
+      await settle();
+      expect(source.value).toBe(before);
+      expect(validateDesyncEditor(source as unknown as Node)).toBe(true);
+    },
+  );
+  it.each(['valid', 'chain', 'number', 'raw', 'reverted'])(
+    'keeps UCI and the dialog intact after a newer %s edit during save, then allows a retry',
+    async (kind) => {
+      const stored = '{"preset":"split"}';
+      let saved = stored;
+      const writes = vi.fn(
+        (_package: string, _section: string, _key: string, value: string) => {
+          saved = value;
+        },
+      );
+      vi.stubGlobal('uci', { get: () => saved, set: writes });
+      vi.mocked(desyncApi.capabilities).mockResolvedValue(desyncSupport);
+      const source = Object.assign(new NodeStub('textarea'), {
+        tagName: 'TEXTAREA',
+      });
+      const option = {
+        renderWidget: () => source,
+        depends: vi.fn(),
+        getUIElement: () => ({ node: source }),
+      } as unknown as CBIOption;
+      addDesyncOptions({ taboption: () => option } as unknown as CBISection);
+      source.value = String(await option.load('s1'));
+      const root = (await option.renderWidget(
+        's1',
+        '0',
+        source.value,
+      )) as unknown as NodeStub;
+      source.value = '{"mode":"split","auto_tune":false}';
+      source.dispatchEvent(new Event('input'));
+      let finish!: (options: Record<string, unknown>) => void;
+      vi.mocked(desyncApi.validate).mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve;
+          }),
+      );
+      const parent = { load: vi.fn(), reset: vi.fn() };
+      const map = {
+        save: () => option.write('s1', source.value),
+        parent,
+      };
+      const modalNode = { querySelector: () => null };
+      const section = {
+        getActiveModalMap: () => modalNode,
+        handleModalCancel: vi.fn(),
+      } as unknown as CBISection;
+      vi.stubGlobal('dom', { findClassInstance: () => map });
+      const saving = saveSectionModal(
+        section,
+        map as unknown as CBIMap,
+        new Event('click'),
+      );
+      expect(desyncApi.validate).toHaveBeenCalledWith({
+        mode: 'split',
+        auto_tune: false,
+      });
+      if (kind === 'valid' || kind === 'reverted') {
+        control(root, 'TCP mode').change('tlsrec');
+        if (kind === 'reverted') control(root, 'TCP mode').change('split');
+      } else if (kind === 'chain') {
+        control(root, 'Zapret stages (JSON array)').change('[{"kind":');
+      } else if (kind === 'number') {
+        const input = control(root, 'Fake packet TTL');
+        input.validity.badInput = true;
+        input.change('');
+      } else {
+        source.value = '{"mode":';
+        source.dispatchEvent(new Event('input'));
+      }
+      const latest = source.value;
+      finish({ mode: 'split', auto_tune: false });
+      expect(await saving).toBe(false);
+      expect(saved).toBe(stored);
+      expect(writes).not.toHaveBeenCalled();
+      expect(section.handleModalCancel).not.toHaveBeenCalled();
+      expect(parent.load).not.toHaveBeenCalled();
+      expect(parent.reset).not.toHaveBeenCalled();
+      expect(source.value).toBe(latest);
+
+      source.value = '{"mode":"tlsrec","auto_tune":false}';
+      source.dispatchEvent(new Event('input'));
+      expect(
+        await saveSectionModal(
+          section,
+          map as unknown as CBIMap,
+          new Event('click'),
+        ),
+      ).toBe(true);
+      expect(writes).toHaveBeenCalledTimes(1);
+      expect(JSON.parse(saved)).toEqual({
+        mode: 'tlsrec',
+        auto_tune: false,
+      });
+      expect(section.handleModalCancel).toHaveBeenCalledTimes(1);
+    },
+  );
+  it.each(['oneOf', 'anyOf', 'allOf'] as const)(
+    'round-trips scalar and composite JSON textarea values described by %s',
+    (union) => {
+      const { root, source } = editor(undefined, {
+        schema: {
+          ...desyncSupport.schema,
+          properties: {
+            ...desyncSupport.schema.properties,
+            future_value: {
+              [union]:
+                union === 'allOf'
+                  ? [{}]
+                  : [
+                      { type: 'string' },
+                      { type: 'number' },
+                      { type: 'boolean' },
+                      { type: 'array' },
+                      { type: 'object' },
+                    ],
+            },
+          },
+        },
+      });
+      const input = control(root, 'future_value');
+      expect(input.tag).toBe('textarea');
+      for (const value of [
+        'default',
+        '0',
+        'false',
+        '',
+        false,
+        0,
+        [],
+        [false, 0, '0'],
+        { enabled: false, count: 0, label: '0' },
+      ]) {
+        source.value = JSON.stringify({ future_value: value });
+        source.dispatchEvent(new Event('input'));
+        expect(input.value).toBe(JSON.stringify(value));
+        input.change(`${input.value} `);
+        expect(validateDesyncEditor(source as unknown as Node)).toBe(true);
+        expect(JSON.parse(source.value)).toEqual({ future_value: value });
+        control(root, 'TCP mode').change('split');
+        expect(input.value).toBe(JSON.stringify(value));
+        expect(JSON.parse(source.value).future_value).toEqual(value);
+      }
+    },
+  );
+  it('imports runtime-advertised token names through core and preserves its syntax errors', async () => {
+    const { root, source } = editor(undefined, {
+      schema: {
+        ...desyncSupport.schema,
+        properties: {
+          ...desyncSupport.schema.properties,
+          http2_padding: { type: 'integer', minimum: 0 },
+        },
+      },
+    });
+    const raw = 'http2_padding=0 auto_tune=false';
+    const expanded = { preset: 'auto', http2_padding: 0, auto_tune: false };
+    vi.mocked(desyncApi.import).mockResolvedValueOnce(expanded);
+    control(root, 'Strategy import or export').value = raw;
+    button(root, 'Import strategy').click();
+    await settle();
+    expect(desyncApi.import).toHaveBeenCalledExactlyOnceWith(raw);
+    expect(JSON.parse(source.value)).toEqual(expanded);
+    control(root, 'Strategy import or export').value = 'repeats=1.0';
+    vi.mocked(desyncApi.import).mockRejectedValueOnce(
+      new Error('repeats must be an integer'),
+    );
+    button(root, 'Import strategy').click();
+    await settle();
+    expect(JSON.parse(source.value)).toEqual(expanded);
+    expect(
+      nodes(root).some(
+        (n) =>
+          n.attrs.role === 'alert' &&
+          n.textContent.includes('repeats must be an integer'),
+      ),
+    ).toBe(true);
+  });
+  it('exports manually edited embedded strategies only after core expansion', async () => {
+    const { root, source } = editor();
+    source.value =
+      '{"strategy":"mode=split repeats=1","auto_tune":false,"seqovl":0}';
+    source.dispatchEvent(new Event('input'));
+    const expanded = {
+      preset: 'auto',
+      mode: 'split',
+      repeats: 1,
+      auto_tune: false,
+      seqovl: 0,
+    };
+    vi.mocked(desyncApi.import).mockResolvedValueOnce(expanded);
+    button(root, 'Export string').click();
+    await settle();
+    expect(desyncApi.import).toHaveBeenCalledWith(source.value);
+    const text = control(root, 'Strategy import or export').value;
+    expect(text).toContain('seqovl=0');
+    expect(text).not.toContain('strategy=');
+  });
+
+  it('does not replace newer exchange input after raw import validation', async () => {
+    const { root, source } = editor();
+    const before = source.value;
+    let finish!: (options: Record<string, unknown>) => void;
+    vi.mocked(desyncApi.import).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const exchange = control(root, 'Strategy import or export');
+    exchange.value = 'mode=split';
+    button(root, 'Import strategy').click();
+    exchange.value = 'mode=tlsrec';
+    exchange.dispatchEvent(new Event('input'));
+    finish({ preset: 'auto', mode: 'split' });
+    await settle();
+    expect(source.value).toBe(before);
+    expect(exchange.value).toBe('mode=tlsrec');
+  });
+  it('keeps the latest export choice when embedded expansion replies arrive out of order', async () => {
+    const { root, source } = editor();
+    source.value = '{"strategy":"mode=split"}';
+    source.dispatchEvent(new Event('input'));
+    const finish: Array<(options: Record<string, unknown>) => void> = [];
+    vi.mocked(desyncApi.import).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish.push(resolve);
+        }),
+    );
+    button(root, 'Export JSON').click();
+    button(root, 'Export string').click();
+    finish[1]({ preset: 'auto', mode: 'split' });
+    await settle();
+    const exchange = control(root, 'Strategy import or export');
+    const latest = exchange.value;
+    expect(latest).toContain('mode="split"');
+    finish[0]({ preset: 'auto', mode: 'split' });
+    await settle();
+    expect(exchange.value).toBe(latest);
+  });
+  it('resolves Custom through core using the complete current strategy and blocks premature saves', async () => {
+    let finish!: (options: Record<string, unknown>) => void;
+    vi.mocked(desyncApi.custom).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const { root, source } = editor();
+    const options = {
+      preset: 'fake_split',
+      mode: 'split',
+      auto_tune: false,
+      seqovl: 0,
+      fake_tls_random: false,
+    };
+    source.value = JSON.stringify(options);
+    source.dispatchEvent(new Event('input'));
+    const profile = control(root, 'Strategy profile');
+    profile.value = 'custom';
+    profile.dispatchEvent(new Event('input'));
+    profile.dispatchEvent(new Event('change'));
+    expect(desyncApi.custom).toHaveBeenCalledExactlyOnceWith(options);
+    expect(JSON.parse(source.value)).toEqual(options);
+    expect(validateDesyncEditor(source as unknown as Node)).toContain(
+      'Resolving',
+    );
+    const fixed = {
+      ...options,
+      preset: 'custom',
+      split_pos: 'midsld',
+      udp_mode: 'none',
+    };
+    finish(fixed);
+    await settle();
+    expect(JSON.parse(source.value)).toEqual(fixed);
+    expect(validateDesyncEditor(source as unknown as Node)).toBe(true);
+    expect(JSON.parse(source.value)).not.toHaveProperty('ttl');
+    expect(JSON.parse(source.value)).not.toHaveProperty('fooling');
+  });
+  it.each(['valid', 'chain', 'number', 'raw', 'preset'])(
+    'keeps newer %s edits after a Custom normalization response',
+    async (kind) => {
+      let finish!: (options: Record<string, unknown>) => void;
+      vi.mocked(desyncApi.custom).mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve;
+          }),
+      );
+      const { root, source } = editor();
+      control(root, 'Strategy profile').change('custom');
+      if (kind === 'valid') control(root, 'TCP mode').change('tlsrec');
+      else if (kind === 'chain')
+        control(root, 'Zapret stages (JSON array)').change('[{"kind":');
+      else if (kind === 'number') {
+        const input = control(root, 'Fake packet TTL');
+        input.validity.badInput = true;
+        input.change('');
+      } else if (kind === 'raw') {
+        source.value = '{"mode":';
+        source.dispatchEvent(new Event('input'));
+      } else control(root, 'Strategy profile').change('GT2');
+      const before = source.value;
+      const validation = validateDesyncEditor(source as unknown as Node);
+      finish({ preset: 'custom', mode: 'split', auto_tune: false });
+      await settle();
+      expect(source.value).toBe(before);
+      expect(validateDesyncEditor(source as unknown as Node)).toBe(validation);
+    },
+  );
+  it('keeps the original strategy on normalization errors and allows a retry', async () => {
+    vi.mocked(desyncApi.custom).mockRejectedValueOnce(
+      new Error('core unavailable'),
+    );
+    const { root, source } = editor();
+    const before = source.value;
+    control(root, 'Strategy profile').change('custom');
+    await settle();
+    expect(source.value).toBe(before);
+    expect(validateDesyncEditor(source as unknown as Node)).toContain(
+      'core unavailable',
+    );
+    control(root, 'Strategy profile').change('custom');
+    await settle();
+    expect(JSON.parse(source.value)).toMatchObject({
+      preset: 'custom',
+      auto_tune: false,
+    });
+    expect(validateDesyncEditor(source as unknown as Node)).toBe(true);
+  });
+  it('ignores an old normalization error after newer edits', async () => {
+    let reject!: (reason: Error) => void;
+    vi.mocked(desyncApi.custom).mockImplementationOnce(
+      () =>
+        new Promise((_, fail) => {
+          reject = fail;
+        }),
+    );
+    const { root, source } = editor();
+    control(root, 'Strategy profile').change('custom');
+    control(root, 'TCP mode').change('tlsrec');
+    const before = source.value;
+    reject(new Error('old failure'));
+    await settle();
+    expect(source.value).toBe(before);
+    expect(validateDesyncEditor(source as unknown as Node)).toBe(true);
+  });
+  it.each(['', '[{"preset":"tlsrec"}]'])(
+    'rejects probe start while current-candidate normalization is pending over %s',
+    async (previous) => {
+      const { root } = editor();
+      const candidates = field(
+        root,
+        'Candidates (JSON array; empty uses protocol defaults)',
+      );
+      candidates.value = previous;
+      field(root, 'Test target').value = 'example.org:443';
+      const normalized = pendingStrategy();
+      vi.mocked(desyncApi.custom).mockReturnValueOnce(normalized.promise);
+      button(root, 'Test the current form strategy').click();
+      button(root, 'Find a strategy').click();
+      expect(desyncApi.start).not.toHaveBeenCalled();
+      expect(candidates.value).toBe(previous);
+
+      const fixed = { preset: 'custom', mode: 'disorder', auto_tune: false };
+      normalized.resolve(fixed);
+      await settle();
+      expect(JSON.parse(candidates.value)).toEqual([fixed]);
+      vi.mocked(desyncApi.start).mockResolvedValueOnce({
+        id: '1-2-3',
+        state: 'completed',
+        results: [],
+      });
+      button(root, 'Find a strategy').click();
+      await settle();
+      expect(desyncApi.start).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ candidates: [fixed] }),
+      );
+      expect(JSON.parse(candidates.value)).toEqual([fixed]);
+    },
+  );
+  it('releases failed current-candidate normalization and blocks Start again during its retry', async () => {
+    const { root } = editor();
+    field(root, 'Test target').value = 'example.org:443';
+    const candidates = field(
+      root,
+      'Candidates (JSON array; empty uses protocol defaults)',
+    );
+    candidates.value = '[{"preset":"tlsrec"}]';
+    const failed = pendingStrategy();
+    vi.mocked(desyncApi.custom).mockReturnValueOnce(failed.promise);
+    button(root, 'Test the current form strategy').click();
+    failed.reject(new Error('candidate normalization failed'));
+    await settle();
+    expect(candidates.value).toBe('[{"preset":"tlsrec"}]');
+    expect(
+      nodes(root).some((node) =>
+        node.textContent.includes('candidate normalization failed'),
+      ),
+    ).toBe(true);
+    vi.mocked(desyncApi.start).mockResolvedValue({
+      id: '1-2-3',
+      state: 'completed',
+      results: [],
+    });
+    button(root, 'Find a strategy').click();
+    await settle();
+    expect(desyncApi.start).toHaveBeenCalledTimes(1);
+
+    const retry = pendingStrategy();
+    vi.mocked(desyncApi.custom).mockReturnValueOnce(retry.promise);
+    button(root, 'Test the current form strategy').click();
+    button(root, 'Find a strategy').click();
+    expect(desyncApi.start).toHaveBeenCalledTimes(1);
+    const fixed = { preset: 'custom', mode: 'split', auto_tune: false };
+    retry.resolve(fixed);
+    await settle();
+    button(root, 'Find a strategy').click();
+    await settle();
+    expect(desyncApi.start).toHaveBeenLastCalledWith(
+      expect.objectContaining({ candidates: [fixed] }),
+    );
+  });
+  it.each(['success', 'failure'])(
+    'a stale current-candidate %s cannot release a newer operation or relabel a started probe',
+    async (outcome) => {
+      const { root } = editor();
+      field(root, 'Test target').value = 'example.org:443';
+      const old = pendingStrategy(),
+        latest = pendingStrategy();
+      vi.mocked(desyncApi.custom)
+        .mockReturnValueOnce(old.promise)
+        .mockReturnValueOnce(latest.promise);
+      button(root, 'Test the current form strategy').click();
+      button(root, 'Test the current form strategy').click();
+      if (outcome === 'success')
+        old.resolve({ preset: 'custom', mode: 'split', auto_tune: false });
+      else old.reject(new Error('stale candidate failure'));
+      await settle();
+      button(root, 'Find a strategy').click();
+      expect(desyncApi.start).not.toHaveBeenCalled();
+
+      const candidates = field(
+        root,
+        'Candidates (JSON array; empty uses protocol defaults)',
+      );
+      candidates.change('[{"preset":"tlsrec"}]');
+      vi.mocked(desyncApi.start).mockResolvedValueOnce({
+        id: '1-2-3',
+        state: 'running',
+        results: [],
+      });
+      button(root, 'Find a strategy').click();
+      await settle();
+      latest.resolve({ preset: 'custom', mode: 'disorder', auto_tune: false });
+      await settle();
+      expect(candidates.value).toBe('[{"preset":"tlsrec"}]');
+      expect(desyncApi.start).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          candidates: [{ preset: 'tlsrec', auto_tune: false }],
+        }),
+      );
+      expect(
+        nodes(root).some((node) =>
+          node.textContent.includes('stale candidate failure'),
+        ),
+      ).toBe(false);
+    },
+  );
+  it('blocks saving a previous strategy while a probe result is being normalized', async () => {
+    const stored = '{"preset":"split","auto_tune":false}';
+    const writes = vi.fn();
+    vi.stubGlobal('uci', { get: () => stored, set: writes });
+    vi.mocked(desyncApi.capabilities).mockResolvedValue(desyncSupport);
+    const source = Object.assign(new NodeStub('textarea'), {
+      tagName: 'TEXTAREA',
+    });
+    const option = {
+      renderWidget: () => source,
+      depends: vi.fn(),
+      getUIElement: () => ({ node: source }),
+    } as unknown as CBIOption;
+    addDesyncOptions({ taboption: () => option } as unknown as CBISection);
+    source.value = String(await option.load('s1'));
+    const root = (await option.renderWidget(
+      's1',
+      '0',
+      source.value,
+    )) as unknown as NodeStub;
+    vi.mocked(desyncApi.start).mockResolvedValueOnce({
+      id: '1-2-3',
+      state: 'completed',
+      results: [{ options: { preset: 'tlsrec' }, success: true }],
+    });
+    field(root, 'Test target').value = 'example.org:443';
+    button(root, 'Find a strategy').click();
+    await settle();
+    const normalized = pendingStrategy();
+    vi.mocked(desyncApi.custom).mockReturnValueOnce(normalized.promise);
+    button(root, 'Use this strategy').click();
+    expect(option.validate('s1', source.value)).toContain('Resolving');
+    await expect(option.write('s1', source.value)).rejects.toThrow('Resolving');
+    expect(desyncApi.validate).not.toHaveBeenCalled();
+    expect(writes).not.toHaveBeenCalled();
+    expect(source.value).toContain('split');
+    const fixed = { preset: 'custom', mode: 'tlsrec', auto_tune: false };
+    normalized.resolve(fixed);
+    await settle();
+    expect(option.validate('s1', source.value)).toBe(true);
+    await option.write('s1', source.value);
+    expect(writes).toHaveBeenCalledExactlyOnceWith(
+      'forkop',
+      's1',
+      'desync_options',
+      JSON.stringify(fixed),
+    );
+  });
+  it.each([
+    { outcome: 'success', order: 'before' },
+    { outcome: 'failure', order: 'before' },
+    { outcome: 'success', order: 'after' },
+    { outcome: 'failure', order: 'after' },
+  ])(
+    'a stale result $outcome releases only its own save blocker $order newer completion',
+    async ({ outcome, order }) => {
+      for (const next of ['result', 'import', 'custom']) {
+        const { root, source } = editor();
+        vi.mocked(desyncApi.start).mockResolvedValueOnce({
+          id: '1-2-3',
+          state: 'completed',
+          results: [
+            { candidate: 0, options: { preset: 'split' }, success: true },
+            { candidate: 1, options: { preset: 'tlsrec' }, success: true },
+          ],
+        });
+        field(root, 'Test target').value = 'example.org:443';
+        button(root, 'Find a strategy').click();
+        await settle();
+        const old = pendingStrategy(),
+          latest = pendingStrategy();
+        vi.mocked(desyncApi.custom).mockReturnValueOnce(old.promise);
+        const choices = nodes(root).filter(
+          (node) =>
+            node.tag === 'button' && node.textContent === 'Use this strategy',
+        );
+        choices[0].click();
+        if (next === 'import') {
+          vi.mocked(desyncApi.import).mockReturnValueOnce(latest.promise);
+          control(root, 'Strategy import or export').value = 'mode=tlsrec';
+          button(root, 'Import strategy').click();
+        } else {
+          vi.mocked(desyncApi.custom).mockReturnValueOnce(latest.promise);
+          if (next === 'result') choices[1].click();
+          else control(root, 'Strategy profile').change('custom');
+        }
+        const finishOld = () => {
+          if (outcome === 'success')
+            old.resolve({ preset: 'custom', mode: 'split', auto_tune: false });
+          else old.reject(new Error('stale result failure'));
+        };
+        const fixed = { preset: 'custom', mode: 'tlsrec', auto_tune: false };
+        if (order === 'before') finishOld();
+        else latest.resolve(fixed);
+        await settle();
+        if (order === 'before')
+          expect(validateDesyncEditor(source as unknown as Node)).toContain(
+            'Resolving',
+          );
+        else expect(validateDesyncEditor(source as unknown as Node)).toBe(true);
+        if (order === 'before') latest.resolve(fixed);
+        else finishOld();
+        await settle();
+        expect(
+          nodes(root).some((node) =>
+            node.textContent.includes('stale result failure'),
+          ),
+        ).toBe(false);
+        expect(validateDesyncEditor(source as unknown as Node)).toBe(true);
+        expect(JSON.parse(source.value)).toEqual(fixed);
+      }
+    },
+  );
+  it('releases a failed result save blocker and permits retrying the same result', async () => {
+    const { root, source } = editor();
+    vi.mocked(desyncApi.start).mockResolvedValueOnce({
+      id: '1-2-3',
+      state: 'completed',
+      results: [{ options: { preset: 'tlsrec' }, success: true }],
+    });
+    field(root, 'Test target').value = 'example.org:443';
+    button(root, 'Find a strategy').click();
+    await settle();
+    const before = source.value;
+    const failed = pendingStrategy();
+    vi.mocked(desyncApi.custom).mockReturnValueOnce(failed.promise);
+    button(root, 'Use this strategy').click();
+    expect(validateDesyncEditor(source as unknown as Node)).toContain(
+      'Resolving',
+    );
+    failed.reject(new Error('result normalization failed'));
+    await settle();
+    expect(source.value).toBe(before);
+    expect(validateDesyncEditor(source as unknown as Node)).toBe(true);
+    expect(
+      nodes(root).some((node) =>
+        node.textContent.includes('result normalization failed'),
+      ),
+    ).toBe(true);
+    const retry = pendingStrategy();
+    vi.mocked(desyncApi.custom).mockReturnValueOnce(retry.promise);
+    button(root, 'Use this strategy').click();
+    expect(validateDesyncEditor(source as unknown as Node)).toContain(
+      'Resolving',
+    );
+    retry.resolve({ preset: 'custom', mode: 'tlsrec', auto_tune: false });
+    await settle();
+    expect(validateDesyncEditor(source as unknown as Node)).toBe(true);
+    expect(JSON.parse(source.value).mode).toBe('tlsrec');
+  });
+  it.each([
+    ['form', 'success'],
+    ['form', 'failure'],
+    ['candidates', 'success'],
+    ['candidates', 'failure'],
+  ])(
+    'keeps newer %s edits after current-candidate %s and permits starting their probes',
+    async (kind, outcome) => {
+      const normalized = pendingStrategy();
+      vi.mocked(desyncApi.custom).mockReturnValueOnce(normalized.promise);
+      const { root } = editor();
+      field(root, 'Test target').value = 'example.org:443';
+      const candidates = field(
+        root,
+        'Candidates (JSON array; empty uses protocol defaults)',
+      );
+      candidates.value = '[{"preset":"split"}]';
+      button(root, 'Test the current form strategy').click();
+      if (kind === 'form') control(root, 'TCP mode').change('tlsrec');
+      else candidates.change('[{"preset":"tlsrec"}]');
+      const before = candidates.value;
+      vi.mocked(desyncApi.start).mockResolvedValueOnce({
+        id: '1-2-3',
+        state: 'running',
+        results: [],
+      });
+      button(root, 'Find a strategy').click();
+      await settle();
+      expect(desyncApi.start).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          candidates: JSON.parse(before).map((value: object) => ({
+            ...value,
+            auto_tune: false,
+          })),
+        }),
+      );
+      if (outcome === 'success')
+        normalized.resolve({
+          preset: 'custom',
+          mode: 'disorder',
+          auto_tune: false,
+        });
+      else normalized.reject(new Error('obsolete candidate failure'));
+      await settle();
+      expect(candidates.value).toBe(before);
+      expect(
+        nodes(root).some((node) =>
+          node.textContent.includes('obsolete candidate failure'),
+        ),
+      ).toBe(false);
+    },
+  );
+  it.each(['success', 'failure'])(
+    'keeps a newer draft after probe-result %s without retaining its save blocker',
+    async (outcome) => {
+      const { root, source } = editor();
+      vi.mocked(desyncApi.start).mockResolvedValueOnce({
+        id: '1-2-3',
+        state: 'completed',
+        results: [{ options: { preset: 'split' }, success: true }],
+      });
+      field(root, 'Test target').value = 'example.org:443';
+      button(root, 'Find a strategy').click();
+      await settle();
+      const normalized = pendingStrategy();
+      vi.mocked(desyncApi.custom).mockReturnValueOnce(normalized.promise);
+      button(root, 'Use this strategy').click();
+      expect(validateDesyncEditor(source as unknown as Node)).toContain(
+        'Resolving',
+      );
+      const draft = control(root, 'Zapret stages (JSON array)');
+      draft.change('[{"kind":');
+      const before = source.value;
+      expect(validateDesyncEditor(source as unknown as Node)).not.toContain(
+        'Resolving',
+      );
+      if (outcome === 'success')
+        normalized.resolve({
+          preset: 'custom',
+          mode: 'split',
+          auto_tune: false,
+        });
+      else normalized.reject(new Error('obsolete result failure'));
+      await settle();
+      expect(source.value).toBe(before);
+      expect(draft.value).toBe('[{"kind":');
+      expect(validateDesyncEditor(source as unknown as Node)).not.toBe(true);
+      expect(
+        nodes(root).some((node) =>
+          node.textContent.includes('obsolete result failure'),
+        ),
+      ).toBe(false);
+    },
+  );
+  it('keeps the latest result choice when core replies arrive in reverse order', async () => {
+    const { root, source } = editor();
+    vi.mocked(desyncApi.start).mockResolvedValueOnce({
+      id: '1-2-3',
+      state: 'completed',
+      results: [
+        { candidate: 0, options: { preset: 'split' }, success: true },
+        { candidate: 1, options: { preset: 'tlsrec' }, success: true },
+      ],
+    });
+    field(root, 'Test target').value = 'example.org:443';
+    button(root, 'Find a strategy').click();
+    await settle();
+    const finish: Array<(options: Record<string, unknown>) => void> = [];
+    vi.mocked(desyncApi.custom).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish.push(resolve);
+        }),
+    );
+    const choices = nodes(root).filter(
+      (node) =>
+        node.tag === 'button' && node.textContent === 'Use this strategy',
+    );
+    choices[0].click();
+    choices[1].click();
+    const fixed = { preset: 'custom', mode: 'tlsrec', auto_tune: false };
+    finish[1](fixed);
+    await settle();
+    finish[0]({ preset: 'custom', mode: 'split', auto_tune: false });
+    await settle();
+    expect(JSON.parse(source.value)).toEqual(fixed);
+  });
+  it('keeps the latest current-candidate request when core replies arrive in reverse order', async () => {
+    const { root } = editor();
+    const finish: Array<(options: Record<string, unknown>) => void> = [];
+    vi.mocked(desyncApi.custom).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish.push(resolve);
+        }),
+    );
+    button(root, 'Test the current form strategy').click();
+    button(root, 'Test the current form strategy').click();
+    const fixed = { preset: 'custom', mode: 'tlsrec', auto_tune: false };
+    finish[1](fixed);
+    await settle();
+    finish[0]({ preset: 'custom', mode: 'split', auto_tune: false });
+    await settle();
+    expect(
+      JSON.parse(
+        field(root, 'Candidates (JSON array; empty uses protocol defaults)')
+          .value,
+      ),
+    ).toEqual([fixed]);
+  });
+  it.each(['chain', 'number'])(
+    'keeps newer incomplete %s drafts after an import response',
+    async (kind) => {
+      let finish!: (options: Record<string, unknown>) => void;
+      vi.mocked(desyncApi.import)
+        .mockReset()
+        .mockImplementation(async (source) => JSON.parse(source));
+      vi.mocked(desyncApi.import).mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve;
+          }),
+      );
+      const { root, source } = editor();
+      const before = source.value;
+      control(root, 'Strategy import or export').value =
+        '{"preset":"custom","mode":"split"}';
+      button(root, 'Import strategy').click();
+      const draft = control(
+        root,
+        kind === 'chain' ? 'Zapret stages (JSON array)' : 'Fake packet TTL',
+      );
+      if (kind === 'number') draft.validity.badInput = true;
+      draft.change(kind === 'chain' ? '[{"kind":' : '');
+      const value = draft.value;
+      finish({ preset: 'custom', mode: 'split' });
+      await settle();
+      expect(source.value).toBe(before);
+      expect(draft.value).toBe(value);
+      expect(validateDesyncEditor(source as unknown as Node)).not.toBe(true);
+    },
+  );
+  it('keeps newer form edits when an import validation reply arrives late', async () => {
+    let finish!: (options: Record<string, unknown>) => void;
+    vi.mocked(desyncApi.import)
+      .mockReset()
+      .mockImplementation(async (source) => JSON.parse(source));
+    vi.mocked(desyncApi.import).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const { root, source } = editor();
+    control(root, 'Strategy import or export').value =
+      '{"preset":"custom","mode":"split"}';
+    button(root, 'Import strategy').click();
+    control(root, 'TCP mode').change('tlsrec');
+    const edited = source.value;
+    finish({ preset: 'custom', mode: 'split' });
+    await settle();
+    expect(source.value).toBe(edited);
+    expect(JSON.parse(source.value).mode).toBe('tlsrec');
+  });
+
+  it('renders new parameters, modes and recipe families from a future core', async () => {
+    const next = {
+      modes: [...desyncSupport.modes, 'future_tcp'],
+      presets: [...desyncSupport.presets, 'provider-profile'],
+      parameters: [...desyncSupport.parameters, 'future_count'],
+      schema: {
+        ...desyncSupport.schema,
+        properties: {
+          ...desyncSupport.schema.properties,
+          mode: {
+            type: 'string',
+            enum: [...desyncSupport.modes, 'future_tcp'],
+          },
+          preset: {
+            type: 'string',
+            enum: ['', ...desyncSupport.presets, 'provider-profile'],
+          },
+          future_count: { type: 'integer', minimum: 2, maximum: 7 },
+        },
+      },
+      preset_descriptions: [
+        ...desyncSupport.preset_descriptions,
+        {
+          name: 'provider-profile',
+          title: 'Provider recipe',
+          family: 91,
+          options: { mode: 'future_tcp', future_count: 4 },
+        },
+      ],
+    };
+    const { root, source } = editor(['tls'], next);
+    control(root, 'Strategy import or export').value =
+      '{"preset":"provider-profile","future_count":5}';
+    button(root, 'Import strategy').click();
+    await settle();
+    expect(control(root, 'future_count').value).toBe('5');
+    expect(control(root, 'future_count').attrs.min).toBe('2');
+    expect(
+      nodes(root).find(
+        (node) =>
+          node.tag === 'optgroup' && node.attrs.label === 'Profile family 91',
+      ),
+    ).toBeDefined();
+    vi.mocked(desyncApi.custom).mockResolvedValueOnce({
+      preset: 'custom',
+      mode: 'future_tcp',
+      future_count: 5,
+      auto_tune: false,
+    });
+    control(root, 'Strategy profile').change('custom');
+    await settle();
+    expect(JSON.parse(source.value)).toMatchObject({
+      mode: 'future_tcp',
+      future_count: 5,
+      auto_tune: false,
+    });
+    control(root, 'future_count').change('8');
+    expect(control(root, 'future_count').attrs['aria-invalid']).toBe('true');
+  });
+
+  it('groups the advertised profiles and preserves editable stages when switching to custom', async () => {
+    const { root, source } = editor();
+    control(root, 'Strategy import or export').value =
+      '{"preset":"zapret-484"}';
+    button(root, 'Import strategy').click();
+    await settle();
+    const profile = control(root, 'Strategy profile');
+    expect(profile.value).toBe('zapret-484');
+    expect(
+      nodes(profile).filter((node) => node.tag === 'optgroup'),
+    ).toHaveLength(23);
+    expect(
+      nodes(profile).filter(
+        (node) => node.tag === 'option' && node.value.startsWith('zapret-'),
+      ),
+    ).toHaveLength(484);
+    vi.mocked(desyncApi.custom).mockResolvedValueOnce(
+      customDesync(
+        desyncSupport.preset_descriptions.find(
+          (entry: DesyncPreset) => entry.name === 'zapret-484',
+        )!.options,
+      ),
+    );
+    profile.change('custom');
+    await settle();
+    const fixed = JSON.parse(source.value);
+    expect(fixed).toMatchObject({
+      preset: 'custom',
+      mode: 'chain',
+      auto_tune: false,
+    });
+    expect(fixed.chain.length).toBeGreaterThan(0);
+    expect(
+      JSON.parse(control(root, 'Zapret stages (JSON array)').value),
+    ).toEqual(fixed.chain);
+    control(root, 'Zapret stages (JSON array)').change(
+      '[{"kind":"tcpseg","pos":"0,endhost","badsum":false,"tcp_seq":0}]',
+    );
+    expect(JSON.parse(source.value).chain).toEqual([
+      { kind: 'tcpseg', pos: '0,endhost', badsum: false, tcp_seq: 0 },
+    ]);
+    expect(
+      nodes(root).find((node) => node.attrs.role === 'alert')?.textContent,
+    ).toBe('');
+    control(root, 'Zapret stages (JSON array)').change('[{');
+    expect(validateDesyncEditor(source as unknown as Node)).not.toBe(true);
+  });
+  it('keeps empty preset and UDP range through imports, edits and exports', async () => {
     const { root, source } = editor();
     const options = {
       preset: '',
@@ -162,6 +1330,7 @@ describe('Desync editor and tuner', () => {
     };
     control(root, 'Strategy import or export').value = JSON.stringify(options);
     button(root, 'Import strategy').click();
+    await settle();
     expect(JSON.parse(source.value)).toEqual(options);
     const profile = control(root, 'Strategy profile');
     expect(profile.value).toBe('');
@@ -181,14 +1350,19 @@ describe('Desync editor and tuner', () => {
     for (const label of ['Export JSON', 'Export string']) {
       button(root, label).click();
       control(root, 'HTTP modifications').change('');
+      vi.mocked(desyncApi.import).mockResolvedValueOnce(edited);
       button(root, 'Import strategy').click();
+      await settle();
+      expect(desyncApi.import).toHaveBeenLastCalledWith(
+        control(root, 'Strategy import or export').value,
+      );
       expect(JSON.parse(source.value)).toEqual(edited);
     }
     profile.change('split');
     profile.change('');
     expect(JSON.parse(source.value).preset).toBe('');
   });
-  it('edits, exports and imports all extended strategy controls including false and zero', () => {
+  it('edits, exports and imports all extended strategy controls including false and zero', async () => {
     const { root, source } = editor();
     const changes: Array<[string, string, string, unknown]> = [
       ['TCP mode', 'fake_split', 'mode', 'fake_split'],
@@ -220,7 +1394,9 @@ describe('Desync editor and tuner', () => {
     ).toBe('');
     button(root, 'Export string').click();
     control(root, 'Randomize fake TLS').change('true');
+    vi.mocked(desyncApi.import).mockResolvedValueOnce(saved);
     button(root, 'Import strategy').click();
+    await settle();
     expect(JSON.parse(source.value)).toEqual(saved);
     expect(control(root, 'Randomize fake TLS').value).toBe('false');
     expect(control(root, 'Fake TLS size (bytes, 0 keeps original)').value).toBe(
@@ -242,10 +1418,10 @@ describe('Desync editor and tuner', () => {
     },
     {
       protocols: ['tls', 'http'],
-      disabled: [false, false, true],
+      disabled: [false, false],
       selected: 'tls',
     },
-    { protocols: ['http'], disabled: [true, false, true], selected: 'http' },
+    { protocols: ['http'], disabled: [false], selected: 'http' },
   ])(
     'keeps advertised protocols selectable with LuCI boolean attributes: $protocols',
     ({ protocols, disabled, selected }) => {
@@ -289,6 +1465,7 @@ describe('Desync editor and tuner', () => {
 
     control(root, 'Strategy import or export').value = '{';
     button(root, 'Import strategy').click();
+    await settle();
     expect(alerts[0].textContent).not.toBe('');
     vi.mocked(desyncApi.start).mockRejectedValue(new Error('Offline'));
     field(root, 'Test target').value = 'example.org:443';
@@ -305,7 +1482,7 @@ describe('Desync editor and tuner', () => {
     expect(alerts[0].textContent).not.toBe('');
     expect(alerts[1].textContent).toBe('Offline');
   });
-  it('preserves form edits across tabs and supports keyboard tab selection', () => {
+  it('preserves form edits across tabs and supports keyboard tab selection', async () => {
     const { root, source } = editor();
     expect(pane(root, 'Parameters').hidden).toBe(false);
     expect(
@@ -331,7 +1508,7 @@ describe('Desync editor and tuner', () => {
     expect(control(root, 'TCP mode').value).toBe('multi_split');
     expect(source.value).toBe(saved);
   });
-  it('edits advanced QUIC controls without losing false and zero, or declaring pre-SYN unsupported', () => {
+  it('edits advanced QUIC controls without losing false and zero, or declaring pre-SYN unsupported', async () => {
     const { root, source } = editor();
     control(root, 'UDP mode').change('auto');
     control(root, 'Enable QUIC desync').change('false');
@@ -365,7 +1542,12 @@ describe('Desync editor and tuner', () => {
       '',
     );
     expect(JSON.parse(source.value)).not.toHaveProperty('quic_repeats');
+    vi.mocked(desyncApi.import).mockResolvedValueOnce({
+      ...JSON.parse(source.value),
+      quic_repeats: 0,
+    });
     button(root, 'Import strategy').click();
+    await settle();
     expect(JSON.parse(source.value)).toMatchObject({
       quic_desync: false,
       quic_repeats: 0,
@@ -392,7 +1574,7 @@ describe('Desync editor and tuner', () => {
       }),
     );
   });
-  it('keeps advanced options while manual controls update the canonical source', () => {
+  it('keeps advanced options while manual controls update the canonical source', async () => {
     const { root, source } = editor();
     expect(
       nodes(root).filter((node) => node.attrs['aria-label'] === 'Fake SNI'),
@@ -404,6 +1586,7 @@ describe('Desync editor and tuner', () => {
       adaptive: { max_attempts: 2 },
     });
     control(root, 'Strategy profile').change('custom');
+    await settle();
     expect(JSON.parse(source.value)).toMatchObject({
       preset: 'custom',
       auto_tune: false,
@@ -459,6 +1642,13 @@ describe('Desync editor and tuner', () => {
     expect(source.value).toBe(before);
     expect(nodes(root).some((node) => node.textContent === '50%')).toBe(true);
     control(root, 'Adaptive limits (JSON object)').change('{');
+    vi.mocked(desyncApi.custom).mockResolvedValueOnce({
+      preset: 'custom',
+      mode: 'split',
+      split_pos: 'midsld',
+      udp_mode: 'none',
+      auto_tune: false,
+    });
     button(root, 'Use this strategy').click();
     await settle();
     expect(validateDesyncEditor(source as unknown as Node)).toBe(true);
@@ -466,6 +1656,8 @@ describe('Desync editor and tuner', () => {
     expect(JSON.parse(source.value)).toEqual({
       preset: 'custom',
       mode: 'split',
+      split_pos: 'midsld',
+      udp_mode: 'none',
       auto_tune: false,
     });
   });
@@ -579,11 +1771,12 @@ describe('Desync editor and tuner', () => {
     await vi.advanceTimersByTimeAsync(1000);
     expect(desyncApi.progress).toHaveBeenLastCalledWith(second.id);
   });
-  it('does not replace the strategy on an invalid import', () => {
+  it('does not replace the strategy on an invalid import', async () => {
     const { root, source } = editor();
     const before = source.value;
     control(root, 'Strategy import or export').value = '{"mode":"unsupported"}';
     button(root, 'Import strategy').click();
+    await settle();
     expect(source.value).toBe(before);
     expect(
       nodes(root).some(
@@ -614,7 +1807,7 @@ describe('Desync editor and tuner', () => {
     const adaptive = control(root, 'Adaptive limits (JSON object)');
     adaptive.change('{"max_attempts":');
     expect(option.validate('s1', source.value)).toContain('adaptive:');
-    expect(() => option.write('s1', source.value)).toThrow('adaptive:');
+    await expect(option.write('s1', source.value)).rejects.toThrow('adaptive:');
     expect(writes).not.toHaveBeenCalled();
     control(root, 'TCP mode').change('multi_split');
     expect(adaptive.value).toBe('{"max_attempts":');
@@ -622,7 +1815,7 @@ describe('Desync editor and tuner', () => {
     expect(option.validate('s1', source.value)).toContain('adaptive:');
     adaptive.change('{"max_attempts":3}');
     expect(option.validate('s1', source.value)).toBe(true);
-    option.write('s1', source.value);
+    await option.write('s1', source.value);
     expect(writes).toHaveBeenCalledWith(
       'forkop',
       's1',
@@ -630,7 +1823,7 @@ describe('Desync editor and tuner', () => {
       expect.stringContaining('"max_attempts":3'),
     );
   });
-  it('keeps malformed numeric input distinct from an intentionally empty override', () => {
+  it('keeps malformed numeric input distinct from an intentionally empty override', async () => {
     const { root, source } = editor();
     control(root, 'TCP mode').change('fake');
     const ttl = control(root, 'Fake packet TTL');
@@ -650,7 +1843,7 @@ describe('Desync editor and tuner', () => {
     ttl.change('');
     expect(JSON.parse(source.value)).not.toHaveProperty('ttl');
   });
-  it('blocks exports of stale values and resets drafts on explicit strategy replacement', () => {
+  it('blocks exports of stale values and resets drafts on explicit strategy replacement', async () => {
     const { root, source } = editor();
     const adaptive = control(root, 'Adaptive limits (JSON object)');
     adaptive.value = '{';
@@ -660,6 +1853,7 @@ describe('Desync editor and tuner', () => {
     control(root, 'Strategy import or export').value =
       '{"preset":"custom","mode":"split","auto_tune":false}';
     button(root, 'Import strategy').click();
+    await settle();
     expect(validateDesyncEditor(source as unknown as Node)).toBe(true);
     expect(adaptive.value).toBe('');
     adaptive.change('{');
@@ -669,7 +1863,7 @@ describe('Desync editor and tuner', () => {
     expect(adaptive.value).toBe('{"max_attempts":4}');
     expect(adaptive.attrs['aria-invalid']).toBe('false');
   });
-  it('marks an invalid setting and clears its error after correction', () => {
+  it('marks an invalid setting and clears its error after correction', async () => {
     const { root } = editor();
     control(root, 'TCP mode').change('fake');
     const ttl = control(root, 'Fake packet TTL');

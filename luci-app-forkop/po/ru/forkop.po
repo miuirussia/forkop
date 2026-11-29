@@ -7,8 +7,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: FORKOP\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-28 13:14+0300\n"
-"PO-Revision-Date: 2026-11-28 13:14+0300\n"
+"POT-Creation-Date: 2026-11-29 16:54+0300\n"
+"PO-Revision-Date: 2026-11-29 16:54+0300\n"
 "Last-Translator: Kirill Kuznetsov\n"
 "Language-Team: none\n"
 "Language: ru\n"
@@ -233,9 +233,6 @@ msgstr "Ограничения автоподбора (объект JSON)"
 msgid "Adaptive mode"
 msgstr "Адаптивный режим"
 
-msgid "Adaptive requires auto_tune=true or preset=auto"
-msgstr "Для Adaptive требуется auto_tune=true или preset=auto"
-
 msgid "Add"
 msgstr "Добавить"
 
@@ -286,6 +283,9 @@ msgstr "Добавляется после имени каждого сервер
 
 msgid "Added in front of every server name"
 msgstr "Добавляется перед именем каждого сервера"
+
+msgid "Additional core settings"
+msgstr "Дополнительные настройки ядра"
 
 msgid "Address %s is not allowed"
 msgstr "Адрес %s недопустим"
@@ -373,9 +373,6 @@ msgstr "Одобрено"
 
 msgid "At most %d KB, this is %d KB"
 msgstr "Не больше %d КБ, здесь %d КБ"
-
-msgid "At most 16 split positions"
-msgstr "Допускается не более 16 позиций разбиения"
 
 msgid "At most 8 candidates and 24 probes, one connection at a time."
 msgstr "Не более 8 стратегий и 24 проверок, по одному соединению одновременно."
@@ -866,9 +863,6 @@ msgstr "Задержка (например 100ms)"
 msgid "Delay in milliseconds before reloading Forkop after interface UP"
 msgstr "Задержка в миллисекундах перед перезапуском Forkop после поднятия интерфейса"
 
-msgid "Delay requires an enabled TCP mode"
-msgstr "Для задержки требуется включённый режим TCP"
-
 msgid "Delete"
 msgstr "Удалить"
 
@@ -1031,9 +1025,6 @@ msgstr "Сбрасывать все активные соединения при
 msgid "Duplicate value"
 msgstr "Значение повторяется"
 
-msgid "Duration is outside the supported range"
-msgstr "Длительность вне допустимого диапазона"
-
 msgid "Edit"
 msgstr "Редактировать"
 
@@ -1045,9 +1036,6 @@ msgstr "пусто"
 
 msgid "Empty fields use the selected profile. To keep a fixed strategy, disable automatic selection in Adaptive mode."
 msgstr "Пустые поля используют значения профиля. Чтобы закрепить стратегию, отключите автоматический подбор в группе «Адаптивный режим»."
-
-msgid "Empty or duplicate parameter"
-msgstr "Пустой или повторяющийся параметр"
 
 msgid "Enable"
 msgstr "Включить"
@@ -1082,11 +1070,11 @@ msgstr "Включено"
 msgid "Enter a test target (host:port or URL)"
 msgstr "Укажите цель проверки (хост:порт или URL)"
 
+msgid "Enter candidates for this protocol"
+msgstr "Укажите стратегии для этого протокола"
+
 msgid "Ephemeral node"
 msgstr "Временный узел"
-
-msgid "Ephemeral raw UDP injection requires Linux with CAP_NET_RAW"
-msgstr "Для временной raw-инъекции UDP требуется Linux с CAP_NET_RAW"
 
 msgid "Exclude by pattern"
 msgstr "Исключить по шаблону"
@@ -1121,11 +1109,8 @@ msgstr "Выход через «%s»"
 msgid "Expand section"
 msgstr "Развернуть секцию"
 
-msgid "Expected a base64 payload"
-msgstr "Ожидается содержимое в base64"
-
-msgid "Expected a duration, for example 100ms or 5s"
-msgstr "Ожидается длительность, например 100ms или 5s"
+msgid "Expected %s"
+msgstr "Ожидается тип: %s"
 
 msgid "Expected a JSON object"
 msgstr "Ожидается объект JSON"
@@ -1133,32 +1118,8 @@ msgstr "Ожидается объект JSON"
 msgid "Expected a single-line string"
 msgstr "Ожидается строка без переносов"
 
-msgid "Expected a string"
-msgstr "Ожидается строка"
-
-msgid "Expected an array of host names"
-msgstr "Ожидается массив имён хостов"
-
-msgid "Expected an inclusive packet range, for example 1:3"
-msgstr "Ожидается включительный диапазон пакетов, например 1:3"
-
-msgid "Expected an integer in range %s"
-msgstr "Ожидается целое число в диапазоне %s"
-
-msgid "Expected forward, reverse, sni_last or a permutation such as 2,1,3"
-msgstr "Укажите forward, reverse, sni_last или перестановку, например 2,1,3"
-
-msgid "Expected key=value"
-msgstr "Ожидается ключ=значение"
-
 msgid "Expected status"
 msgstr "Ожидаемый статус"
-
-msgid "Expected true or false"
-msgstr "Ожидается true или false"
-
-msgid "Expected unique hcsmix, dcsmix, rmspace tokens separated by commas"
-msgstr "Укажите неповторяющиеся hcsmix, dcsmix, rmspace через запятую"
 
 msgid "Expired %s"
 msgstr "Истёк %s"
@@ -1258,12 +1219,6 @@ msgstr "Поддельные пакеты и перестановка (fake_diso
 
 msgid "Fake packets + segmentation (fake_split)"
 msgstr "Поддельные пакеты и разбиение (fake_split)"
-
-msgid "Fake parameters require a fake TCP mode"
-msgstr "Параметрам подставных пакетов требуется TCP-режим с fake"
-
-msgid "Fake placement, delay and TLS transformations require a fake TCP mode"
-msgstr "Расположение, задержка и преобразования fake TLS требуют TCP-режима с fake-пакетами"
 
 msgid "Fake settings require a fake TCP mode. Interleaving requires segmentation. An explicit fake delay of 0s disables the inherited delay. Host replacement requires hostfakesplit and cannot use a custom payload or fake TLS transformations."
 msgstr "Настройки fake требуют TCP-режима с fake-пакетами. Чередование требует сегментации. Явная задержка fake 0s отключает унаследованную паузу. Подмена имени требует hostfakesplit и несовместима с собственным payload или преобразованиями fake TLS."
@@ -1505,12 +1460,6 @@ msgstr "Хост и порт. Перед сервером на другом тр
 msgid "Host fake mode"
 msgstr "Режим подмены имени"
 
-msgid "Host fake mode requires mode=hostfakesplit"
-msgstr "Режим подмены имени требует mode=hostfakesplit"
-
-msgid "Host replacement requires a length-preserving generated decoy"
-msgstr "Подмена имени требует сгенерированного fake с сохранением длины"
-
 msgid "Host, with a port and a group path if the server has them: vpn.example.com:8443/staff"
 msgstr "Хост, с портом и путём группы, если они есть у сервера: vpn.example.com:8443/staff"
 
@@ -1640,9 +1589,6 @@ msgstr "Мониторинг интерфейса для Bad WAN"
 msgid "Interface name"
 msgstr "Имя интерфейса"
 
-msgid "Interleaved fake placement requires a TCP segmentation mode"
-msgstr "Чередование fake-пакетов требует TCP-режима с сегментацией"
-
 msgid "Interrupt connections"
 msgstr "Прерывать соединения"
 
@@ -1679,9 +1625,6 @@ msgstr "Неверный домен или IP-адрес"
 msgid "Invalid header name"
 msgstr "Неверное имя заголовка"
 
-msgid "Invalid host name"
-msgstr "Недопустимое имя хоста"
-
 msgid "Invalid interface name"
 msgstr "Неверное имя интерфейса"
 
@@ -1696,9 +1639,6 @@ msgstr "Неверный JSON"
 
 msgid "Invalid JSON object"
 msgstr "Неверный JSON-объект"
-
-msgid "Invalid JSON value"
-msgstr "Недопустимое значение JSON"
 
 msgid "Invalid key"
 msgstr "Неверный ключ"
@@ -1739,8 +1679,8 @@ msgstr "Неверное регулярное выражение"
 msgid "Invalid SHA-256 fingerprint"
 msgstr "Неверный отпечаток SHA-256"
 
-msgid "Invalid split position"
-msgstr "Недопустимая позиция разбиения"
+msgid "Invalid strategy schema"
+msgstr "Некорректная схема стратегии"
 
 msgid "Invalid subnet"
 msgstr "Неверная подсеть"
@@ -1753,6 +1693,9 @@ msgstr "Неверный URL"
 
 msgid "Invalid UUID"
 msgstr "Неверный UUID"
+
+msgid "Invalid value"
+msgstr "Некорректное значение"
 
 msgid "Invalid WireGuard configuration"
 msgstr "Неверная конфигурация WireGuard"
@@ -1771,9 +1714,6 @@ msgstr "IP-адрес или имя устройства. Туннель не в
 
 msgid "IP fragment size"
 msgstr "Размер IP-фрагмента"
-
-msgid "IP fragment size must be a multiple of 8 from 8 to 65512"
-msgstr "Размер IP-фрагмента должен быть кратен 8 и находиться в диапазоне 8–65512"
 
 msgid "IPv4 only"
 msgstr "Только IPv4"
@@ -2008,9 +1948,6 @@ msgstr "Ограничение MSS"
 
 msgid "MTU"
 msgstr "MTU"
-
-msgid "Multiple fake repetitions require a fake TCP mode"
-msgstr "Для нескольких повторов подставных пакетов требуется TCP-режим с fake"
 
 msgid "Multiple reordered segments (multi_disorder)"
 msgstr "Перестановка нескольких сегментов (multi_disorder)"
@@ -2453,9 +2390,6 @@ msgstr "Порты"
 msgid "Pre-shared key"
 msgstr "Предварительно согласованный ключ"
 
-msgid "Pre-SYN parameters require Linux"
-msgstr "Для параметров preSYN требуется Linux"
-
 msgid "Prefer IPv4"
 msgstr "Предпочитать IPv4"
 
@@ -2495,6 +2429,9 @@ msgstr "Объём пробного ответа, КиБ"
 msgid "Profile"
 msgstr "Профиль"
 
+msgid "Profile family %s"
+msgstr "Семейство профилей %s"
+
 msgid "Profile ID"
 msgstr "Идентификатор профиля"
 
@@ -2531,9 +2468,6 @@ msgstr "Порядок QUIC CRYPTO frames"
 msgid "QUIC CRYPTO split positions"
 msgstr "Позиции разреза QUIC CRYPTO"
 
-msgid "QUIC CRYPTO transformations require quic_desync=true"
-msgstr "Преобразования QUIC CRYPTO требуют quic_desync=true"
-
 msgid "QUIC CRYPTO transformations require UDP mode quic or auto and enabled QUIC desync. Positions use CRYPTO stream offsets or semantic markers. Order accepts forward, reverse, sni_last or a permutation and requires split positions. Frames are reordered within one Initial packet."
 msgstr "Преобразования QUIC CRYPTO требуют UDP-режима quic или auto и включённого QUIC desync. Позиции задаются смещениями в CRYPTO stream или смысловыми маркерами. Порядок: forward, reverse, sni_last или перестановка; нужны позиции разреза. Frames переставляются внутри одного пакета Initial."
 
@@ -2545,18 +2479,6 @@ msgstr "Повторы подставных QUIC-пакетов (0 наслед�
 
 msgid "QUIC only (quic)"
 msgstr "Только QUIC (quic)"
-
-msgid "QUIC order requires quic_split_pos"
-msgstr "Порядок QUIC требует quic_split_pos"
-
-msgid "QUIC parameters require UDP mode quic or auto"
-msgstr "Для параметров QUIC требуется режим UDP quic или auto"
-
-msgid "QUIC repetitions require quic_desync=true"
-msgstr "Для повторов QUIC требуется quic_desync=true"
-
-msgid "QUIC resizing requires quic_desync=true in UDP mode quic"
-msgstr "Для изменения размера QUIC в режиме UDP quic требуется quic_desync=true"
 
 msgid "Random server order"
 msgstr "Случайный порядок серверов"
@@ -2666,6 +2588,9 @@ msgstr "Запрашивать WARP через секцию"
 msgid "Required"
 msgstr "Обязательное поле"
 
+msgid "Required value"
+msgstr "Обязательное значение"
+
 msgid "Reserved is not supported: add a Cloudflare WARP tunnel"
 msgstr "Reserved не поддерживается: добавьте туннель Cloudflare WARP"
 
@@ -2680,6 +2605,9 @@ msgstr "Резолвит домены, совпавшие с условиями 
 
 msgid "resolves past Forkop"
 msgstr "резолвит мимо Forkop"
+
+msgid "Resolving strategy…"
+msgstr "Получение настроек стратегии из ядра…"
 
 msgid "Response transfer"
 msgstr "Передача ответа"
@@ -2804,9 +2732,6 @@ msgstr "Секции"
 msgid "Security"
 msgstr "Защита"
 
-msgid "Segment order requires a TCP segmentation mode"
-msgstr "Порядок сегментов требует TCP-режима с сегментацией"
-
 msgid "Select a .ovpn, .conf, .xml or .nmconnection file"
 msgstr "Выберите файл .ovpn, .conf, .xml или .nmconnection"
 
@@ -2839,9 +2764,6 @@ msgstr "Пропускать торрент-трафик мимо прокси"
 
 msgid "Sequence overlap (bytes)"
 msgstr "Перекрытие последовательности (байты)"
-
-msgid "Sequence overlap must not exceed 4096 bytes"
-msgstr "Перекрытие последовательности не должно превышать 4096 байт"
 
 msgid "Sequential"
 msgstr "Последовательно"
@@ -3026,9 +2948,6 @@ msgstr "Позиции разбиения"
 msgid "Split positions accept byte offsets and markers: sni, midsld+1, host+1, endhost-1, sniext+1, extlen."
 msgstr "Позиции разбиения задаются смещением в байтах или маркерами: sni, midsld+1, host+1, endhost-1, sniext+1, extlen."
 
-msgid "Split positions have no effect in this TCP mode without real-segment transformation"
-msgstr "Позиции разбиения не действуют в этом режиме TCP без преобразования реальных сегментов"
-
 msgid "Split TLS records first"
 msgstr "Сначала разбивать записи TLS"
 
@@ -3107,11 +3026,17 @@ msgstr "Прямо с роутера, без прокси и туннелей"
 msgid "Strategy"
 msgstr "Стратегия"
 
+msgid "Strategy changed during validation. Save again."
+msgstr "Стратегия изменилась во время проверки. Сохраните её ещё раз."
+
 msgid "Strategy exceeds 32 KiB"
 msgstr "Размер стратегии превышает 32 КиБ"
 
 msgid "Strategy import or export"
 msgstr "Импорт или экспорт стратегии"
+
+msgid "Strategy is too deeply nested"
+msgstr "Слишком большая вложенность стратегии"
 
 msgid "Strategy JSON"
 msgstr "Стратегия в JSON"
@@ -3214,9 +3139,6 @@ msgstr "Порядок TCP-сегментов"
 
 msgid "TCP segmentation (split)"
 msgstr "Разбиение TCP (split)"
-
-msgid "TCP transformation parameters require an enabled TCP mode"
-msgstr "Для параметров преобразования TCP требуется включённый режим TCP"
 
 msgid "TCP urgent data (oob)"
 msgstr "Срочные данные TCP (oob)"
@@ -3431,12 +3353,6 @@ msgstr "Только TLS"
 msgid "TLS record fragmentation (tlsrec)"
 msgstr "Разбиение записей TLS (tlsrec)"
 
-msgid "TLS record positions must be after the first 5 header bytes"
-msgstr "Позиции TLS records должны находиться после первых 5 байт заголовка"
-
-msgid "TLS record positions require mode=tlsrec or tlsrec_first=true"
-msgstr "Позиции TLS records требуют mode=tlsrec или tlsrec_first=true"
-
 msgid "TLS record positions require tlsrec or splitting TLS records first. Segment order accepts forward, reverse, sni_last or a permutation such as 2,1,3 and requires Linux raw TCP. HTTP modifications accept unique hcsmix, dcsmix, rmspace tokens separated by commas."
 msgstr "Позиции TLS records требуют режима tlsrec или предварительного разбиения TLS records. Порядок сегментов: forward, reverse, sni_last или перестановка, например 2,1,3; нужен Linux raw TCP. Изменения HTTP: неповторяющиеся hcsmix, dcsmix, rmspace через запятую."
 
@@ -3542,12 +3458,6 @@ msgstr "Диапазон UDP-пакетов (включительно)"
 msgid "UDP padding length"
 msgstr "Длина дополнения UDP"
 
-msgid "UDP padding must be at most 64000 bytes; STUN requires multiples of 4"
-msgstr "Дополнение UDP не должно превышать 64000 байт; для STUN размер должен быть кратен 4"
-
-msgid "UDP parameters require an enabled UDP mode"
-msgstr "Для параметров UDP требуется включённый режим UDP"
-
 msgid "Unavailable"
 msgstr "Недоступно"
 
@@ -3581,9 +3491,6 @@ msgstr "Неизвестный параметр --%s"
 msgid "Unknown option %s"
 msgstr "Неизвестный параметр %s"
 
-msgid "Unknown or invalid Adaptive parameter"
-msgstr "Неизвестный или недопустимый параметр Adaptive"
-
 msgid "Unknown token mode %s"
 msgstr "Неизвестный режим токена %s"
 
@@ -3601,9 +3508,6 @@ msgstr "Неподдерживаемые настройки отклоняютс
 
 msgid "Unsupported value"
 msgstr "Неподдерживаемое значение"
-
-msgid "Unterminated value"
-msgstr "Незавершённое значение"
 
 msgid "Up to %d characters"
 msgstr "Не длиннее %d символов"
@@ -3713,6 +3617,9 @@ msgstr "UUID"
 msgid "Validating"
 msgstr "Проверка"
 
+msgid "Value is outside the supported range"
+msgstr "Значение вне допустимого диапазона"
+
 msgid "verify-x509-name in the profile"
 msgstr "verify-x509-name в профиле"
 
@@ -3814,3 +3721,12 @@ msgstr "вчера %s"
 
 msgid "Your own certificate"
 msgstr "Свой сертификат"
+
+msgid "Zapret profiles contain ordered TCP stages. To edit a profile, select Custom settings and change the stage JSON. Configure TCP transformations inside each stage; UDP and Adaptive settings remain separate."
+msgstr "Профили Zapret содержат упорядоченные этапы TCP. Для редактирования профиля выберите ручные настройки и измените JSON этапов. Настраивайте TCP-преобразования внутри каждого этапа; UDP и Adaptive настраиваются отдельно."
+
+msgid "Zapret stage chain (chain)"
+msgstr "Цепочка этапов Zapret (chain)"
+
+msgid "Zapret stages (JSON array)"
+msgstr "Этапы Zapret (массив JSON)"

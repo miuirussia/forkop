@@ -341,7 +341,7 @@ function log_tick() {
 
 function object_methods() {
     let desync = {};
-    for (let name in [ "desync_capabilities", "desync_diagnostics", "desync_tune_start", "desync_tune_progress",
+    for (let name in [ "desync_capabilities", "desync_validate", "desync_diagnostics", "desync_tune_start", "desync_tune_progress",
         "desync_tune_cancel", "desync_apply_custom", "desync_clear_cache" ]) {
         let method = name;
         desync[method] = {

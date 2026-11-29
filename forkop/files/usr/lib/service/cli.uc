@@ -128,6 +128,7 @@ function desync_reply(method) {
 
 const COMMANDS = {
     desync_capabilities: { args: 1, help: "Show Desync capabilities and probe limits", run: desync_reply("desync_capabilities") },
+    desync_validate: { args: 1, help: "Validate a Desync strategy with the installed core", run: desync_reply("desync_validate") },
     desync_diagnostics: { args: 1, help: "Show Desync strategy and learning diagnostics", run: desync_reply("desync_diagnostics") },
     desync_tune_start: { args: 1, help: "Start an isolated bounded Desync probe job", run: desync_reply("desync_tune_start") },
     desync_tune_progress: { args: 1, help: "Read Desync probe progress", run: desync_reply("desync_tune_progress") },

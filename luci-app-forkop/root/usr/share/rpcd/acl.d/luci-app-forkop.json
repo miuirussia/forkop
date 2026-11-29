@@ -10,6 +10,7 @@
       "ubus": {
         "forkop": [
           "desync_capabilities",
+          "desync_validate",
           "desync_diagnostics",
           "desync_tune_progress",
           "state",

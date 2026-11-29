@@ -14,7 +14,7 @@ function core(version, caps, status) {
 }
 
 t.test("an older core cannot claim Desync support with a build tag", () => {
-    for (let version in [ "1.14.4-r17", "1.14.4-r18", "1.14.4-r19" ]) {
+    for (let version in [ "1.14.4-r17", "1.14.4-r18", "1.14.4-r19", "1.14.4-r20", "1.14.4-r21", "1.14.4-r22" ]) {
         core(version, { capability: "forkop-desync-v1" });
         t.eq(features.available("desync", [ "with_desync" ]), false);
         t.eq(features.desync_capabilities(), null);
@@ -30,8 +30,8 @@ t.test("a newer upstream version does not impersonate a Forkop release", () => {
     stub.restore();
 });
 
-t.test("r20 asks the capability CLI once per binary and exposes the actual report", () => {
-    core("1.14.4-r20", caps);
+t.test("r23 asks the capability CLI once per binary and exposes the actual report", () => {
+    core("1.14.4-r23", caps);
     t.ok(features.available("desync"));
     t.eq(features.desync_capabilities(), caps);
     t.eq(features.report().desync.capabilities, caps);
@@ -40,21 +40,21 @@ t.test("r20 asks the capability CLI once per binary and exposes the actual repor
 });
 
 t.test("missing, incomplete and denied capabilities are refused even on the required release", () => {
-    core("1.14.4-r20", { capability: "forkop-desync-v1", supported: false });
+    core("1.14.4-r23", { capability: "forkop-desync-v1", supported: false });
     t.eq(features.available("desync"), false);
-    core("1.14.4-r20", { capability: "unrelated" });
+    core("1.14.4-r23", { capability: "unrelated" });
     t.eq(features.available("desync"), false);
-    core("1.14.4-r20", null, 1);
+    core("1.14.4-r23", null, 1);
     t.eq(features.available("desync"), false);
     t.eq(features.desync_capabilities(), null);
     for (let value in [ {}, { capability: "forkop-desync-v1", supported: true }, { ...caps, version: 0 }, { ...caps, parameters: [] } ]) {
-        core("1.14.4-r20", value);
+        core("1.14.4-r23", value);
         t.eq(features.available("desync"), false);
     }
     stub.restore();
 });
 
-t.test("r20 capabilities require complete tables and typed support entries", () => {
+t.test("r23 capabilities require complete tables and typed support entries", () => {
     let contract = json(fs.readfile(require("repo").path("tests/fixtures/desync_extensions.json")));
     for (let overrides in contract.capability_overrides_rejected)
         t.eq(features.desync_capabilities_supported({ ...caps, ...overrides }), false, sprintf("%J", overrides));
@@ -77,4 +77,50 @@ t.test("r20 capabilities require complete tables and typed support entries", () 
     t.ok(features.desync_capabilities_supported({ ...caps, parameters: { ...caps.parameters, wscale: { supported: false, requirements: "Linux" } } }));
 });
 
+t.test("additive modes, presets and parameters do not require a Forkop update", () => {
+    let next = { ...caps, modes: [ ...caps.modes, "future_mode" ], presets: [ ...caps.presets, "future_profile" ],
+        schema: { ...caps.schema, properties: { ...caps.schema.properties, future: { type: "integer" } } },
+        mode_support: { ...caps.mode_support, future_mode: { supported: true, requirements: "" } },
+        parameters: { ...caps.parameters, future: { supported: true, requirements: "" } } };
+    t.ok(features.desync_capabilities_supported(next));
+});
+t.test("preset descriptions are cached independently and refreshed with the binary", () => {
+    let editor = { version: 1, presets: [{ name: "custom", title: "Custom", options: { mode: "split" } }] };
+    for (let generation = 0; generation < 2; generation++) {
+        core("1.14.4-r23", { ...caps, presets: [ "custom" ] });
+        stub.commands([
+            [ features.paths.binary + " version", { stdout: "sing-box version 1.14.4-r23\nTags: with_clash_api\n" } ],
+            [ features.paths.binary + " desync capabilities", { stdout: sprintf("%J", { ...caps, presets: [ "custom" ] }) } ],
+            [ features.paths.binary + " desync describe", { stdout: sprintf("%J", editor) } ]
+        ]);
+        t.eq(features.desync_description(), editor);
+        t.eq(features.desync_description(), editor);
+        t.eq(length(stub.calls()), 3);
+        stub.restore();
+    }
+});
+t.test("failed and malformed descriptions are retried until a valid catalogue is cached", () => {
+    let editor = { version: 1, presets: [
+        { name: "custom", title: "Custom", options: { mode: "split" } },
+        { name: "future-profile", title: "Future", family: 99, options: { future_count: 0 } }
+    ] };
+    let next = { ...caps, presets: map(editor.presets, (entry) => entry.name) };
+    for (let failure in [ { status: 1, stdout: "" }, { stdout: "{" },
+        { stdout: '{"version":0,"presets":[]}' }, { stdout: '{"version":1,"presets":[]}' },
+        { stdout: sprintf("%J", { ...editor, presets: [ ...editor.presets, editor.presets[0] ] }) },
+        { stdout: sprintf("%J", { ...editor, presets: [ { ...editor.presets[0], options: null }, ...slice(editor.presets, 1) ] }) } ]) {
+        core("1.14.4-r23", next);
+        let attempts = 0;
+        stub.commands([
+            [ features.paths.binary + " version", { stdout: "sing-box version 1.14.4-r23\nTags: with_clash_api\n" } ],
+            [ features.paths.binary + " desync capabilities", { stdout: sprintf("%J", next) } ],
+            [ features.paths.binary + " desync describe", () => ++attempts == 1 ? failure : { stdout: sprintf("%J", editor) } ]
+        ]);
+        t.eq(features.desync_description(), null);
+        t.eq(features.desync_description(), editor);
+        t.eq(features.desync_description(), editor);
+        t.eq(attempts, 2);
+        stub.restore();
+    }
+});
 t.done();

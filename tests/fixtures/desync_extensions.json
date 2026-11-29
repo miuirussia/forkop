@@ -143,16 +143,12 @@
     {"modes":[]},
     {"presets":[]},
     {"protocols":[]},
-    {"modes":["split"]},
-    {"presets":["auto"]},
-    {"protocols":["tls"]},
-    {"protocols":["tls","http","http"]},
-    {"protocols":["tls","http","unknown"]},
+    {"protocols":["tls","tls"]},
     {"active_api":null},
     {"active_api":"/other"},
-    {"limits":null},
-    {"limits":{}},
-    {"limits":{"attempts":1,"max_bytes":0,"timeout":"1s..15s"}}
+    {"editor_version":0},
+    {"schema":null},
+    {"schema":{}}
   ],
   "capability_entries_rejected": [
     null,

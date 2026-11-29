@@ -14,3 +14,12 @@ export const desyncContract = JSON.parse(
     'utf8',
   ),
 );
+
+export const desyncEditor = JSON.parse(
+  fs.readFileSync(path.join(ROOT, 'tests/fixtures/desync_editor.json'), 'utf8'),
+);
+export const desyncSupport = {
+  ...desyncCapabilities,
+  parameters: Object.keys(desyncCapabilities.parameters),
+  preset_descriptions: desyncEditor.presets,
+};

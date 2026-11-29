@@ -42,6 +42,19 @@ t.test("all extended strategies reach the outbound without losing explicit overr
     }
 });
 
+t.test("Zapret profiles and ordered stages retain their routing and explicit values", () => {
+    let contract = json(require("fs").readfile(require("repo").path("tests/fixtures/desync_chain.json")));
+    for (let options in contract.accepted) {
+        let config = build({ desync_options: sprintf("%J", options) });
+        let outbound = sb.outbound(config, "DPI exit");
+        for (let key, value in options) t.eq(outbound[key], value, key);
+        t.eq(outbound.type, "desync");
+        t.eq(outbound.routing_mark, c.OUTBOUND_MARK);
+        t.eq(outbound.domain_resolver, c.BOOTSTRAP_DNS_SERVER_TAG);
+        t.ok(sb.no_internal_fields(config));
+    }
+});
+
 t.test("Desync captures IPv4/IPv6 TCP and UDP and preserves the core bypass mark", () => {
     build({ ports: [ "443" ], fully_routed_ips: [ "192.168.1.10", "@system" ] });
     let script = nft.build().script;

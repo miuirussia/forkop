@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { exportDesync, importDesync, validateDesync } from '../model';
+import { desyncSupport } from '../../../../../../tests/lib/desync.js';
 
 const contract = JSON.parse(
   readFileSync(
@@ -16,10 +17,15 @@ describe('shared fooling interchange contract', () => {
   it.each(contract.exports)(
     'imports the actual core export $strategy',
     ({ options, strategy }) => {
-      expect(importDesync(strategy)).toEqual(options);
-      expect(validateDesync(importDesync(strategy))).toBe(true);
-      expect(() => importDesync(`${strategy} fooling=badseq`)).toThrow();
-      expect(() => importDesync('mode=fake_split fooling=')).toThrow();
+      expect(validateDesync(options, desyncSupport)).toBe(true);
+      for (const source of [
+        strategy,
+        `${strategy} fooling=badseq`,
+        'mode=fake_split fooling=',
+      ])
+        expect(importDesync(source, desyncSupport)).toEqual({
+          strategy: source,
+        });
     },
   );
   it.each(contract.accepted)(
@@ -34,11 +40,15 @@ describe('shared fooling interchange contract', () => {
       expect(
         validateDesync(options, { supported: true, platform: 'linux' }),
       ).toBe(true);
-      expect(importDesync(exportDesync(options))).toEqual(options);
+      expect(importDesync(exportDesync(options), desyncSupport)).toEqual({
+        strategy: exportDesync(options),
+      });
       expect(importDesync(JSON.stringify(options))).toEqual(options);
     },
   );
   it.each(contract.rejected)('rejects unsupported fooling=%s', (fooling) => {
-    expect(validateDesync({ mode: 'fake_split', fooling })).not.toBe(true);
+    expect(
+      validateDesync({ mode: 'fake_split', fooling }, desyncSupport),
+    ).not.toBe(true);
   });
 });

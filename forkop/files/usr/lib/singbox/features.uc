@@ -127,28 +127,55 @@ function desync_capabilities() {
 }
 
 function desync_capabilities_supported(caps) {
-    function names(value, expected) {
-        return type(value) == "array" && length(value) == length(expected) &&
-            length(filter(expected, (name) => index(value, name) < 0)) == 0;
-    }
-    function matrix(value, expected) {
-        if (type(value) != "object" || !names(keys(value), expected)) return false;
-        for (let key in expected)
-            if (type(value[key]) != "object" || type(value[key].supported) != "bool" || type(value[key].requirements) != "string")
-                return false;
+    function names(value) {
+        if (type(value) != "array" || !length(value)) return false;
+        let seen = {};
+        for (let name in value) {
+            if (type(name) != "string" || name == "" || seen[name]) return false;
+            seen[name] = true;
+        }
         return true;
     }
-    // Read the strategy schema after module initialization: config.desync also uses features.
-    let contract = require("config.desync");
-    let parameters = [ ...contract.STRINGS, ...contract.BOOLS, ...keys(contract.INTS), "fake_sni_pool", "adaptive" ];
+    function matrix(value, expected) {
+        if (type(value) != "object") return false;
+        for (let key in expected)
+            if (type(value[key]) != "object" || type(value[key].supported) != "bool" || type(value[key].requirements) != "string") return false;
+        return true;
+    }
     return type(caps) == "object" && caps.capability == "forkop-desync-v1" &&
-        caps.version === 1 && caps.supported === true && type(caps.platform) == "string" &&
-        match(caps.platform, /^[a-z0-9]+$/) != null && caps.active_api == "/desync" &&
-        type(caps.limits) == "object" && caps.limits.attempts === 1 &&
-        caps.limits.max_bytes === 1048576 && caps.limits.timeout == "1s..15s" &&
-        matrix(caps.parameters, parameters) && matrix(caps.mode_support, contract.MODES) &&
-        names(caps.modes, contract.MODES) && names(caps.presets, contract.PRESETS) &&
-        (names(caps.protocols, [ "tls", "http" ]) || names(caps.protocols, [ "tls", "http", "quic" ]));
+        caps.version === 1 && caps.editor_version === 1 && caps.supported === true &&
+        type(caps.platform) == "string" && match(caps.platform, /^[a-z0-9]+$/) != null &&
+        caps.active_api == "/desync" && names(caps.modes) && names(caps.presets) && names(caps.protocols) &&
+        type(caps.schema) == "object" && caps.schema.type == "object" &&
+        type(caps.schema.properties) == "object" && length(caps.schema.properties) > 0 && caps.schema.additionalProperties === false &&
+        matrix(caps.parameters, keys(caps.schema.properties)) && matrix(caps.mode_support, caps.modes);
+}
+
+// Preset recipes are fetched only for the editor, not the dashboard or startup report.
+let desync_editor_known = { signature: null, value: null };
+function desync_description() {
+    let report = report_of_binary();
+    let caps = desync_capabilities();
+    if (report == null || !desync_capabilities_supported(caps)) return null;
+    if (desync_editor_known.signature == report.signature) return desync_editor_known.value;
+    let result = exec.capture([ paths.binary, "desync", "describe" ]), value = null;
+    if (result.status == 0) {
+        try { value = json(result.stdout); } catch (e) {}
+        if (type(value) != "object" || value.version !== 1 || type(value.presets) != "array" ||
+            length(value.presets) != length(caps.presets)) return null;
+        let seen = {};
+        for (let entry in value.presets) {
+            if (type(entry) != "object" || type(entry.name) != "string" ||
+                index(caps.presets, entry.name) < 0 || seen[entry.name] ||
+                type(entry.title) != "string" || entry.title == "" || type(entry.options) != "object" ||
+                (entry.family != null && type(entry.family) != "int")) return null;
+            seen[entry.name] = true;
+        }
+    }
+    // A transient command or decoding failure must not poison this binary's cache.
+    if (value == null) return null;
+    desync_editor_known = { signature: report.signature, value };
+    return value;
 }
 
 // The tags a feature needs that the given set, or the installed core, lacks.
@@ -329,7 +356,7 @@ function report(present) {
 
 return {
     paths, REQUIRED, FEATURES, OUTBOUND_TYPES, INBOUND_TYPES, ENDPOINT_TYPES,
-    DESYNC_REQUIRED_VERSION, desync_version_supported, desync_capabilities, desync_capabilities_supported,
+    DESYNC_REQUIRED_VERSION, desync_version_supported, desync_capabilities, desync_capabilities_supported, desync_description,
     parse_tags, tags, version, available, missing_tags, unavailable_reason, core_problem, type_feature, link_features,
     link_uses_xhttp_http3, report
 };

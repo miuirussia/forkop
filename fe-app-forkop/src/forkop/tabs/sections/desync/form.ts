@@ -3,7 +3,11 @@ import { FORKOP_UCI_PACKAGE } from '../../../../constants';
 import { desyncApi } from './api';
 import { importDesync, loadDesync, validateDesync } from './model';
 import type { DesyncCapabilities } from './model';
-import { renderDesyncEditor, validateDesyncEditor } from './widget';
+import {
+  getDesyncEditorRevision,
+  renderDesyncEditor,
+  validateDesyncEditor,
+} from './widget';
 
 export function addDesyncOptions(section: CBISection) {
   let capabilities: Promise<DesyncCapabilities> | undefined;
@@ -23,11 +27,15 @@ export function addDesyncOptions(section: CBISection) {
   option.depends('action', 'desync');
   option.load = async function (sectionId: string) {
     // Probe even if a section starts with another action: switching to Desync must be validated.
+    let requested: Promise<DesyncCapabilities> | undefined;
     try {
-      capabilities ||= desyncApi.capabilities();
-      support.set(sectionId, await capabilities);
+      requested = capabilities ||= desyncApi.capabilities();
+      const result = await requested;
+      support.set(sectionId, result);
+      if (!result.supported && capabilities === requested)
+        capabilities = undefined;
     } catch (reason) {
-      capabilities = undefined;
+      if (capabilities === requested) capabilities = undefined;
       support.set(sectionId, {
         supported: false,
         reason: _('Cannot verify Desync support: %s').format(
@@ -39,12 +47,10 @@ export function addDesyncOptions(section: CBISection) {
       uci.get(FORKOP_UCI_PACKAGE, sectionId, 'desync_options') || '{}',
     );
     try {
-      const options = loadDesync(saved);
-      return JSON.stringify(
-        Object.keys(options).length ? options : { preset: 'auto' },
-        null,
-        2,
-      );
+      let options = loadDesync(saved, support.get(sectionId));
+      if (options.strategy !== undefined && support.get(sectionId)?.supported)
+        options = await desyncApi.import(saved);
+      return JSON.stringify(options, null, 2);
     } catch {
       return saved;
     }
@@ -54,7 +60,7 @@ export function addDesyncOptions(section: CBISection) {
       const draft = validateDesyncEditor(this.getUIElement?.(sectionId)?.node);
       if (draft !== true) return draft;
       return validateDesync(
-        importDesync(value),
+        importDesync(value, support.get(sectionId)),
         support.get(sectionId) || {
           supported: false,
           reason: _('Desync support has not been verified'),
@@ -64,12 +70,21 @@ export function addDesyncOptions(section: CBISection) {
       return reason instanceof Error ? reason.message : String(reason);
     }
   });
-  option.write = function (sectionId: string, value: unknown) {
-    const draft = validateDesyncEditor(this.getUIElement?.(sectionId)?.node);
+  option.write = async function (sectionId: string, value: unknown) {
+    const node = this.getUIElement?.(sectionId)?.node;
+    const revision = getDesyncEditorRevision(node);
+    const draft = validateDesyncEditor(node);
     if (draft !== true) throw new Error(draft);
-    const options = importDesync(String(value || '{}'));
+    const options = importDesync(String(value || '{}'), support.get(sectionId));
     const valid = validateDesync(options, support.get(sectionId));
     if (valid !== true) throw new Error(valid);
+    await desyncApi.validate(options);
+    // Reject stale saves so LuCI keeps the newer draft open and UCI unchanged.
+    if (
+      this.getUIElement?.(sectionId)?.node !== node ||
+      getDesyncEditorRevision(node) !== revision
+    )
+      throw new Error(_('Strategy changed during validation. Save again.'));
     uci.set(
       FORKOP_UCI_PACKAGE,
       sectionId,

@@ -1,0 +1,856 @@
+{
+  "accepted": [
+    {
+      "preset": "zapret-1"
+    },
+    {
+      "preset": "zapret-484",
+      "auto_tune": false
+    },
+    {
+      "mode": "chain",
+      "chain": [
+        {
+          "kind": "fake",
+          "blob": "fake_default_tls",
+          "tls_mod": "rnd,dupsid,padencap,sni=example.org",
+          "repeats": 16,
+          "tcp_seq": -2147483648,
+          "tcp_ack": 2147483647,
+          "tcp_ts": -1,
+          "tcp_ts_up": true,
+          "tcp_md5": true,
+          "badsum": true,
+          "ip_ttl": 255,
+          "ip_autottl": "-255,1-255",
+          "ip_id": "rnd",
+          "tcp_flags_set": "ACK,PSH",
+          "tcp_flags_unset": "FIN"
+        },
+        {
+          "kind": "multisplit",
+          "pos": "sni+1,endhost-1",
+          "seqovl": 65535,
+          "blob": "reasm_data",
+          "tls_mod": "sni=example.org",
+          "nodrop": true
+        },
+        {
+          "kind": "multidisorder",
+          "pos": "1,65535",
+          "seqovl": 0,
+          "nodrop": false
+        },
+        {
+          "kind": "hostfakesplit",
+          "host": "example.org",
+          "midhost": "midsld+1",
+          "nofake2": true,
+          "disorder_after": true,
+          "nodrop": true
+        },
+        {
+          "kind": "fakeddisorder",
+          "pos": "sni",
+          "nofake2": true,
+          "blob": "0x00000000"
+        },
+        {
+          "kind": "fakedsplit",
+          "pos": "sniext+1",
+          "nofake2": false
+        },
+        {
+          "kind": "tcpseg",
+          "pos": "0,endhost",
+          "repeats": 0,
+          "tcp_ts": 0
+        }
+      ]
+    },
+    {
+      "preset": "auto",
+      "mode": "chain",
+      "chain": [
+        {
+          "kind": "fake",
+          "blob": "fake_default_tls",
+          "tls_mod": "rnd,dupsid,padencap,sni=example.org",
+          "repeats": 16,
+          "tcp_seq": -2147483648,
+          "tcp_ack": 2147483647,
+          "tcp_ts": -1,
+          "tcp_ts_up": true,
+          "tcp_md5": true,
+          "badsum": true,
+          "ip_ttl": 255,
+          "ip_autottl": "-255,1-255",
+          "ip_id": "rnd",
+          "tcp_flags_set": "ACK,PSH",
+          "tcp_flags_unset": "FIN"
+        }
+      ],
+      "adaptive": {
+        "max_attempts": 8
+      }
+    },
+    {
+      "preset": "zapret-10",
+      "chain": [
+        {
+          "kind": "hostfakesplit",
+          "host": "example.org",
+          "midhost": "midsld+1",
+          "nofake2": true,
+          "disorder_after": true,
+          "nodrop": true
+        }
+      ],
+      "udp_mode": "auto",
+      "quic_split_pos": "10",
+      "quic_order": "reverse"
+    },
+    {
+      "mode": "chain",
+      "chain": [
+        {
+          "kind": "tcpseg",
+          "pos": "0,1"
+        },
+        {
+          "kind": "tcpseg",
+          "pos": "0,1"
+        },
+        {
+          "kind": "tcpseg",
+          "pos": "0,1"
+        },
+        {
+          "kind": "tcpseg",
+          "pos": "0,1"
+        },
+        {
+          "kind": "tcpseg",
+          "pos": "0,1"
+        },
+        {
+          "kind": "tcpseg",
+          "pos": "0,1"
+        },
+        {
+          "kind": "tcpseg",
+          "pos": "0,1"
+        },
+        {
+          "kind": "tcpseg",
+          "pos": "0,1"
+        }
+      ],
+      "split_pos": "",
+      "fake_delay": "0s",
+      "fake_sni_pool": []
+    },
+    {
+      "mode": "chain",
+      "chain": [
+        {
+          "kind": "multisplit",
+          "pos": "sni+000000000001"
+        }
+      ]
+    },
+    {
+      "preset": "custom",
+      "mode": "chain",
+      "chain": [
+        {
+          "kind": "fake",
+          "blob": "fake_default_tls",
+          "tls_mod": "rnd,dupsid,padencap,sni=example.org",
+          "repeats": 16,
+          "tcp_seq": -2147483648,
+          "tcp_ack": 2147483647,
+          "tcp_ts": -1,
+          "tcp_ts_up": true,
+          "tcp_md5": true,
+          "badsum": true,
+          "ip_ttl": 255,
+          "ip_autottl": "-255,1-255",
+          "ip_id": "rnd",
+          "tcp_flags_set": "ACK,PSH",
+          "tcp_flags_unset": "FIN"
+        }
+      ],
+      "auto_tune": false
+    },
+    {
+      "preset": "custom",
+      "mode": "chain",
+      "chain": [
+        {
+          "kind": "multisplit",
+          "pos": "sni+1,endhost-1",
+          "seqovl": 65535,
+          "blob": "reasm_data",
+          "tls_mod": "sni=example.org",
+          "nodrop": true
+        }
+      ],
+      "auto_tune": false
+    },
+    {
+      "preset": "custom",
+      "mode": "chain",
+      "chain": [
+        {
+          "kind": "multidisorder",
+          "pos": "1,65535",
+          "seqovl": 0,
+          "nodrop": false
+        }
+      ],
+      "auto_tune": false
+    },
+    {
+      "preset": "custom",
+      "mode": "chain",
+      "chain": [
+        {
+          "kind": "hostfakesplit",
+          "host": "example.org",
+          "midhost": "midsld+1",
+          "nofake2": true,
+          "disorder_after": true,
+          "nodrop": true
+        }
+      ],
+      "auto_tune": false
+    },
+    {
+      "preset": "custom",
+      "mode": "chain",
+      "chain": [
+        {
+          "kind": "fakeddisorder",
+          "pos": "sni",
+          "nofake2": true,
+          "blob": "0x00000000"
+        }
+      ],
+      "auto_tune": false
+    },
+    {
+      "preset": "custom",
+      "mode": "chain",
+      "chain": [
+        {
+          "kind": "fakedsplit",
+          "pos": "sniext+1",
+          "nofake2": false
+        }
+      ],
+      "auto_tune": false
+    },
+    {
+      "preset": "custom",
+      "mode": "chain",
+      "chain": [
+        {
+          "kind": "tcpseg",
+          "pos": "0,endhost",
+          "repeats": 0,
+          "tcp_ts": 0
+        }
+      ],
+      "auto_tune": false
+    },
+    {
+      "preset": "custom",
+      "mode": "chain",
+      "chain": [
+        {
+          "kind": "multisplit",
+          "blob": "reasm_data",
+          "tls_mod": "sni=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "pos": "sni+00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001"
+        },
+        {
+          "kind": "multisplit",
+          "blob": "reasm_data",
+          "tls_mod": "sni=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "pos": "sni+00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001"
+        },
+        {
+          "kind": "multisplit",
+          "blob": "reasm_data",
+          "tls_mod": "sni=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "pos": "sni+00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001"
+        },
+        {
+          "kind": "multisplit",
+          "blob": "reasm_data",
+          "tls_mod": "sni=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "pos": "sni+00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001"
+        },
+        {
+          "kind": "multisplit",
+          "blob": "reasm_data",
+          "tls_mod": "sni=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "pos": "sni+00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001"
+        },
+        {
+          "kind": "multisplit",
+          "blob": "reasm_data",
+          "tls_mod": "sni=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "pos": "sni+00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001"
+        },
+        {
+          "kind": "multisplit",
+          "blob": "reasm_data",
+          "tls_mod": "sni=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "pos": "sni+00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001"
+        },
+        {
+          "kind": "multisplit",
+          "blob": "reasm_data",
+          "tls_mod": "sni=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "pos": "sni+00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001"
+        }
+      ],
+      "auto_tune": false
+    }
+  ],
+  "rejected": [
+    {
+      "mode": "chain",
+      "chain": null
+    },
+    {
+      "mode": "chain",
+      "chain": {}
+    },
+    {
+      "mode": "chain",
+      "chain": []
+    },
+    {
+      "mode": "chain",
+      "chain": [
+        null
+      ]
+    },
+    {
+      "mode": "chain",
+      "chain": [
+        {}
+      ]
+    },
+    {
+      "mode": "chain",
+      "chain": [
+        {
+          "kind": "magic"
+        }
+      ]
+    },
+    {
+      "mode": "chain",
+      "chain": [
+        {
+          "kind": "fake"
+        }
+      ]
+    },
+    {
+      "mode": "chain",
+      "chain": [
+        {
+          "kind": "fake",
+          "blob": "unknown"
+        }
+      ]
+    },
+    {
+      "mode": "chain",
+      "chain": [
+        {
+          "kind": "tcpseg",
+          "pos": "1"
+        }
+      ]
+    },
+    {
+      "mode": "chain",
+      "chain": [
+        {
+          "kind": "tcpseg",
+          "pos": "0,0"
+        }
+      ]
+    },
+    {
+      "mode": "chain",
+      "chain": [
+        {
+          "kind": "multisplit",
+          "pos": "0"
+        }
+      ]
+    },
+    {
+      "mode": "chain",
+      "chain": [
+        {
+          "kind": "multisplit",
+          "pos": "65536"
+        }
+      ]
+    },
+    {
+      "mode": "chain",
+      "chain": [
+        {
+          "kind": "multisplit",
+          "pos": "sni+65536"
+        }
+      ]
+    },
+    {
+      "mode": "chain",
+      "chain": [
+        {
+          "kind": "multisplit",
+          "pos": "sni, host"
+        }
+      ]
+    },
+    {
+      "mode": "chain",
+      "chain": [
+        {
+          "kind": "multisplit",
+          "pos": "sni",
+          "host": ""
+        }
+      ]
+    },
+    {
+      "mode": "chain",
+      "chain": [
+        {
+          "kind": "fake",
+          "blob": "reasm_data",
+          "pos": ""
+        }
+      ]
+    },
+    {
+      "mode": "chain",
+      "chain": [
+        {
+          "kind": "fake",
+          "blob": "reasm_data",
+          "seqovl": 0
+        }
+      ]
+    },
+    {
+      "mode": "chain",
+      "chain": [
+        {
+          "kind": "hostfakesplit",
+          "midhost": "sni,host"
+        }
+      ]
+    },
+    {
+      "mode": "chain",
+      "chain": [
+        {
+          "kind": "hostfakesplit",
+          "host": "-example.org"
+        }
+      ]
+    },
+    {
+      "mode": "chain",
+      "chain": [
+        {
+          "kind": "hostfakesplit",
+          "host": "a..org"
+        }
+      ]
+    },
+    {
+      "mode": "chain",
+      "chain": [
+        {
+          "kind": "fake",
+          "blob": "reasm_data",
+          "tls_mod": "rnd,rnd"
+        }
+      ]
+    },
+    {
+      "mode": "chain",
+      "chain": [
+        {
+          "kind": "fake",
+          "blob": "0x00000000",
+          "tls_mod": "rnd"
+        }
+      ]
+    },
+    {
+      "mode": "chain",
+      "chain": [
+        {
+          "kind": "fake",
+          "blob": "reasm_data",
+          "tls_mod": "sni=a..org"
+        }
+      ]
+    },
+    {
+      "mode": "chain",
+      "chain": [
+        {
+          "kind": "tcpseg",
+          "pos": "0,1",
+          "nodrop": false
+        }
+      ]
+    },
+    {
+      "mode": "chain",
+      "chain": [
+        {
+          "kind": "multisplit",
+          "pos": "sni",
+          "tls_mod": "rnd"
+        }
+      ]
+    },
+    {
+      "mode": "chain",
+      "chain": [
+        {
+          "kind": "tcpseg",
+          "pos": "0,1",
+          "tcp_seq": 2147483648
+        }
+      ]
+    },
+    {
+      "mode": "chain",
+      "chain": [
+        {
+          "kind": "tcpseg",
+          "pos": "0,1",
+          "tcp_ack": -2147483649
+        }
+      ]
+    },
+    {
+      "mode": "chain",
+      "chain": [
+        {
+          "kind": "tcpseg",
+          "pos": "0,1",
+          "ip_ttl": 256
+        }
+      ]
+    },
+    {
+      "mode": "chain",
+      "chain": [
+        {
+          "kind": "tcpseg",
+          "pos": "0,1",
+          "repeats": 17
+        }
+      ]
+    },
+    {
+      "mode": "chain",
+      "chain": [
+        {
+          "kind": "tcpseg",
+          "pos": "0,1",
+          "badsum": 1
+        }
+      ]
+    },
+    {
+      "mode": "chain",
+      "chain": [
+        {
+          "kind": "tcpseg",
+          "pos": "0,1",
+          "badsum": null
+        }
+      ]
+    },
+    {
+      "mode": "chain",
+      "chain": [
+        {
+          "kind": "tcpseg",
+          "pos": "0,1",
+          "ip_id": "random"
+        }
+      ]
+    },
+    {
+      "mode": "chain",
+      "chain": [
+        {
+          "kind": "tcpseg",
+          "pos": "0,1",
+          "tcp_flags_set": "ACK",
+          "tcp_flags_unset": "ACK"
+        }
+      ]
+    },
+    {
+      "mode": "chain",
+      "chain": [
+        {
+          "kind": "tcpseg",
+          "pos": "0,1",
+          "tcp_flags_set": "ACK,ACK"
+        }
+      ]
+    },
+    {
+      "mode": "chain",
+      "chain": [
+        {
+          "kind": "tcpseg",
+          "pos": "0,1",
+          "tcp_flags_set": "ack"
+        }
+      ]
+    },
+    {
+      "mode": "chain",
+      "chain": [
+        {
+          "kind": "tcpseg",
+          "pos": "0,1",
+          "ip_autottl": "256,1-2"
+        }
+      ]
+    },
+    {
+      "mode": "chain",
+      "chain": [
+        {
+          "kind": "tcpseg",
+          "pos": "0,1",
+          "ip_autottl": "0,2-1"
+        }
+      ]
+    },
+    {
+      "mode": "chain",
+      "chain": [
+        {
+          "kind": "tcpseg",
+          "pos": "0,1",
+          "ip_autottl": "0,0-255"
+        }
+      ]
+    },
+    {
+      "mode": "chain",
+      "chain": [
+        {
+          "kind": "tcpseg",
+          "pos": "0,1",
+          "unknown": true
+        }
+      ]
+    },
+    {
+      "mode": "chain",
+      "chain": [
+        {
+          "kind": "tcpseg",
+          "pos": "0,1"
+        },
+        {
+          "kind": "tcpseg",
+          "pos": "0,1"
+        },
+        {
+          "kind": "tcpseg",
+          "pos": "0,1"
+        },
+        {
+          "kind": "tcpseg",
+          "pos": "0,1"
+        },
+        {
+          "kind": "tcpseg",
+          "pos": "0,1"
+        },
+        {
+          "kind": "tcpseg",
+          "pos": "0,1"
+        },
+        {
+          "kind": "tcpseg",
+          "pos": "0,1"
+        },
+        {
+          "kind": "tcpseg",
+          "pos": "0,1"
+        },
+        {
+          "kind": "tcpseg",
+          "pos": "0,1"
+        }
+      ]
+    },
+    {
+      "preset": "zapret-0"
+    },
+    {
+      "preset": "zapret-485"
+    },
+    {
+      "preset": "zapret-01"
+    },
+    {
+      "mode": "chain"
+    },
+    {
+      "chain": [
+        {
+          "kind": "fake",
+          "blob": "fake_default_tls",
+          "tls_mod": "rnd,dupsid,padencap,sni=example.org",
+          "repeats": 16,
+          "tcp_seq": -2147483648,
+          "tcp_ack": 2147483647,
+          "tcp_ts": -1,
+          "tcp_ts_up": true,
+          "tcp_md5": true,
+          "badsum": true,
+          "ip_ttl": 255,
+          "ip_autottl": "-255,1-255",
+          "ip_id": "rnd",
+          "tcp_flags_set": "ACK,PSH",
+          "tcp_flags_unset": "FIN"
+        }
+      ]
+    },
+    {
+      "preset": "zapret-1",
+      "mode": "split"
+    },
+    {
+      "preset": "zapret-1",
+      "chain": []
+    },
+    {
+      "preset": "zapret-1",
+      "split_pos": "sni"
+    },
+    {
+      "preset": "zapret-1",
+      "tlsrec_pos": "sni"
+    },
+    {
+      "preset": "zapret-1",
+      "segment_order": "reverse"
+    },
+    {
+      "preset": "zapret-1",
+      "http_mod": "rmspace"
+    },
+    {
+      "preset": "zapret-1",
+      "fake_delay": "1ms"
+    },
+    {
+      "preset": "zapret-1",
+      "wscale": 0
+    },
+    {
+      "preset": "zapret-1",
+      "ttl": 3
+    },
+    {
+      "preset": "zapret-1",
+      "repeats": 1
+    },
+    {
+      "preset": "zapret-1",
+      "fake_sni": "example.org"
+    },
+    {
+      "preset": "zapret-1",
+      "fake_sni_pool": [
+        "example.org"
+      ]
+    },
+    {
+      "preset": "zapret-1",
+      "seqovl": 1
+    },
+    {
+      "preset": "zapret-1",
+      "fooling": "none"
+    }
+  ],
+  "imports": [
+    {
+      "input": {
+        "strategy": "preset=zapret-1 auto_tune=true",
+        "auto_tune": false
+      },
+      "options": {
+        "preset": "zapret-1",
+        "auto_tune": false
+      }
+    },
+    {
+      "input": {
+        "strategy": "mode=chain chain=[{\"kind\":\"tcpseg\",\"pos\":\"0,1\"}]",
+        "chain": [
+          {
+            "kind": "multisplit",
+            "pos": "sni"
+          }
+        ]
+      },
+      "options": {
+        "preset": "auto",
+        "mode": "chain",
+        "chain": [
+          {
+            "kind": "multisplit",
+            "pos": "sni"
+          }
+        ]
+      }
+    }
+  ],
+  "rejected_imports": [
+    {
+      "strategy": "mode=chain chain=[{\"kind\":\"fake\",\"blob\":\"reasm_data\",\"pos\":\"\"}]",
+      "chain": [
+        {
+          "kind": "multisplit",
+          "pos": "sni+1,endhost-1",
+          "seqovl": 65535,
+          "blob": "reasm_data",
+          "tls_mod": "sni=example.org",
+          "nodrop": true
+        }
+      ]
+    }
+  ]
+}

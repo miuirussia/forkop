@@ -6,17 +6,147 @@ import { validateDesync } from '../model';
 
 import {
   desyncCapabilities as CORE,
+  desyncEditor as EDITOR,
   desyncContract as CONTRACT,
 } from '../../../../../../tests/lib/desync.js';
 
 beforeEach(() => vi.mocked(callUbus).mockReset());
 describe('authenticated desync API', () => {
+  it.each([
+    'http2_padding=0 auto_tune=false',
+    '{"strategy":"http2_padding=0","preset":"","auto_tune":false,"seqovl":0}',
+  ])('sends raw source unchanged to the core RPC: %s', async (source) => {
+    const strategy = {
+      preset: '',
+      http2_padding: 0,
+      auto_tune: false,
+      seqovl: 0,
+    };
+    vi.mocked(callUbus).mockResolvedValue({
+      success: true,
+      data: {
+        success: true,
+        strategy,
+        options: { ...strategy, mode: 'split', split_pos: 'midsld' },
+      },
+    });
+    expect(await desyncApi.import(source)).toEqual(strategy);
+    expect(callUbus).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        method: 'desync_validate',
+        params: { payload: JSON.stringify({ source }) },
+        retryUnavailable: false,
+      }),
+    );
+  });
+  it('bounds raw input before issuing RPC', async () => {
+    await expect(desyncApi.import('x'.repeat(32769))).rejects.toThrow('32 KiB');
+    expect(callUbus).not.toHaveBeenCalled();
+  });
+  it('preserves core integer-token errors for raw imports', async () => {
+    vi.mocked(callUbus).mockResolvedValue({
+      success: true,
+      data: {
+        success: false,
+        message: 'repeats must be an integer',
+      },
+    });
+    await expect(desyncApi.import('repeats=1.0')).rejects.toThrow(
+      'repeats must be an integer',
+    );
+    expect(callUbus).toHaveBeenCalledTimes(1);
+  });
+  it.each([
+    {
+      input: {
+        preset: 'fake_split',
+        mode: 'split',
+        seqovl: 0,
+        auto_tune: false,
+      },
+      effective: {
+        preset: 'fake_split',
+        mode: 'split',
+        split_pos: 'midsld',
+        udp_mode: 'none',
+        seqovl: 0,
+        auto_tune: false,
+      },
+    },
+    {
+      input: {
+        preset: 'custom',
+        mode: 'none',
+        udp_mode: 'quic',
+        quic_desync: false,
+        quic_repeats: 0,
+      },
+      effective: {
+        preset: 'custom',
+        mode: 'none',
+        udp_mode: 'quic',
+        quic_desync: false,
+        quic_repeats: 0,
+        udp_repeats: 1,
+        udp_ttl: 3,
+        udp_out_range: '1:1',
+        udp_keep_socket: true,
+      },
+    },
+    {
+      input: {
+        preset: 'provider-profile',
+        mode: 'future_mode',
+        future_enabled: false,
+        future_count: 0,
+      },
+      effective: {
+        preset: 'provider-profile',
+        mode: 'future_mode',
+        future_enabled: false,
+        future_count: 0,
+        future_default: 42,
+        auto_tune: true,
+        adaptive: { max_attempts: 2 },
+      },
+    },
+  ])(
+    'freezes the effective current strategy from core: $input',
+    async ({ input, effective }) => {
+      const original = structuredClone(effective);
+      vi.mocked(callUbus).mockResolvedValue({
+        success: true,
+        data: { success: true, options: effective },
+      });
+      const fixed = await desyncApi.custom(input);
+      expect(callUbus).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          method: 'desync_validate',
+          params: { payload: JSON.stringify({ options: input }) },
+        }),
+      );
+      const { adaptive: _adaptive, ...rest } = effective;
+      expect(fixed).toEqual({ ...rest, preset: 'custom', auto_tune: false });
+      expect(effective).toEqual(original);
+    },
+  );
+  it('propagates normalization failures without producing canned Custom settings', async () => {
+    vi.mocked(callUbus).mockResolvedValue({
+      success: true,
+      data: { success: false, message: 'core normalization failed' },
+    });
+    await expect(
+      desyncApi.custom({ preset: 'future-profile' }),
+    ).rejects.toThrow('core normalization failed');
+    expect(callUbus).toHaveBeenCalledTimes(1);
+  });
   it('normalizes the actual parameter support matrix without treating Linux pre-SYN requirements as refusals', async () => {
     vi.mocked(callUbus).mockResolvedValue({
       success: true,
       data: {
         success: true,
         available: true,
+        editor: EDITOR,
         capabilities: {
           ...CORE,
           supported: true,
@@ -58,6 +188,7 @@ describe('authenticated desync API', () => {
       data: {
         success: true,
         available: true,
+        editor: EDITOR,
         capabilities: {
           ...CORE,
           supported: true,
@@ -92,6 +223,7 @@ describe('authenticated desync API', () => {
       data: {
         success: true,
         available: true,
+        editor: EDITOR,
         capabilities: CORE,
       },
     });
@@ -125,6 +257,7 @@ describe('authenticated desync API', () => {
         data: {
           success: true,
           available: true,
+          editor: EDITOR,
           capabilities,
           modes: ['split'],
           presets: ['split'],
@@ -136,12 +269,12 @@ describe('authenticated desync API', () => {
   async function supportFor(capabilities: unknown) {
     vi.mocked(callUbus).mockResolvedValue({
       success: true,
-      data: { success: true, available: true, capabilities },
+      data: { success: true, available: true, editor: EDITOR, capabilities },
     });
     return desyncApi.capabilities();
   }
   it.each<Record<string, unknown>>(CONTRACT.capability_overrides_rejected)(
-    'refuses incomplete r20 contracts %j',
+    'refuses incomplete r23 contracts %j',
     async (overrides) => {
       expect((await supportFor({ ...CORE, ...overrides })).supported).toBe(
         false,
@@ -149,7 +282,7 @@ describe('authenticated desync API', () => {
     },
   );
   it.each(['parameters', 'mode_support'])(
-    'requires every r20 %s entry with its actual schema',
+    'requires every r23 %s entry with its actual schema',
     async (table) => {
       for (const key of Object.keys(CORE[table])) {
         const entries = { ...CORE[table] };

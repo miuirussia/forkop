@@ -58,6 +58,31 @@ jobs:
         shell: bash
         run: tests/run.sh
 
+      - name: Fetch the required core for contract checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^[[:space:]]*SB_REQUIRED_VERSION: "\([^"]*\)".*/\1/p' forkop/files/usr/lib/core/constants.uc)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-r[0-9]+$ ]]
+          git clone --depth 1 --branch "v$version" https://github.com/miuirussia/sing-box-forkop.git "$RUNNER_TEMP/sing-box-forkop"
+
+      - name: Set up the core toolchain
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: ${{ runner.temp }}/sing-box-forkop/release/forkop/GO_VERSION
+          cache-dependency-path: ${{ runner.temp }}/sing-box-forkop/go.sum
+
+      - name: Check Desync against the required core
+        shell: bash
+        run: |
+          set -euo pipefail
+          (
+            cd "$RUNNER_TEMP/sing-box-forkop"
+            go build -tags badlinkname,with_utls,tfogo_checklinkname0,with_clash_api,with_quic \
+              -ldflags=-checklinkname=0 -o "$RUNNER_TEMP/forkop-conformance-core" ./cmd/sing-box
+          )
+          python3 tests/service/desync-conformance.py --core "$RUNNER_TEMP/forkop-conformance-core"
+
       - name: Check traffic guard with kernel packets
         shell: bash
         run: sudo env "PATH=$PATH" python3 tests/nft/guard-netns.py

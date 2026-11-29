@@ -225,4 +225,20 @@ transaction
     }
 });
 
+t.test("the r23 core refuses legacy Forkop while a joint r8/r23 upgrade is compatible", () => {
+    // Package ordering is already covered by the version tests. Exercise the
+    // installer's compatibility gate with the release's new declared minimum.
+    for (let version in [ "2.1.2-r7", "2.1.2-r8" ]) {
+        let legacy = version == "2.1.2-r7";
+        let result = shell(`
+RESULT_FORKOP=` + version + `
+RESULT_CORE=1.14.4-r23 C_VERSION=1.14.4-r23 C_FORKOP_MIN=2.1.2-r8 F_CORE_MIN=1.14.4-r23
+older() { [ "$1" = 2.1.2-r7 ] && [ "$2" = 2.1.2-r8 ]; }
+fail() { echo "$2"; exit "$1"; }
+check_compatible
+echo compatible
+`, legacy ? 1 : 0);
+        t.eq(result, legacy ? "incompatible" : "compatible");
+    }
+});
 t.done();

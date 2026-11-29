@@ -7,8 +7,8 @@ import {
 } from './ui';
 import { E } from '../../../../helpers/element';
 import { desyncApi, type DesyncJob, type DesyncResult } from './api';
+import { createPending, type PendingOperation } from './pending';
 import {
-  customDesync,
   importDesync,
   validateDesync,
   type DesyncOptions,
@@ -21,6 +21,8 @@ export function renderDesyncTools(
   apply: (options: DesyncOptions) => void,
   capabilities: DesyncCapabilities,
   strategyLabels: Record<string, string>,
+  getRevision: () => number,
+  beginStrategy: () => PendingOperation,
 ) {
   const error = E('p', {
     role: 'alert',
@@ -34,7 +36,7 @@ export function renderDesyncTools(
   const protocol = E(
     'select',
     {},
-    ['tls', 'http', 'quic'].map((name) =>
+    (capabilities.protocols || []).map((name) =>
       E(
         'option',
         {
@@ -53,16 +55,38 @@ export function renderDesyncTools(
     class: 'cbi-input-textarea',
     placeholder: '[{"preset":"split"},{"preset":"fake_split"}]',
   });
+  let candidateRevision = 0;
+  const pendingCandidate = createPending();
+  candidates.addEventListener('input', () => {
+    candidateRevision++;
+  });
+  candidates.addEventListener('change', () => {
+    candidateRevision++;
+  });
   const useCurrent = E(
     'button',
     {
       type: 'button',
       class: 'btn cbi-button',
-      click: () => {
+      click: async () => {
+        const current = ++candidateRevision;
+        const revision = getRevision();
+        const previous = candidates.value;
+        const operation = pendingCandidate.begin(
+          () =>
+            revision === getRevision() &&
+            current === candidateRevision &&
+            candidates.value === previous,
+        );
         try {
-          candidates.value = JSON.stringify([customDesync(read())], null, 2);
+          const fixed = await desyncApi.custom(read());
+          if (!operation.current() || !root.isConnected) return;
+          candidates.value = JSON.stringify([fixed], null, 2);
+          error.textContent = '';
         } catch (reason) {
-          report(reason);
+          if (operation.current()) report(reason);
+        } finally {
+          operation.finish();
         }
       },
     },
@@ -166,14 +190,22 @@ export function renderDesyncTools(
       { class: 'fkp-desync__result-list' },
       items.map((item) => {
         const choose = button(_('Use this strategy'), async () => {
-          const options = customDesync(item.options);
-          const valid = validateDesync(options, capabilities);
-          if (valid !== true) throw new Error(valid);
-          apply(options);
-          status.setAttribute('class', '');
-          status.textContent = _(
-            'Custom strategy copied to this form. Save the section and apply configuration to activate it.',
-          );
+          const operation = beginStrategy();
+          try {
+            const options = await desyncApi.custom(item.options);
+            if (!operation.current() || !root.isConnected) return;
+            const valid = validateDesync(options, capabilities);
+            if (valid !== true) throw new Error(valid);
+            apply(options);
+            status.setAttribute('class', '');
+            status.textContent = _(
+              'Custom strategy copied to this form. Save the section and apply configuration to activate it.',
+            );
+          } catch (reason) {
+            if (operation.current()) report(reason);
+          } finally {
+            operation.finish();
+          }
         });
         choose.disabled = !item.success;
         const name = String(
@@ -223,6 +255,10 @@ export function renderDesyncTools(
       class: 'btn cbi-button cbi-button-positive',
       click: () => {
         if (pending || job?.state === 'running') return;
+        if (pendingCandidate.isPending()) {
+          report(_('Resolving strategy…'));
+          return;
+        }
         error.textContent = '';
         void (async () => {
           const destination = target.value.trim();
@@ -236,15 +272,16 @@ export function renderDesyncTools(
             if (!Array.isArray(value) || !value.length || value.length > 8)
               throw new Error(_('Provide 1 to 8 candidate JSON objects'));
             strategies = value.map((value) =>
-              importDesync(JSON.stringify(value)),
+              importDesync(JSON.stringify(value), capabilities),
             );
           } else {
-            const presets =
-              protocol.value === 'quic'
-                ? ['GT1', 'GT2', 'GT3', 'GT4']
-                : protocol.value === 'http' && destination.startsWith('http:')
-                  ? ['split', 'disorder', 'fake_split']
-                  : ['split', 'tlsrec', 'fake_split'];
+            const kind =
+              protocol.value === 'http' && destination.startsWith('http:')
+                ? 'http_plain'
+                : protocol.value;
+            const presets = capabilities.probe_presets?.[kind];
+            if (!presets?.length)
+              throw new Error(_('Enter candidates for this protocol'));
             strategies = presets.map((preset) => ({
               preset,
               auto_tune: false,
