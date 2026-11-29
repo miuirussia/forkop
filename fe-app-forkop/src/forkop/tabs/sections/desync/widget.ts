@@ -36,6 +36,11 @@ export function renderDesyncEditor(
   capabilities: DesyncCapabilities,
 ) {
   const errorId = `desync-error-${sectionId}`;
+  const presetDescriptionId = `desync-preset-description-${sectionId}`;
+  const presetDescription = E('small', {
+    id: presetDescriptionId,
+    hidden: true,
+  });
   const error = E('p', {
     id: errorId,
     class: 'fkp-desync__error',
@@ -82,9 +87,12 @@ export function renderDesyncEditor(
         .filter((family) => family !== undefined),
     ),
   ];
-  for (const entry of descriptions)
-    choiceLabels[entry.name] ||=
+  for (const entry of descriptions) {
+    const label =
       entry.title === entry.name ? entry.name : `${entry.name}: ${entry.title}`;
+    choiceLabels[entry.name] ||=
+      label.length > 60 ? `${label.slice(0, 59)}…` : label;
+  }
   const controls = new Map<
     string,
     HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
@@ -148,6 +156,11 @@ export function renderDesyncEditor(
               ? JSON.stringify(value)
               : String(value);
       }
+      presetDescription.textContent =
+        descriptions.find(
+          (entry) => entry.name === controls.get('preset')?.value,
+        )?.title || '';
+      presetDescription.hidden = !presetDescription.textContent;
       const valid = validateDesync(options, capabilities);
       report(valid === true ? '' : valid);
     } catch (reason) {
@@ -204,7 +217,14 @@ export function renderDesyncEditor(
             ).map((value) =>
               E(
                 'option',
-                { value },
+                {
+                  value,
+                  title:
+                    key === 'preset'
+                      ? descriptions.find((entry) => entry.name === value)
+                          ?.title
+                      : undefined,
+                },
                 key === 'udp_mode' && value === 'auto'
                   ? _('QUIC and STUN (auto)')
                   : choiceLabels[value] || value,
@@ -220,7 +240,7 @@ export function renderDesyncEditor(
                       .map((entry) =>
                         E(
                           'option',
-                          { value: entry.name },
+                          { value: entry.name, title: entry.title },
                           choiceLabels[entry.name],
                         ),
                       ),
@@ -241,7 +261,10 @@ export function renderDesyncEditor(
         control.setAttribute('max', String(definition.maximum));
     }
     control.setAttribute('aria-label', label);
-    control.setAttribute('aria-describedby', errorId);
+    control.setAttribute(
+      'aria-describedby',
+      key === 'preset' ? `${errorId} ${presetDescriptionId}` : errorId,
+    );
     controls.set(key, control);
     if (kind === 'json' && !choices) jsonFields.add(key);
     const update = async () => {
@@ -303,6 +326,7 @@ export function renderDesyncEditor(
         ? _('Unsupported by the installed core')
         : '');
     const field = desyncField(label, control);
+    if (key === 'preset') field.append(presetDescription);
     if (unavailable || capabilities.requirements?.[key]) {
       field.append(
         E('small', {}, unavailable || capabilities.requirements![key]),

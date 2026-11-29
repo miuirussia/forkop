@@ -20755,6 +20755,11 @@ function getDesyncEditorRevision(node) {
 function renderDesyncEditor(sourceNode, source, sectionId, capabilities) {
   var _a;
   const errorId2 = `desync-error-${sectionId}`;
+  const presetDescriptionId = `desync-preset-description-${sectionId}`;
+  const presetDescription = textE("small", {
+    id: presetDescriptionId,
+    hidden: true
+  });
   const error = textE("p", {
     id: errorId2,
     class: "fkp-desync__error",
@@ -20799,8 +20804,10 @@ function renderDesyncEditor(sourceNode, source, sectionId, capabilities) {
       descriptions.map((entry) => entry.family).filter((family) => family !== void 0)
     )
   ];
-  for (const entry of descriptions)
-    choiceLabels[_a = entry.name] || (choiceLabels[_a] = entry.title === entry.name ? entry.name : `${entry.name}: ${entry.title}`);
+  for (const entry of descriptions) {
+    const label = entry.title === entry.name ? entry.name : `${entry.name}: ${entry.title}`;
+    choiceLabels[_a = entry.name] || (choiceLabels[_a] = label.length > 60 ? `${label.slice(0, 59)}\u2026` : label);
+  }
   const controls = /* @__PURE__ */ new Map();
   const jsonFields = /* @__PURE__ */ new Set();
   const drafts = /* @__PURE__ */ new Map();
@@ -20845,6 +20852,10 @@ function renderDesyncEditor(sourceNode, source, sectionId, capabilities) {
         const value = options[key];
         control.value = value === void 0 ? key === "preset" ? "auto" : "" : jsonFields.has(key) || typeof value === "object" ? JSON.stringify(value) : String(value);
       }
+      presetDescription.textContent = descriptions.find(
+        (entry) => entry.name === controls.get("preset")?.value
+      )?.title || "";
+      presetDescription.hidden = !presetDescription.textContent;
       const valid = validateDesync(options, capabilities);
       report2(valid === true ? "" : valid);
     } catch (reason) {
@@ -20885,7 +20896,10 @@ function renderDesyncEditor(sourceNode, source, sectionId, capabilities) {
       ) : choices || ["true", "false"]).map(
         (value) => textE(
           "option",
-          { value },
+          {
+            value,
+            title: key === "preset" ? descriptions.find((entry) => entry.name === value)?.title : void 0
+          },
           key === "udp_mode" && value === "auto" ? _("QUIC and STUN (auto)") : choiceLabels[value] || value
         )
       ),
@@ -20896,7 +20910,7 @@ function renderDesyncEditor(sourceNode, source, sectionId, capabilities) {
           descriptions.filter((entry) => entry.family === family).map(
             (entry) => textE(
               "option",
-              { value: entry.name },
+              { value: entry.name, title: entry.title },
               choiceLabels[entry.name]
             )
           )
@@ -20913,7 +20927,10 @@ function renderDesyncEditor(sourceNode, source, sectionId, capabilities) {
         control.setAttribute("max", String(definition.maximum));
     }
     control.setAttribute("aria-label", label);
-    control.setAttribute("aria-describedby", errorId2);
+    control.setAttribute(
+      "aria-describedby",
+      key === "preset" ? `${errorId2} ${presetDescriptionId}` : errorId2
+    );
     controls.set(key, control);
     if (kind === "json" && !choices) jsonFields.add(key);
     const update = async () => {
@@ -20959,6 +20976,7 @@ function renderDesyncEditor(sourceNode, source, sectionId, capabilities) {
     control.addEventListener("change", update);
     const unavailable = capabilities.unsupported?.[key] || (capabilities.parameters && !capabilities.parameters.includes(key) ? _("Unsupported by the installed core") : "");
     const field2 = desyncField(label, control);
+    if (key === "preset") field2.append(presetDescription);
     if (unavailable || capabilities.requirements?.[key]) {
       field2.append(
         textE("small", {}, unavailable || capabilities.requirements[key])
