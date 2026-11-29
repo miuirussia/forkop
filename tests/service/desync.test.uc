@@ -22,6 +22,7 @@ function setup() {
     ubus.__reset();
     stub.commands([
         [ "/test/sing-box desync check", (argv) => ({ stdout: argv[3] }) ],
+        [ "/test/sing-box desync import preset=auto auto_tune=true", { stdout: '{"preset":"auto","auto_tune":true}' } ],
         [ "/usr/bin/forkop desync_tune_worker", { status: 0 } ],
         [ "kill", { status: 0 } ]
     ]);
@@ -73,12 +74,16 @@ t.test("invalid requests cannot spawn unbounded probes or treat adaptive as a fi
     for (let extra in [ { timeout: 0 }, { timeout: 16 }, { repetitions: 4 }, { max_duration: 121 }, { max_bytes: 1048577 },
         { concurrency: 2 }, { target: "example.org:443;reboot" }, { target: "example.org:443\n" }, { protocol: "ftp" },
         { candidates: [] }, { candidates: [ { preset: "auto" } ] }, { candidates: [ { detour: "proxy" } ] },
-        { candidates: [ { strategy: "preset=auto auto_tune=true" } ] }, { unknown_limit: 1 },
+        { unknown_limit: 1 },
         { protocol: "http", target: "https://u:p@example.org/" }, { section: "../dpi" } ]) {
         let result = start(extra);
         t.eq(result.success, false, sprintf("%J", extra));
     }
     t.eq(stub.command_lines(), []);
+    let embedded = start({ candidates: [ { strategy: "preset=auto auto_tune=true" } ] });
+    t.eq(embedded.success, false);
+    t.contains(embedded.message, "Tuner candidates must be fixed manual strategies");
+    t.eq(stub.command_lines(), [ "/test/sing-box desync import preset=auto auto_tune=true" ], "only core parsing is allowed; no probes start");
     t.eq(call("tune_progress", { id: "../../config/forkop" }).success, false);
     t.eq(call("apply_custom", { section: "dpi", options: {} }).success, false, "session required");
     stub.restore();
