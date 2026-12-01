@@ -1,10 +1,9 @@
 name: Build packages
 
 # Push an X.Y.Z or X.Y.Z-rN tag, or run by hand (Actions, Build packages, Run workflow) from that tag:
-# it builds the release's packages and drafts its GitHub release with them, install.sh,
-# release.json and SHA256SUMS.
-# Publishing the draft by hand makes it the latest release, the one install.sh installs and every
-# Forkop's update check offers.
+# it builds the release's packages and publishes its GitHub release with them, install.sh,
+# release.json and SHA256SUMS. The release becomes latest only after all files are uploaded:
+# it is the one install.sh installs and every Forkop's update check offers.
 # Build on main when the build setup changes to seed the default-branch SDK cache:
 # release tags can restore it, but cannot restore caches saved under other tags.
 on:
@@ -80,7 +79,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    name: Draft the release
+    name: Publish the release
     if: github.ref_type == 'tag'
     needs: build
     runs-on: ubuntu-24.04
@@ -93,7 +92,7 @@ jobs:
           name: release
           path: release
 
-      - name: Draft the release
+      - name: Publish the release
         env:
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
@@ -109,3 +108,4 @@ jobs:
             gh release create "$TAG" --draft --verify-tag --title "$TAG" --notes ""
           fi
           gh release upload "$TAG" --clobber -- release/*
+          gh release edit "$TAG" --draft=false --latest
