@@ -34,6 +34,9 @@ function event(name) {
 
 function reset(options) {
     let dir = stub.tmpdir();
+    let cancel = require("service.cancel");
+    cancel.paths.generation = dir + "/action-generation";
+    cancel.begin();
     lifecycle.paths.config = dir + "/forkop.config";
     lifecycle.paths.lock = dir + "/start.lock";
     lifecycle.paths.pending_reload = dir + "/reload.pending";

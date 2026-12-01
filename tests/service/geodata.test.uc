@@ -17,6 +17,7 @@ function argument(argv, flag) { return argv[index(argv, flag) + 1]; }
 
 function setup(extra) {
     let root = stub.tmpdir();
+    require("service.cancel").paths.generation = root + "/action-generation";
     let input = root + "/external.dat";
     fs.writefile(input, "valid-dat");
     let config = {

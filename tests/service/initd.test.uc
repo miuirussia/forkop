@@ -21,6 +21,9 @@ let retry_workers = [];
 
 function fresh(settings) {
     let dir = stub.tmpdir();
+    let cancel = require("service.cancel");
+    cancel.paths.generation = dir + "/action-generation";
+    cancel.begin();
     ui.paths.service_actions = dir + "/service-actions";
     ui.paths.service_action_lock = dir + "/service-actions.lock";
     ui.paths.reload_lock = dir + "/forkop.reload.lock";
