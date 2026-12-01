@@ -37,6 +37,9 @@ export function getServiceOperation({
   busy?: Forkop.ServiceBusy | null;
   localPending?: ServiceOperation | null;
 }): ServiceOperation | null {
+  if (localPending === 'restart' || localPending === 'stop') {
+    return localPending;
+  }
   return busy || localPending || null;
 }
 
@@ -44,10 +47,8 @@ export function isServiceBusy(operation: ServiceOperation | null) {
   return operation !== null;
 }
 
-// While an operation runs its own button is the only control shown, spinning and disabled;
-// Restart is offered when there is something to restart, Start when the service is down and
-// idle. This is presentation, not protection: the runtime lock serializes actions and refuses
-// any action while another runs.
+// Start and Apply can be interrupted. Keep Restart and Stop available while
+// they run, including a cold start that is waiting for DAT downloads.
 export function getServiceControlsPresentation({
   running,
   operation,
@@ -69,13 +70,14 @@ export function getServiceControlsPresentation({
   }
 
   const applying = operation === 'apply';
-  const restarting = operation === 'restart' || applying;
+  const restarting = operation === 'restart';
+  const interruptible = operation === 'start' || applying;
   const idle = operation === null;
 
   return {
     restart: {
-      mode: applying ? 'apply' : 'restart',
-      visible: restarting || (running && idle),
+      mode: 'restart',
+      visible: restarting || interruptible || (running && idle),
       loading: restarting,
       disabled: restarting,
     },
@@ -85,7 +87,7 @@ export function getServiceControlsPresentation({
       disabled: operation === 'start',
     },
     stop: {
-      visible: operation === 'stop' || (idle && running),
+      visible: operation === 'stop' || interruptible || (idle && running),
       loading: operation === 'stop',
       disabled: operation === 'stop',
     },

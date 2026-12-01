@@ -5,6 +5,7 @@ let uci = require("core.uci");
 let lock = require("service.lock");
 let sources = require("geodata.sources");
 let constants = require("core.constants");
+let cancel = require("service.cancel");
 
 const MAX_SIZE = 134217728;
 let paths = { binary: "/usr/bin/sing-box", job: "/tmp/forkop-geodata-job.json", worker_pid: "/var/run/forkop-geodata.pid" };
@@ -20,7 +21,10 @@ function interval(value) {
 }
 
 function invoke(args) {
-    return exec.combined([ paths.binary, "--disable-color", "geodata", ...args ]);
+    cancel.check();
+    let result = exec.monitored([ paths.binary, "--disable-color", "geodata", ...args ], { cancelled: cancel.cancelled });
+    cancel.check();
+    return result;
 }
 
 function command(args) {
@@ -37,12 +41,27 @@ function progress(source, phase, error) {
 
 // The controller sends HTTP/1.0 here; body chunks are written immediately and
 // never collected into a string, including when the upstream has no length.
-function download(source, path) {
+function download_once(source, path) {
     let settings = uci.get_all("forkop", "settings") ?? {};
     let via = common.option(settings, "geodata_download_section", "");
     if (via == "") {
         // Bootstrap and retries must work while the core is stopped and the guard is held.
-        command([ "fetch", "--url", source.input, "--output", path, "--routing-mark", constants.NFT_OUTBOUND_MARK ]);
+        // The core writes an atomic .geodata-* file before renaming it. Isolate
+        // the attempt so its growing temporary file measures actual progress.
+        let directory = path + ".download";
+        common.remove_tree(directory);
+        if (!common.ensure_dir(directory))
+            die("Cannot create geodata download directory");
+        let result = exec.monitored([ paths.binary, "--disable-color", "geodata", "fetch", "--url", source.input,
+            "--output", directory + "/source.dat", "--routing-mark", constants.NFT_OUTBOUND_MARK ], {
+            seconds: 600, idle_seconds: 30, cancelled: cancel.cancelled,
+            progress: () => { let size = 0; for (let file in fs.lsdir(directory) ?? []) size += fs.stat(directory + "/" + file)?.size ?? 0; return size; }
+        });
+        let published = result.status == 0 && fs.rename(directory + "/source.dat", path);
+        common.remove_tree(directory);
+        cancel.check();
+        if (!published)
+            die("Geodata download failed: " + (trim(result.output) || "cannot publish downloaded DAT"));
         return;
     }
     let section = uci.get_all("forkop", via);
@@ -54,7 +73,8 @@ function download(source, path) {
         die("Cannot create geodata download candidate");
     let api = require("singbox.clash_api");
     let reply = api.exchange(api.controller(), "POST", "/geodata/download", {
-        seconds: 610, body: sprintf("%J", { url: source.input, detour }),
+        seconds: 610, idle_seconds: 30, cancelled: cancel.cancelled,
+        body: sprintf("%J", { url: source.input, detour }),
         decode: function(reader) {
             if (reader.status != 200) {
                 let message = "";
@@ -77,8 +97,9 @@ function download(source, path) {
         }
     });
     file.close();
+    cancel.check();
     if (!reply)
-        die("Geodata download through the section failed; the core must be running");
+        die("Geodata download through the section failed or timed out");
     if (reply.status != 200)
         die(sprintf("Geodata download through the section failed: HTTP %d%s", reply.status,
             reply.value?.error ? ": " + reply.value.error : ""));
@@ -86,6 +107,23 @@ function download(source, path) {
         die(reply.value.error);
     if (reply.value == null || reply.value == 0)
         die("Geodata download through the section was incomplete");
+}
+
+function download(source, path) {
+    for (let attempt = 1; attempt <= 3; attempt++) {
+        cancel.check();
+        try { download_once(source, path); return; }
+        catch (e) {
+            fs.unlink(path);
+            cancel.check();
+            if (attempt == 3 || index(e.message, "Geodata download ") != 0 ||
+                match(e.message, /HTTP 4[0-9][0-9]/) || e.message == "Geodata download section is unavailable")
+                die(e.message);
+            exec.log("warn", sprintf("DAT %s: %s; retrying download (%d/3)", source[".name"], e.message, attempt + 1));
+            // Check cancellation during the backoff too.
+            for (let i = 0; i < attempt * 10; i++) { sleep(200); cancel.check(); }
+        }
+    }
 }
 
 function missing_tags(directory, tags) {
@@ -209,6 +247,8 @@ function update(source, tags) {
 }
 
 function locked(fn) {
+    cancel.begin();
+    cancel.check();
     let owner = common.own_pid();
     let path = sources.root() + "/.lock";
     if (!lock.acquire(path, owner))
@@ -249,20 +289,6 @@ function bootstrap_required() {
     return false;
 }
 
-function prepare_update(source, tags, retry) {
-    let deadline = clock(true)[0] + 120;
-    while (true) {
-        try { return update(source, tags); }
-        catch (e) {
-            // The controller may already listen while its WireGuard tunnel is still connecting.
-            if (!retry || clock(true)[0] >= deadline || index(e.message, "Geodata download through the section") != 0 ||
-                match(e.message, /HTTP 4[0-9][0-9]/))
-                die(e.message);
-            sleep(2000);
-        }
-    }
-}
-
 // Called before checking/writing the generated core configuration. Existing
 // SRS survive a failed refresh; only a missing required artifact blocks Apply.
 function prepare() {
@@ -287,12 +313,13 @@ function prepare() {
                 let refresh = active == null || active.source != source.input || active.kind != source.kind || fs.stat(active.dat) == null ||
                     (!match(source.input ?? "", /^https?:\/\//) && active.signature != sources.signature(source.input));
                 if (refresh) {
-                    prepare_update(source, tags, !ready);
+                    update(source, tags);
                     fs.unlink(failure_path);
                 }
                 else
                     compile(source, active.dat, active.index, active.directory, tags);
             } catch (e) {
+                cancel.check();
                 common.write_file_atomic(failure_path, sprintf("%J\n", { attempted_at: common.now_seconds(), error: e.message }));
                 if (!ready)
                     die(e.message);
@@ -324,6 +351,7 @@ function run(id, scheduled) {
                 changed = update(source, used[name] ?? []) || changed;
                 fs.unlink(failure_path);
             } catch (e) {
+                cancel.check();
                 push(errors, name + ": " + e.message);
                 common.write_file_atomic(failure_path, sprintf("%J\n", { attempted_at: common.now_seconds(), error: e.message }));
             }

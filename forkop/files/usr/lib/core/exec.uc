@@ -61,6 +61,53 @@ function combined(argv) {
     return { status: pipe.close(), output: output ?? "" };
 }
 
+// Closing the input pipe, including on the caller's death, terminates the child.
+// Its supervisor reaps it; output goes to disk so silence cannot block control.
+function monitored(argv, options) {
+    let socket = require("socket");
+    let now = clock(true);
+    let base = sprintf("/tmp/forkop-command.%s.%d.%d", common.own_pid(), now[0], now[1]);
+    let output_path = base + ".out", status_path = base + ".status";
+    let supervisor = 'umask 077; output=$1; status=$2; shift 2; exec 3<&0; ' +
+        '"$@" </dev/null 3<&- >"$output" 2>&1 & child=$!; ' +
+        '(read -r ignored; kill -TERM "$child" 2>/dev/null; sleep 0.5; kill -KILL "$child" 2>/dev/null) <&3 & watcher=$!; ' +
+        'wait "$child"; code=$?; kill "$watcher" 2>/dev/null; wait "$watcher" 2>/dev/null; echo "$code" >"$status"';
+    let pipe = fs.popen(command_line([ "sh", "-c", supervisor, "sh", output_path, status_path, ...argv ]) + " 2>/dev/null", "w");
+    if (!pipe)
+        return { status: 1, output: "Cannot start geodata command" };
+    let started = common.monotonic_ms(), advanced = started, size = 0;
+    let error = "";
+    while (fs.stat(status_path) == null) {
+        let current = options.progress?.() ?? 0;
+        now = common.monotonic_ms();
+        if (current > size) { size = current; advanced = now; }
+        if (options.cancelled?.())
+            error = "Forkop action cancelled by stop or restart";
+        else if (now - started >= (options.seconds ?? 600) * 1000)
+            error = "Geodata download timed out";
+        else if (options.idle_seconds != null && now - advanced >= options.idle_seconds * 1000)
+            error = "Geodata download stalled: no data received";
+        if (error != "")
+            break;
+        // A full filesystem can prevent the supervisor from publishing status.
+        // Its closed pipe still tells us it exited, without waiting ten minutes.
+        let flags = socket.poll(200, [ pipe, socket.POLLERR | socket.POLLHUP ])?.[0]?.[1] ?? 0;
+        if (flags & (socket.POLLERR | socket.POLLHUP | socket.POLLNVAL)) {
+            if (fs.stat(status_path) == null)
+                error = "Cannot record geodata command result";
+            break;
+        }
+    }
+    pipe.close();
+    let recorded = trim(fs.readfile(status_path) ?? "");
+    if (!match(recorded, /^[0-9]+$/) && error == "")
+        error = "Cannot record geodata command result";
+    let result = { status: error == "" ? int(recorded) : 1, output: fs.readfile(output_path) ?? "" };
+    fs.unlink(output_path);
+    fs.unlink(status_path);
+    return error != "" ? { status: 1, output: error } : result;
+}
+
 // stdout of a command that succeeded, null otherwise.
 function output(argv) {
     let result = capture(argv);
@@ -96,4 +143,4 @@ function log(level, message) {
     status([ "logger", "-t", "forkop", "-p", "user." + (PRIORITIES[level] ?? "notice"), "[" + level + "] " + common.as_string(message) ]);
 }
 
-return { command_line, run, status, ok, capture, capture_parallel, combined, output, feed, background, log };
+return { command_line, run, status, ok, capture, capture_parallel, combined, monitored, output, feed, background, log };

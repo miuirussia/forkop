@@ -141,6 +141,18 @@ t.test("a reply that does not come in time is given up at the deadline", () => {
     received();
 });
 
+for (let mode in [ "idle", "cancel" ])
+    t.test("a silent controller can be interrupted by " + mode + " before the total deadline", () => {
+        let silent = require("controller").start();
+        silent.reply({ status: 200, body: "{}", delay_ms: 3000 });
+        let common = require("core.common");
+        let started = common.monotonic_ms();
+        let options = mode == "idle" ? { seconds: 10, idle_seconds: 0.1 }
+            : { seconds: 10, cancelled: () => common.monotonic_ms() - started >= 100 };
+        t.eq(clash.exchange({ endpoint: silent.endpoint, secret: "" }, "GET", "/version", options), false);
+        t.ok(common.monotonic_ms() - started < 1500, "the long request deadline does not block interruption");
+    });
+
 t.test("a reply is decoded as it arrives when the caller asks for it", () => {
     let api = { endpoint: controller.endpoint, secret: "" };
     let body = sprintf("{\"revision\":3,\"providers\":{%s}}", join(",", map(numbers(3000), (i) => sprintf("\"p%d\":{\"revision\":%d}", i, i))));

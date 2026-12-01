@@ -24,7 +24,7 @@ interface RestartActionProps extends ActionProps {
 
 function restartActionText(restart: RestartActionProps) {
   if (!restart.loading) {
-    return _('Restart');
+    return _('Restart Forkop');
   }
 
   return restart.mode === 'apply' ? _('Applying...') : _('Restarting...');

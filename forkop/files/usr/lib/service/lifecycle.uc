@@ -22,6 +22,7 @@ let lock = require("service.lock");
 let watch = require("service.singbox_watch");
 let geodata = require("geodata.service");
 let clash_api = require("singbox.clash_api");
+let cancel = require("service.cancel");
 
 const CONFIG_NAME = "forkop";
 const RT_TABLE = constants.RT_TABLE_NAME;
@@ -113,6 +114,8 @@ function wait_ready(window, hold, with_network, bootstrap) {
     let waited = 0;
     let held = 0;
     while (true) {
+        if (cancel.cancelled())
+            return false;
         if (pid <= 0) {
             let found = health.sing_box_service_pid_runtime();
             if (found > 0 && health.pid_is_sing_box(found)) {
@@ -404,6 +407,9 @@ function forkop_running() {
 }
 
 function start() {
+    cancel.begin();
+    if (cancel.cancelled())
+        return 1;
     if (forkop_running()) {
         log("info", "Forkop is already running");
         return 0;
@@ -723,6 +729,9 @@ function reload_runtime(reason) {
 }
 
 function reload(reason) {
+    cancel.begin();
+    if (cancel.cancelled())
+        return 1;
     return locked(() => reload_runtime(reason ?? ""));
 }
 

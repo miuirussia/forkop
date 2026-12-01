@@ -31,10 +31,10 @@ function controls(running: boolean, operation: ServiceOperation | null) {
 }
 
 describe('service operation resolution', () => {
-  it('takes the runtime answer when it has one', () => {
+  it('shows an interrupting restart immediately while the runtime still reports apply', () => {
     expect(
       getServiceOperation({ busy: 'apply', localPending: 'restart' }),
-    ).toBe('apply');
+    ).toBe('restart');
   });
 
   it('falls back to a click the runtime has not seen yet', () => {
@@ -75,32 +75,48 @@ describe('service control presentation', () => {
       loading: true,
       disabled: true,
     });
-    expect(state.restart.visible).toBe(false);
+    expect(state.restart).toMatchObject({ visible: true, disabled: false });
+  });
+
+  it.each([['restart' as const, true]])(
+    'shows only the operating button during %s',
+    (operation, running) => {
+      const state = controls(running, operation);
+      const visible = Object.entries(state)
+        .filter(([, control]) => control.visible)
+        .map(([name]) => name);
+
+      expect(visible).toEqual(['restart']);
+    },
+  );
+
+  it('keeps stop available when running turns true mid-start', () => {
+    expect(controls(true, 'start').stop.visible).toBe(true);
   });
 
   it.each([
     ['start' as const, false],
-    ['restart' as const, true],
     ['apply' as const, true],
-  ])('shows only the operating button during %s', (operation, running) => {
+  ])('offers restart and stop while %s runs', (operation, running) => {
     const state = controls(running, operation);
-    const visible = Object.entries(state)
-      .filter(([, control]) => control.visible)
-      .map(([name]) => name);
-
-    expect(visible).toEqual([operation === 'start' ? 'start' : 'restart']);
+    expect(state.restart).toMatchObject({
+      visible: true,
+      disabled: false,
+      loading: false,
+    });
+    expect(state.stop).toMatchObject({
+      visible: true,
+      disabled: false,
+      loading: false,
+    });
   });
 
-  it('does not reveal stop when running turns true mid-start', () => {
-    expect(controls(true, 'start').stop.visible).toBe(false);
-  });
-
-  it.each([
-    ['start' as const, false],
-    ['restart' as const, true],
-    ['apply' as const, true],
-  ])('offers no stop while %s runs', (operation, running) => {
-    expect(controls(running, operation).stop.visible).toBe(false);
+  it('serializes an already requested restart', () => {
+    expect(controls(true, 'restart').stop.visible).toBe(false);
+    expect(controls(true, 'restart').restart).toMatchObject({
+      loading: true,
+      disabled: true,
+    });
   });
 
   it('offers stop for a service that is up and idle', () => {
@@ -123,8 +139,8 @@ describe('service control presentation', () => {
     expect(state.start.visible).toBe(false);
   });
 
-  it('labels an apply as an apply rather than a restart', () => {
-    expect(controls(true, 'apply').restart.mode).toBe('apply');
+  it('offers an actual restart even during apply', () => {
+    expect(controls(true, 'apply').restart.mode).toBe('restart');
     expect(controls(true, 'restart').restart.mode).toBe('restart');
     expect(controls(true, null).restart.mode).toBe('restart');
   });
@@ -134,8 +150,8 @@ describe('service control presentation', () => {
 
     expect(state.restart).toMatchObject({
       visible: true,
-      loading: true,
-      disabled: true,
+      loading: false,
+      disabled: false,
     });
     expect(state.start.visible).toBe(false);
   });

@@ -92,19 +92,30 @@ function allowed(method, path, body) {
 
 // The chunks of a reply until the controller closes; "" there, and once the deadline passed or
 // the connection broke, which the flags then tell apart.
-function receiver(conn, deadline) {
-    let state = { timed_out: false, broken: false };
+function receiver(conn, deadline, options) {
+    let state = { timed_out: false, broken: false, cancelled: false };
+    let idle_deadline = options.idle_seconds == null ? deadline : min(deadline, common.monotonic_ms() + options.idle_seconds * 1000);
     state.read = function() {
-        let left = deadline - common.monotonic_ms();
-        let ready = left > 0 ? socket.poll(left, conn) : null;
-        if (left <= 0 || ready?.[0]?.[1] === 0) {
-            state.timed_out = true;
-            return "";
+        while (true) {
+            if (options.cancelled?.()) {
+                state.cancelled = true;
+                return "";
+            }
+            let left = min(deadline, idle_deadline) - common.monotonic_ms();
+            if (left <= 0) {
+                state.timed_out = true;
+                return "";
+            }
+            let ready = socket.poll(options.cancelled != null ? min(left, 200) : left, conn);
+            if (ready?.[0]?.[1] === 0)
+                continue;
+            let chunk = ready == null ? null : conn.recv(16384);
+            if (chunk == null)
+                state.broken = true;
+            if (chunk != null && chunk != "" && options.idle_seconds != null)
+                idle_deadline = min(deadline, common.monotonic_ms() + options.idle_seconds * 1000);
+            return chunk ?? "";
         }
-        let chunk = ready == null ? null : conn.recv(16384);
-        if (chunk == null)
-            state.broken = true;
-        return chunk ?? "";
     };
     return state;
 }
@@ -137,7 +148,7 @@ function exchange(api, method, path, options) {
         head += "Authorization: Bearer " + api.secret + "\r\n";
     if (body != "")
         head += "Content-Type: application/json\r\nContent-Length: " + length(body) + "\r\n";
-    let reader = receiver(conn, deadline);
+    let reader = receiver(conn, deadline, options);
     let reply = null;
     if (send_all(conn, head + "\r\n" + body)) {
         let parts = [];
@@ -169,7 +180,7 @@ function exchange(api, method, path, options) {
         }
     }
     conn.close();
-    if (reader.timed_out)
+    if (reader.timed_out || reader.cancelled)
         return false;
     return reader.broken ? null : reply;
 }

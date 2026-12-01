@@ -40,7 +40,7 @@ t.test("an action opens one job at a time and is finished from the command's sta
     let first = ui.begin("reload", "initd", me);
     t.eq(first.status, 0);
     t.eq([ job(first.job_id).running, job(first.job_id).action, job(first.job_id).pid ], [ true, "reload", me ]);
-    t.eq(ui.begin("stop", "initd", me), { status: 2, job_id: "" }, "a second action while the first runs");
+    t.eq(ui.begin("start", "initd", me), { status: 2, job_id: "" }, "another start cannot overlap the first action");
     t.eq(ui.active_action(), "reload");
 
     ui.finish("reload", first.job_id, 0);
@@ -94,6 +94,23 @@ t.test("a page action runs the init script in a worker whose pid the job records
     t.eq(job(started.job_id).pid, "31337");
     t.eq(ui.start_action("restart").message, "Another service action is already running");
     t.eq(ui.start_action("dance").message, "Invalid service action");
+});
+
+t.test("restart and stop replace a pending start or apply without letting its completion replace the new action", () => {
+    for (let previous in [ "start", "reload" ]) {
+        for (let action in [ "restart", "stop" ]) {
+            fresh();
+            let first = ui.begin(previous, "initd", me);
+            let next = ui.begin(action, "ui", me);
+            t.eq(next.status, 0);
+            t.eq(job(first.job_id).running, true, "the interrupted worker remains tracked until it exits");
+            t.eq(ui.active_action(), action);
+            ui.finish(previous, first.job_id, 1);
+            t.eq(job(first.job_id).running, false);
+            t.eq(ui.active_action(), action);
+            t.eq(ui.begin("restart", "ui", me).status, 2, "the replacement itself is serialized");
+        }
+    }
 });
 
 t.test("the worker finishes its job from the init script and then runs a reload queued meanwhile", () => {

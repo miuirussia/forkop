@@ -10,6 +10,23 @@ script=$(readlink "$initscript")
 NAME="$(basename ${script:-$initscript})"
 FORKOP_BIN="/usr/bin/forkop"
 
+# rc.common sources this file before procd.sh takes its service lock.
+case "$action" in
+    stop|restart|shutdown)
+        if [ "$FORKOP_RESTART_CHILD" != "1" ]; then
+            FORKOP_ACTION_GENERATION="$("$FORKOP_BIN" initd_cancel)" || exit $?
+            export FORKOP_ACTION_GENERATION
+        fi
+        ;;
+    start|boot|reload)
+        if [ "$FORKOP_RESTART_CHILD" != "1" ]; then
+            FORKOP_ACTION_GENERATION="$("$FORKOP_BIN" initd_generation)" || exit $?
+            export FORKOP_ACTION_GENERATION
+        fi
+        ;;
+esac
+unset FORKOP_RESTART_CHILD
+
 sync_service_triggers() {
     _procd_call sync_service_triggers_payload
 }

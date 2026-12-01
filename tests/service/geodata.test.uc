@@ -9,6 +9,9 @@ let generator = require("singbox.generator");
 let connections = require("config.connections");
 let validation = require("validation");
 let constants = require("core.constants");
+let exec = require("core.exec");
+// Command behavior is faked here; core/exec_monitor.test.uc exercises real children.
+exec.monitored = (argv) => exec.combined(argv);
 
 function argument(argv, flag) { return argv[index(argv, flag) + 1]; }
 
@@ -26,7 +29,7 @@ function setup(extra) {
     service.paths.binary = "fake-sing-box";
     service.paths.job = root + "/job.json";
     let state = { sha: "a", fail: false, invalid: false, exports: 0, batches: [], fetches: 0 };
-    stub.commands([ [ (argv) => argv[0] == "fake-sing-box", (argv) => {
+    stub.commands([ [ "logger", {} ], [ (argv) => argv[0] == "fake-sing-box", (argv) => {
         if (index(argv, "list") >= 0) {
             if (state.invalid)
                 return { status: 1, stdout: "invalid DAT" };
@@ -247,12 +250,15 @@ t.test("a failed bootstrap DAT download can be retried with the guard's outbound
     run.config.geodata[0].input = "https://example.com/geosite.dat";
     fixture.seed(run.config);
     run.state.fetch_fails = true;
+    let real_sleep = global.sleep;
+    global.sleep = () => {};
     t.contains(t.throws(() => service.prepare()).message, "download failed");
     t.eq(sources.active("sites"), null);
     run.state.fetch_fails = false;
     service.prepare();
-    t.eq(run.state.fetches, 2);
+    t.eq(run.state.fetches, 4, "three bounded attempts, followed by a successful new start");
     t.eq(fs.readfile(sources.resolve("dat:sites:youtube")), "SRS-a");
+    global.sleep = real_sleep;
     stub.restore();
 });
 
@@ -324,11 +330,65 @@ t.test("proxy DAT preparation retries while the controller's tunnel is still sta
     };
     service.prepare();
     t.eq(calls, 3);
-    t.eq(sleeps, [ 2000, 2000 ]);
+    t.eq(length(sleeps), 30, "two- and four-second backoffs remain cancellable");
     t.eq(run.state.fetches, 0, "a selected proxy is never replaced by direct egress");
     t.eq(fs.readfile(sources.active("sites").dat), "valid-dat");
     api.exchange = exchange;
     global.sleep = real_sleep;
+    stub.restore();
+});
+
+t.test("a slow failed proxy attempt is retried even after the former 120-second window", () => {
+    let run = setup();
+    run.config.geodata[0].input = "https://example.com/geosite.dat";
+    run.config.settings.geodata_download_section = "proxy";
+    push(run.config.section, { ".name": "proxy", action: "connection", enabled: "1" });
+    fixture.seed(run.config);
+    let api = require("singbox.clash_api"), exchange = api.exchange;
+    let real_sleep = global.sleep, real_clock = global.clock;
+    let now = real_clock(true)[0], calls = 0;
+    global.sleep = () => {};
+    global.clock = (monotonic) => monotonic ? [ now, 0 ] : real_clock();
+    api.exchange = function(controller, method, path, options) {
+        t.eq(options.idle_seconds, 30);
+        t.eq(type(options.cancelled), "function");
+        if (++calls == 1) { now += 600; return false; }
+        let chunks = [ "valid-dat\nFORKOP-GEODATA-DONE\n" ];
+        return { status: 200, value: options.decode({ status: 200, read: () => shift(chunks) ?? "" }) };
+    };
+    service.prepare();
+    t.eq(calls, 2);
+    t.eq(fs.readfile(sources.active("sites").dat), "valid-dat");
+    api.exchange = exchange;
+    global.sleep = real_sleep;
+    global.clock = real_clock;
+    stub.restore();
+});
+
+t.test("cancelling a refresh preserves the active generation and never retries the cancelled download", () => {
+    let run = setup();
+    service.prepare();
+    let previous = sources.active("sites");
+    run.config.geodata[0].input = "https://example.com/geosite.dat";
+    run.config.settings.geodata_download_section = "proxy";
+    push(run.config.section, { ".name": "proxy", action: "connection", enabled: "1" });
+    fixture.seed(run.config);
+    let cancel = require("service.cancel");
+    cancel.paths.generation = run.root + "/generation";
+    let api = require("singbox.clash_api"), exchange = api.exchange;
+    let calls = 0;
+    api.exchange = function(controller, method, path, options) {
+        calls++;
+        cancel.request();
+        return false;
+    };
+    t.contains(t.throws(() => service.prepare()).message, "cancelled");
+    t.eq(calls, 1);
+    t.eq(sources.active("sites").revision, previous.revision);
+    t.eq(fs.stat(sources.root() + "/.lock"), null);
+    t.eq(fs.stat(sources.directory("sites") + "/candidate.dat"), null);
+    api.exchange = exchange;
+    cancel.begin();
     stub.restore();
 });
 

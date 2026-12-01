@@ -94,12 +94,18 @@ function refresh() {
 }
 
 function running_service_job() {
+    let active = null;
     for (let path in fs.glob(paths.service_actions + "/*.json")) {
         let value = read_job(path);
-        if (value?.running === true && common.as_string(value.action) != "")
+        if (value?.running !== true || common.as_string(value.action) == "")
+            continue;
+        // A stop/restart waiting for procd supersedes the start it cancels.
+        // Keep tracking that start until its worker actually finishes.
+        if (value.action == "stop" || value.action == "restart")
             return value;
+        active = value;
     }
-    return null;
+    return active;
 }
 
 function active_action() {
@@ -175,7 +181,9 @@ function begin(action, source, pid) {
 
     let result = { status: 2, job_id: "" };
     refresh();
-    if (active_action() == "") {
+    let active = running_service_job();
+    let interrupt = (action == "stop" || action == "restart") && (active?.action == "start" || active?.action == "reload");
+    if (active == null || interrupt) {
         let now = clock();
         let id = sprintf("%d-%d", now[0], now[1]);
         let written = write_job(job_path(paths.service_actions, id), {

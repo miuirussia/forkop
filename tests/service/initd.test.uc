@@ -364,14 +364,37 @@ t.test("the triggers reload on a config change and on the monitored interfaces",
 t.test("a restart is one action for whoever asked, with the stop and start inside it", () => {
     fresh();
     let nested = [];
-    hooks(true, [ [ "/etc/init.d/forkop", (argv) => {
-        push(nested, argv[1] + (ui.active_action() == "restart" ? " inside restart" : ""));
-        return { status: argv[1] == "start" ? 7 : 0 };
+    hooks(true, [ [ "env FORKOP_RESTART_CHILD=1 /etc/init.d/forkop", (argv) => {
+        push(nested, argv[3] + (ui.active_action() == "restart" ? " inside restart" : ""));
+        return { status: argv[3] == "start" ? 7 : 0 };
     } ] ]);
     t.eq(initd.restart(), 7, "the start decides");
     t.eq(nested, [ "stop inside restart", "start inside restart" ]);
     t.eq(ui.active_action(), "");
     stub.restore();
+});
+
+t.test("a restart does not start a second runtime when stop fails", () => {
+    fresh();
+    hooks(true, [ [ "env FORKOP_RESTART_CHILD=1 /etc/init.d/forkop stop", { status: 5 } ] ]);
+    t.eq(initd.restart(), 5);
+    t.eq(length(filter(stub.command_lines(), (line) => index(line, "/etc/init.d/forkop start") >= 0)), 0);
+    stub.restore();
+});
+
+t.test("a manually cancelled start never schedules an autostart retry", () => {
+    let dir = fresh();
+    let cancel = require("service.cancel");
+    cancel.paths.generation = dir + "/generation";
+    cancel.begin();
+    fs.writefile(initd.paths.autostart, "enabled");
+    lifecycle.start = () => { cancel.request(); return 1; };
+    hooks(true);
+    t.eq(initd.start(""), 1);
+    t.eq(fs.stat(initd.paths.start_retry), null);
+    t.eq(retry_workers, []);
+    stub.restore();
+    cancel.begin();
 });
 
 t.done();

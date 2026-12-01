@@ -11,6 +11,7 @@ let lock = require("service.lock");
 let ui = require("service.ui");
 let workers = require("service.worker");
 let library = require("core.library");
+let cancel = require("service.cancel");
 
 const CONFIG_NAME = "forkop";
 const CONFIG_CHANGE = "on_config_change";
@@ -90,7 +91,7 @@ function start(reason) {
     let status = lifecycle().start();
     if (status == 0)
         lock.consume_request(paths.start_retry);
-    else {
+    else if (!cancel.cancelled()) {
         lock.mark_request(paths.start_retry, reason == "triggered" ? "wan_retry_failed" : "start_failed");
         let enabled = fs.stat(paths.autostart) != null;
         exec.log("warn", "Forkop did not start" + (enabled ? "; it retries automatically and when the WAN comes up" : ""));
@@ -114,9 +115,13 @@ function stop() {
 
 // One action, though rc.common runs a stop and a start: the nested two open none of their own.
 function restart() {
+    cancel.begin(false);
+    if (cancel.cancelled())
+        return 1;
     let job = begin("restart");
-    let status = exec.run([ SERVICE_INIT, "stop" ]);
-    let start_status = exec.run([ SERVICE_INIT, "start" ]);
+    let status = exec.run([ "env", "FORKOP_RESTART_CHILD=1", SERVICE_INIT, "stop" ]);
+    let start_status = status != 0 ? status : cancel.cancelled() ? 1
+        : exec.run([ "env", "FORKOP_RESTART_CHILD=1", SERVICE_INIT, "start" ]);
     if (start_status != 0)
         status = start_status;
     finish("restart", job, status);

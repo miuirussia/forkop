@@ -14058,7 +14058,7 @@ function reportText(input, attachments) {
 // src/forkop/tabs/diagnostic/partials/renderAvailableActions.ts
 function restartActionText(restart) {
   if (!restart.loading) {
-    return _("Restart");
+    return _("Restart Forkop");
   }
   return restart.mode === "apply" ? _("Applying...") : _("Restarting...");
 }
@@ -14296,6 +14296,9 @@ function getServiceOperation({
   busy,
   localPending
 }) {
+  if (localPending === "restart" || localPending === "stop") {
+    return localPending;
+  }
   return busy || localPending || null;
 }
 function getServiceControlsPresentation({
@@ -14312,12 +14315,13 @@ function getServiceControlsPresentation({
     };
   }
   const applying = operation === "apply";
-  const restarting = operation === "restart" || applying;
+  const restarting = operation === "restart";
+  const interruptible = operation === "start" || applying;
   const idle = operation === null;
   return {
     restart: {
-      mode: applying ? "apply" : "restart",
-      visible: restarting || running && idle,
+      mode: "restart",
+      visible: restarting || interruptible || running && idle,
       loading: restarting,
       disabled: restarting
     },
@@ -14327,7 +14331,7 @@ function getServiceControlsPresentation({
       disabled: operation === "start"
     },
     stop: {
-      visible: operation === "stop" || idle && running,
+      visible: operation === "stop" || interruptible || idle && running,
       loading: operation === "stop",
       disabled: operation === "stop"
     }
