@@ -585,7 +585,7 @@ function interface_name_prefix(value, limit) {
 }
 
 function wireguard_interface_name(endpoint) {
-    let prefix = { wireguard: "wg", amneziawg: "awg", warp: "warp", phobos: "phobos" }[lc(endpoint.type)];
+    let prefix = { wireguard: "wg", amneziawg: "awg", warp: "wrp", phobos: "phs" }[lc(endpoint.type)];
     let tag = as_string(endpoint.tag);
     let label = substr(tag, index(tag, "/") + 1);
     label = replace(replace(lc(label), /[\/:%[:space:][:cntrl:]]+/g, "-"), /^-+|-+$/g, "");

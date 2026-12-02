@@ -159,7 +159,7 @@ t.test("interface names identify the protocol and connection rather than their p
         { type: "warp", tag: "Main" },
         { type: "phobos", tag: "Office" }
     ]);
-    t.eq(map(endpoints, (endpoint) => endpoint.name), [ "wg-home", "awg-work-vpn", "warp-main", "phobos-office" ]);
+    t.eq(map(endpoints, (endpoint) => endpoint.name), [ "wg-home", "awg-work-vpn", "wrp-main", "phs-office" ]);
 });
 
 t.test("truncated interface names and explicit names cannot collide", () => {
@@ -224,7 +224,7 @@ t.test("sections sharing a System or Kernel WARP profile use a single endpoint e
             t.eq(length(config.endpoints), 1, mode);
             let endpoint = config.endpoints[0];
             t.eq(endpoint.tag, "Proxy/warp");
-            t.eq(endpoint.name, "warp-warp");
+            t.eq(endpoint.name, "wrp-warp");
             t.eq(endpoint.port, null, "the caller can still use the profile's automatic ports");
             t.eq(q.outbound(config, "Test/warp"), { type: "selector", tag: "Test/warp", outbounds: [ "Proxy/warp" ] });
             t.contains(q.outbound(config, "Test").outbounds, "Test/warp");
