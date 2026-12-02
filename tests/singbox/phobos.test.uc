@@ -34,7 +34,7 @@ t.test("a Phobos tunnel can request kernel mode", () => {
     v.accepts(d);
     fixture.seed(d);
     let endpoint = q.endpoint(generator.build({ service_address: "127.0.0.1", bootstrap: true }), "vpn/Phobos");
-    t.eq([ endpoint.system, endpoint.kernel, endpoint.name ], [ null, true, "forkop-wg0" ]);
+    t.eq([ endpoint.system, endpoint.kernel, endpoint.name ], [ null, true, "phobos-phobos" ]);
     d.tunnel[0].wireguard_mode = "invalid";
     v.refuses(d, "invalid WireGuard mode");
 });
@@ -56,8 +56,8 @@ t.test("a saved Phobos connection_link becomes an endpoint rather than a parser 
     t.contains(q.outbound(config, "vpn").outbounds, "vpn/work");
     for (let mode, expected in {
         userspace: [ false, null, null ],
-        system: [ true, null, "forkop-wg0" ],
-        kernel: [ null, true, "forkop-wg0" ]
+        system: [ true, null, "phobos-work" ],
+        kernel: [ null, true, "phobos-work" ]
     }) {
         d.connection_link[0].wireguard_mode = mode;
         v.accepts(d);

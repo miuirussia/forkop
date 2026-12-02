@@ -59,8 +59,8 @@ t.test("one AmneziaWG server in two sections stays an endpoint of each", () => {
 t.test("native WireGuard modes set endpoint flags and share an interface where needed", () => {
     for (let mode, expected in {
         userspace: [ false, null, null ],
-        system: [ true, null, "forkop-wg0" ],
-        kernel: [ null, true, "forkop-wg0" ]
+        system: [ true, null, "awg-awg" ],
+        kernel: [ null, true, "awg-awg" ]
     }) {
         let config = build(one_server_in_two_sections((data) => {
             for (let tunnel in data.tunnel)
@@ -120,7 +120,7 @@ t.test("explicit JSON system, kernel and interface name options are honored", ()
             tunnel.wireguard_mode = "system";
         for (let name, options in {
             userspace: { system: false },
-            custom: { name: "forkop-wg0", kernel: true },
+            custom: { name: "awg-awg", kernel: true },
             fallback: { system: true, kernel: true }
         })
             push(data.tunnel, {
@@ -131,15 +131,69 @@ t.test("explicit JSON system, kernel and interface name options are honored", ()
     t.eq(q.endpoint(config, "Test/userspace").system, false);
     t.eq(q.endpoint(config, "Test/userspace").name, null);
     let custom = q.endpoint(config, "Test/custom");
-    t.eq([ custom.system, custom.kernel, custom.name ], [ null, true, "forkop-wg0" ]);
-    t.eq(q.endpoint(config, "Proxy/awg").name, "forkop-wg1");
+    t.eq([ custom.system, custom.kernel, custom.name ], [ null, true, "awg-awg" ]);
+    t.eq(q.endpoint(config, "Proxy/awg").name, "awg-awg-2");
     let fallback = q.endpoint(config, "Test/fallback");
-    t.eq([ fallback.system, fallback.kernel, fallback.name ], [ true, true, "forkop-wg2" ]);
+    t.eq([ fallback.system, fallback.kernel, fallback.name ], [ true, true, "wg-fallback" ]);
 });
 
 function warp(name, owner, extra) {
     return { ".name": name, section: owner, order: "0", kind: "warp", name: "warp", ...(extra ?? {}) };
 }
+
+function named_interfaces(endpoints) {
+    return build({
+        settings: fixture.settings(),
+        section: [ section("vpn", "VPN") ],
+        tunnel: map(endpoints, (endpoint, i) => ({
+            ".name": "tun_" + i, section: "vpn", order: "" + i, kind: "json",
+            endpoint_json: sprintf("%J", { system: true, ...endpoint })
+        }))
+    }).endpoints;
+}
+
+t.test("interface names identify the protocol and connection rather than their position", () => {
+    let endpoints = named_interfaces([
+        { type: "wireguard", tag: "Home" },
+        { type: "amneziawg", tag: "Work VPN" },
+        { type: "warp", tag: "Main" },
+        { type: "phobos", tag: "Office" }
+    ]);
+    t.eq(map(endpoints, (endpoint) => endpoint.name), [ "wg-home", "awg-work-vpn", "warp-main", "phobos-office" ]);
+});
+
+t.test("truncated interface names and explicit names cannot collide", () => {
+    let endpoints = named_interfaces([
+        { type: "wireguard", tag: "Very long connection A" },
+        { type: "wireguard", tag: "Very long connection B" },
+        { type: "wireguard", tag: "Custom", name: "wg-very-long-co" }
+    ]);
+    t.eq(map(endpoints, (endpoint) => endpoint.name), [ "wg-very-long-2", "wg-very-long-3", "wg-very-long-co" ]);
+});
+
+t.test("many connections with the same shortened name keep unique device names within 15 bytes", () => {
+    let items = [];
+    for (let i = 0; i < 12; i++)
+        push(items, { type: "amneziawg", tag: "Long connection " + i });
+    let used = {};
+    for (let endpoint in named_interfaces(items)) {
+        t.ok(!used[endpoint.name], "duplicate device name: " + endpoint.name);
+        t.ok(length(endpoint.name) <= 15, endpoint.name);
+        used[endpoint.name] = true;
+    }
+});
+
+t.test("interface names replace forbidden characters and preserve complete UTF-8 characters", () => {
+    let endpoints = named_interfaces([
+        { type: "wireguard", tag: " Home / Work:%d\t" },
+        { type: "wireguard", tag: "домашний" },
+        { type: "wireguard", tag: "домашняя" },
+        { type: "wireguard", tag: " / : " }
+    ]);
+    t.eq(map(endpoints, (endpoint) => endpoint.name), [ "wg-home-work-d", "wg-домашн", "wg-домаш-2", "wg-tunnel" ]);
+    for (let endpoint in endpoints)
+        t.ok(length(endpoint.name) <= 15, endpoint.name);
+});
 
 const WARP_PROFILE = { warp_profile_id: "id", warp_profile_auth_token: "token", warp_profile_private_key: "warp-key" };
 
@@ -170,7 +224,7 @@ t.test("sections sharing a System or Kernel WARP profile use a single endpoint e
             t.eq(length(config.endpoints), 1, mode);
             let endpoint = config.endpoints[0];
             t.eq(endpoint.tag, "Proxy/warp");
-            t.eq(endpoint.name, "forkop-wg0");
+            t.eq(endpoint.name, "warp-warp");
             t.eq(endpoint.port, null, "the caller can still use the profile's automatic ports");
             t.eq(q.outbound(config, "Test/warp"), { type: "selector", tag: "Test/warp", outbounds: [ "Proxy/warp" ] });
             t.contains(q.outbound(config, "Test").outbounds, "Test/warp");

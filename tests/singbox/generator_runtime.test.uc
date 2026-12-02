@@ -804,12 +804,12 @@ t.test("WARP mode changes preserve Userspace as the default and accept the old K
 
     data.tunnel[0].warp_kernel = "1";
     endpoint = q.endpoint(build(data), "vpn/WARP");
-    t.eq([ endpoint.system, endpoint.kernel, endpoint.name ], [ null, true, "forkop-wg0" ]);
+    t.eq([ endpoint.system, endpoint.kernel, endpoint.name ], [ null, true, "warp-warp" ]);
 
     for (let mode, expected in {
         userspace: [ false, null, null ],
-        system: [ true, null, "forkop-wg0" ],
-        kernel: [ null, true, "forkop-wg0" ]
+        system: [ true, null, "warp-warp" ],
+        kernel: [ null, true, "warp-warp" ]
     }) {
         data.tunnel[0].wireguard_mode = mode;
         endpoint = q.endpoint(build(data), "vpn/WARP");

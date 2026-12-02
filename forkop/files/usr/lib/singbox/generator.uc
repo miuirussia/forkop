@@ -576,6 +576,22 @@ function share_warp_endpoints(config) {
     });
 }
 
+function interface_name_prefix(value, limit) {
+    // Linux limits device names to 15 bytes; do not split a UTF-8 character.
+    let end = min(length(value), limit);
+    while (end > 0 && end < length(value) && (ord(value, end) & 0xc0) == 0x80)
+        end--;
+    return replace(substr(value, 0, end), /-+$/, "");
+}
+
+function wireguard_interface_name(endpoint) {
+    let prefix = { wireguard: "wg", amneziawg: "awg", warp: "warp", phobos: "phobos" }[lc(endpoint.type)];
+    let tag = as_string(endpoint.tag);
+    let label = substr(tag, index(tag, "/") + 1);
+    label = replace(replace(lc(label), /[\/:%[:space:][:cntrl:]]+/g, "-"), /^-+|-+$/g, "");
+    return prefix + "-" + (label || "tunnel");
+}
+
 function assign_wireguard_interface_names(config) {
     let endpoints = filter(config.endpoints, (endpoint) => {
         let type_name = lc(as_string(endpoint?.type));
@@ -588,7 +604,6 @@ function assign_wireguard_interface_names(config) {
             used[endpoint.name] = true;
 
     let shared = {};
-    let next_index = 0;
     for (let endpoint in endpoints) {
         if (endpoint.name)
             continue;
@@ -596,9 +611,13 @@ function assign_wireguard_interface_names(config) {
         let identity = wireguard_identities(endpoint)[0];
         let name = identity == null ? null : shared[identity];
         if (name == null) {
-            name = "forkop-wg" + next_index++;
-            while (used[name])
-                name = "forkop-wg" + next_index++;
+            let base = wireguard_interface_name(endpoint);
+            name = interface_name_prefix(base, 15);
+            let next_index = 2;
+            while (used[name]) {
+                let suffix = "-" + next_index++;
+                name = interface_name_prefix(base, 15 - length(suffix)) + suffix;
+            }
             used[name] = true;
             if (identity != null)
                 shared[identity] = name;
