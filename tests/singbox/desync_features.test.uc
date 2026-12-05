@@ -30,8 +30,8 @@ t.test("a newer upstream version does not impersonate a Forkop release", () => {
     stub.restore();
 });
 
-t.test("r29 asks the capability CLI once per binary and exposes the actual report", () => {
-    core("1.14.4-r29", caps);
+t.test("r30 asks the capability CLI once per binary and exposes the actual report", () => {
+    core("1.14.4-r30", caps);
     t.ok(features.available("desync"));
     t.eq(features.desync_capabilities(), caps);
     t.eq(features.report().desync.capabilities, caps);
@@ -40,21 +40,21 @@ t.test("r29 asks the capability CLI once per binary and exposes the actual repor
 });
 
 t.test("missing, incomplete and denied capabilities are refused even on the required release", () => {
-    core("1.14.4-r29", { capability: "forkop-desync-v1", supported: false });
+    core("1.14.4-r30", { capability: "forkop-desync-v1", supported: false });
     t.eq(features.available("desync"), false);
-    core("1.14.4-r29", { capability: "unrelated" });
+    core("1.14.4-r30", { capability: "unrelated" });
     t.eq(features.available("desync"), false);
-    core("1.14.4-r29", null, 1);
+    core("1.14.4-r30", null, 1);
     t.eq(features.available("desync"), false);
     t.eq(features.desync_capabilities(), null);
     for (let value in [ {}, { capability: "forkop-desync-v1", supported: true }, { ...caps, version: 0 }, { ...caps, parameters: [] } ]) {
-        core("1.14.4-r29", value);
+        core("1.14.4-r30", value);
         t.eq(features.available("desync"), false);
     }
     stub.restore();
 });
 
-t.test("r29 capabilities require complete tables and typed support entries", () => {
+t.test("r30 capabilities require complete tables and typed support entries", () => {
     let contract = json(fs.readfile(require("repo").path("tests/fixtures/desync_extensions.json")));
     for (let overrides in contract.capability_overrides_rejected)
         t.eq(features.desync_capabilities_supported({ ...caps, ...overrides }), false, sprintf("%J", overrides));
@@ -87,9 +87,9 @@ t.test("additive modes, presets and parameters do not require a Forkop update", 
 t.test("preset descriptions are cached independently and refreshed with the binary", () => {
     let editor = { version: 1, presets: [{ name: "custom", title: "Custom", options: { mode: "split" } }] };
     for (let generation = 0; generation < 2; generation++) {
-        core("1.14.4-r29", { ...caps, presets: [ "custom" ] });
+        core("1.14.4-r30", { ...caps, presets: [ "custom" ] });
         stub.commands([
-            [ features.paths.binary + " version", { stdout: "sing-box version 1.14.4-r29\nTags: with_clash_api\n" } ],
+            [ features.paths.binary + " version", { stdout: "sing-box version 1.14.4-r30\nTags: with_clash_api\n" } ],
             [ features.paths.binary + " desync capabilities", { stdout: sprintf("%J", { ...caps, presets: [ "custom" ] }) } ],
             [ features.paths.binary + " desync describe", { stdout: sprintf("%J", editor) } ]
         ]);
@@ -109,10 +109,10 @@ t.test("failed and malformed descriptions are retried until a valid catalogue is
         { stdout: '{"version":0,"presets":[]}' }, { stdout: '{"version":1,"presets":[]}' },
         { stdout: sprintf("%J", { ...editor, presets: [ ...editor.presets, editor.presets[0] ] }) },
         { stdout: sprintf("%J", { ...editor, presets: [ { ...editor.presets[0], options: null }, ...slice(editor.presets, 1) ] }) } ]) {
-        core("1.14.4-r29", next);
+        core("1.14.4-r30", next);
         let attempts = 0;
         stub.commands([
-            [ features.paths.binary + " version", { stdout: "sing-box version 1.14.4-r29\nTags: with_clash_api\n" } ],
+            [ features.paths.binary + " version", { stdout: "sing-box version 1.14.4-r30\nTags: with_clash_api\n" } ],
             [ features.paths.binary + " desync capabilities", { stdout: sprintf("%J", next) } ],
             [ features.paths.binary + " desync describe", () => ++attempts == 1 ? failure : { stdout: sprintf("%J", editor) } ]
         ]);

@@ -103,7 +103,7 @@ t.test("a core of the sing-box-extended line or a build before the first release
 });
 
 t.test("the minimum core version includes the native Zapret profiles", () => {
-    t.eq(REQUIRED, "1.14.4-r29");
+    t.eq(REQUIRED, "1.14.4-r30");
     for (let older in [ "1.14.4-r10", "1.14.4-r11", "1.14.4-r17", "1.14.4-r18", "1.14.4-r19", "1.14.4-r20", "1.14.4-r21", "1.14.4-r22" ])
         t.contains(requirements(older, null, PRESENT).error, "older than the required minimum (" + REQUIRED + ")");
     t.ok(core_accepted(requirements(REQUIRED, null, PRESENT)));

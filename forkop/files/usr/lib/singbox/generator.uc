@@ -2071,6 +2071,20 @@ function add_combined_route_for_section(config, section, static_hosts) {
         }
 }
 
+function desync_domain_resolver(config) {
+    let tag = "desync-endpoint-resolver";
+    for (let server in config.dns.servers)
+        if (server.tag == tag) return tag;
+    let settings = runtime_settings();
+    // Resolve proxy endpoints through the configured main DNS, directly. Its
+    // normal detour may itself use Desync and cannot resolve Desync's sockets.
+    let unsupported = runtime_dns.add_uri_server_group(config.dns.servers,
+        runtime_dns.server_list(settings, "dns_server", "77.88.8.8"), tag,
+        option(settings, "dns_main_fallback_strategy", "parallel"), "", false);
+    if (unsupported != "") runtime_generate_unsupported(unsupported);
+    return tag;
+}
+
 function add_outbound_for_section(config, section) {
     let action = option(section, "action", "");
     let section_name = section[".name"];
@@ -2080,7 +2094,7 @@ function add_outbound_for_section(config, section) {
             ...require("config.desync").options(section),
             type: "desync", tag: outbound_tag(section_name),
             routing_mark: runtime_constants.OUTBOUND_MARK,
-            domain_resolver: runtime_constants.BOOTSTRAP_DNS_SERVER_TAG
+            domain_resolver: desync_domain_resolver(config)
         });
         add_section_domain_resolver(config, section);
     }

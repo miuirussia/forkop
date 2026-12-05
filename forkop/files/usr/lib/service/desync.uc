@@ -258,21 +258,29 @@ function cleanup() {
     }
 }
 function probe_dns(settings) {
-    let values = runtime_dns.bootstrap_servers(settings);
-    if (length(values) < 1 || length(values) > 8) die("Desync probes require 1..8 direct Bootstrap DNS servers");
-    return map(values, (value) => {
-        let parsed = runtime_dns.parse_server_uri(value, true);
+    let values = runtime_dns.server_list(settings, "dns_server", "77.88.8.8");
+    if (length(values) < 1 || length(values) > 8) die("Desync probes require 1..8 main DNS servers");
+    let named = false;
+    let servers = map(values, (value) => {
+        let parsed = runtime_dns.parse_server_uri(value, false);
         if (parsed.unsupported) die(parsed.unsupported);
+        if (!require("core.ip").valid_ip(parsed.server)) named = true;
         let host = index(parsed.server, ":") >= 0 ? "[" + parsed.server + "]" : parsed.server;
         return parsed.type + "://" + host + ":" + parsed.server_port + parsed.path;
     });
+    // Bootstrap resolves only named DNS endpoints, never the probe target.
+    let bootstrap = named ? runtime_dns.bootstrap_servers(settings) : [];
+    if (length(bootstrap) > 8) die("Desync probes support at most 8 Bootstrap DNS servers");
+    return { servers, bootstrap };
 }
 function start(request) {
     let caps = support();
     let value = probe_request(request);
     uci.reset();
     let settings = uci.get_all("forkop", "settings") ?? {};
-    value.dns_servers = probe_dns(settings);
+    let dns = probe_dns(settings);
+    value.dns_servers = dns.servers;
+    value.dns_bootstrap = dns.bootstrap;
     value.bind_interface = common.option(settings, "output_network_interface", "");
     if (type(caps?.protocols) == "array" && index(caps.protocols, value.protocol) < 0)
         die("Installed core does not support Desync " + value.protocol + " probes");
@@ -438,6 +446,7 @@ function worker(id) {
         if (job.http_host != null && job.http_host != "") push(argv, "--http-host", job.http_host);
         if (job.bind_interface != "") push(argv, "--interface", job.bind_interface);
         for (let server in job.dns_servers) push(argv, "--dns-server", server);
+        for (let server in job.dns_bootstrap ?? []) push(argv, "--dns-bootstrap", server);
         child = uloop.process("/bin/sh", [ "-c", 'umask 077; exec "$@" > "$0" 2> "$FORKOP_DESYNC_ERROR"', output, ...argv ],
             { ...getenv(), FORKOP_DESYNC_ERROR: error }, (status) => {
                 child = null; child_pid = null;

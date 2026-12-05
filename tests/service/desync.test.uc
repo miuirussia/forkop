@@ -15,7 +15,7 @@ function setup() {
     d.paths.jobs = stub.tmpdir() + "/jobs";
     fixture.seed({ settings: fixture.settings({ output_network_interface: "wan0" }),
         section: [ { ".name": "dpi", label: "DPI exit", action: "desync", desync_options: '{"preset":"split"}' } ] });
-    features.version = () => "1.14.4-r29";
+    features.version = () => "1.14.4-r30";
     features.desync_capabilities = () => json(fs.readfile(require("repo").path("tests/fixtures/desync_capabilities.json")));
     features.paths.binary = "/test/sing-box";
     uloop.__reset();
@@ -105,7 +105,7 @@ t.test("worker executes the same engine with bypass mark, interface and limits, 
             t.contains(argv, "/test/sing-box");
             t.eq(argv[index(argv, "--routing-mark") + 1], "" + c.OUTBOUND_MARK);
             t.eq(argv[index(argv, "--interface") + 1], "wan0");
-            t.eq(argv[index(argv, "--dns-server") + 1], "udp://77.88.8.8:53");
+            t.eq(argv[index(argv, "--dns-server") + 1], "udp://1.1.1.1:53");
             t.eq(argv[index(argv, "--timeout") + 1], "2s");
             t.eq(argv[index(argv, "--max-bytes") + 1], "4096");
             fs.writefile(argv[2], sprintf("%J", { success: true, protocol: "http", latency_ms: 5 + i, bytes: 4096, throughput_bps: 1000, unrelated: "not exposed" }));
@@ -486,18 +486,43 @@ t.test("default candidates exercise the requested protocol and resident RPC hand
     stub.restore();
 });
 
-t.test("probes snapshot only numeric direct Bootstrap DNS, expanding netifd upstreams without system FakeIP", () => {
+t.test("probes use the configured main DNS instead of Bootstrap or system FakeIP", () => {
     setup();
     let dns = require("singbox.dns");
     let path = dns.paths.network_resolv;
     dns.paths.network_resolv = stub.tmpdir() + "/resolv.conf.auto";
     fs.writefile(dns.paths.network_resolv, "nameserver 127.0.0.1\nnameserver 192.0.2.53\nnameserver 2001:db8::53\n");
     core_uci.set("forkop.settings.bootstrap_dns_server", [ "network", "https://1.1.1.1/dns-query" ]);
+    core_uci.set("forkop.settings.dns_server", [ "https://8.8.8.8/dns-query", "tls://dns.example" ]);
     core_uci.commit("forkop");
     let job = start();
     t.eq(job.success, true, job.message);
-    t.eq(job.dns_servers, [ "udp://192.0.2.53:53", "udp://[2001:db8::53]:53", "https://1.1.1.1:443/dns-query" ]);
+    t.eq(job.dns_servers, [ "https://8.8.8.8:443/dns-query", "tls://dns.example:853" ]);
+    t.eq(job.dns_bootstrap, [ "192.0.2.53", "2001:db8::53", "https://1.1.1.1/dns-query" ],
+        "a numeric MAIN must not disable Bootstrap for named MAIN alternatives");
     dns.paths.network_resolv = path;
+    stub.restore();
+});
+
+t.test("named main DNS keeps Bootstrap separate from the probe target resolvers", () => {
+    setup();
+    core_uci.set("forkop.settings.dns_server", [ "https://dns.example/dns-query" ]);
+    core_uci.set("forkop.settings.bootstrap_dns_server", [ "192.0.2.53", "https://9.9.9.9/dns-query" ]);
+    core_uci.commit("forkop");
+    let job = start();
+    t.eq(job.success, true, job.message);
+    t.eq(job.dns_servers, [ "https://dns.example:443/dns-query" ]);
+    t.eq(job.dns_bootstrap, [ "192.0.2.53", "https://9.9.9.9/dns-query" ]);
+    uloop.__on_run(() => {
+        let argv = uloop.__processes()[0].args;
+        t.eq(argv[index(argv, "--dns-server") + 1], "https://dns.example:443/dns-query");
+        t.eq(filter(argv, (arg, i) => i > 0 && argv[i - 1] == "--dns-bootstrap"),
+            [ "192.0.2.53", "https://9.9.9.9/dns-query" ]);
+        fs.writefile(argv[2], '{"success":true,"protocol":"tls"}');
+        uloop.__exit(0, 0);
+    });
+    d.worker(job.id);
+    t.eq(call("tune_progress", { id: job.id }).state, "completed");
     stub.restore();
 });
 
