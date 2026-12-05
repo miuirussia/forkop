@@ -13,6 +13,7 @@ export function showDesyncDetailsModal(section: string, name: string) {
     'aria-label': _('Raw diagnostics JSON'),
   });
   const raw = desyncPanel(_('Raw diagnostics JSON'), [json]);
+  raw.setAttribute('data-desync-raw', '');
   raw.hidden = true;
   // Errors and expanded JSON share the results budget, leaving actions visible.
   const results = E(

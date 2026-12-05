@@ -1110,6 +1110,17 @@ describe('the Desync details dialog', () => {
     return shownModal as unknown as FakeNode;
   }
 
+  function rawPanel(node: FakeNode): FakeNode {
+    if ('data-desync-raw' in node.attrs) return node;
+    for (const child of node.children) {
+      if (typeof child !== 'string') {
+        const found = rawPanel(child);
+        if (found) return found;
+      }
+    }
+    return undefined!;
+  }
+
   function click(dialog: FakeNode, label: string) {
     (find(dialog, label)!.attrs.click as () => void)();
   }
@@ -1118,7 +1129,7 @@ describe('the Desync details dialog', () => {
     const response = deferred<typeof snapshot>();
     mocks.desyncDiagnostics.mockReturnValue(response.promise);
     const dialog = await openDesyncDetails();
-    const raw = findByClass(dialog, 'fkp-desync__panel')!;
+    const raw = rawPanel(dialog);
     expect(mocks.desyncDiagnostics).toHaveBeenCalledExactlyOnceWith(
       'cfg_desync',
     );
@@ -1144,7 +1155,7 @@ describe('the Desync details dialog', () => {
     mocks.clearDesync.mockResolvedValue({ success: true });
     const dialog = await openDesyncDetails();
     await vi.advanceTimersByTimeAsync(0);
-    const raw = findByClass(dialog, 'fkp-desync__panel')!;
+    const raw = rawPanel(dialog);
     raw.attrs.open = '';
 
     click(dialog, 'Refresh diagnostics');
@@ -1166,7 +1177,7 @@ describe('the Desync details dialog', () => {
     const dialog = await openDesyncDetails();
     await vi.advanceTimersByTimeAsync(0);
     const results = find(dialog, 'Desync details')!;
-    const raw = findByClass(results, 'fkp-desync__panel')!;
+    const raw = rawPanel(results);
     expect(raw).not.toBeNull();
     raw.attrs.open = '';
 

@@ -77,7 +77,14 @@
     "disoob",
     "ipfrag",
     "ipv6-hbh",
-    "ipv6-destopt"
+    "ipv6-destopt",
+    "fake-md5-badack",
+    "fake-badack",
+    "fake-badsum",
+    "fake-noack",
+    "fake-finrst",
+    "split-overlap",
+    "stun-padding"
   ],
   "probe_modes": [
     "single",
@@ -215,7 +222,8 @@
                                 "tlsrec",
                                 "udplen",
                                 "oob",
-                                "disoob"
+                                "disoob",
+                                "stunpad"
                               ]
                             },
                             "delay": {
@@ -407,7 +415,14 @@
           "disoob",
           "ipfrag",
           "ipv6-hbh",
-          "ipv6-destopt"
+          "ipv6-destopt",
+          "fake-md5-badack",
+          "fake-badack",
+          "fake-badsum",
+          "fake-noack",
+          "fake-finrst",
+          "split-overlap",
+          "stun-padding"
         ]
       },
       "profiles": {
@@ -462,7 +477,8 @@
                       "tlsrec",
                       "udplen",
                       "oob",
-                      "disoob"
+                      "disoob",
+                      "stunpad"
                     ]
                   },
                   "delay": {
@@ -853,6 +869,14 @@
       "payload",
       "pos"
     ],
+    "stunpad": [
+      "kind",
+      "payload",
+      "increment",
+      "min",
+      "max",
+      "pattern"
+    ],
     "tcpseg": [
       "kind",
       "delay",
@@ -911,7 +935,8 @@
   },
   "udp": [
     "fake",
-    "udplen"
+    "udplen",
+    "stunpad"
   ],
   "version": 2
 }

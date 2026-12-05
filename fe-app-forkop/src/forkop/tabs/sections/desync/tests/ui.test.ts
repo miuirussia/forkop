@@ -14,6 +14,7 @@ vi.mock('../api', () => ({
 }));
 vi.mock('../../../../../helpers/showToast', () => ({ showToast: vi.fn() }));
 import { desyncApi } from '../api';
+import { renderDesyncDiagnostics } from '../diagnostics';
 import {
   desyncSupport,
   desyncV2Support,
@@ -182,6 +183,162 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
+describe('compact learning diagnostics', () => {
+  beforeEach(() =>
+    vi.stubGlobal('document', { documentElement: { lang: 'en' } }),
+  );
+  it('keeps new diagnostics and protocol evidence in collapsed details with full IDs', () => {
+    const id = 'chain:64b841123456';
+    const root = renderDesyncDiagnostics({
+      outbounds: {
+        Adaptive: {
+          entry_count: 87,
+          active: 0,
+          current: id,
+          reason: 'connect: timeout',
+          entries: {
+            'host:example.org:443': {
+              updated: new Date().toISOString(),
+              strategies: {
+                [id]: {
+                  success: 169,
+                  failure: 89,
+                  handshakes: 200,
+                  verified: 169,
+                  diagnostics: {
+                    phase: 'connect',
+                    cause: 'timeout',
+                    outcome: 'failure',
+                    counts: { timeout: 4, reset: 2 },
+                  },
+                  protocols: {
+                    stun: {
+                      success: 2,
+                      failure: 0,
+                      diagnostics: {
+                        phase: 'udp',
+                        cause: 'unverified_response',
+                        outcome: 'observed',
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    }) as unknown as NodeStub;
+    const table = nodes(root).find((node) => node.tag === 'table')!;
+    const text = nodes(table)
+      .map((node) => node.textContent)
+      .join(' ');
+    expect(text).toContain('chain:64b841');
+    expect(text).toContain('169/89');
+    expect(text).not.toContain('Verified deliveries');
+    expect(
+      nodes(root).find((node) => node.tag === 'time')?.attrs.title,
+    ).toBeTruthy();
+    const details = nodes(root).find((node) => node.tag === 'details')!;
+    expect(details.attrs.open).toBeUndefined();
+    const detailText = nodes(details)
+      .map((node) => node.textContent)
+      .join(' ');
+    expect(detailText).toContain(id);
+    expect(detailText).toContain('Handshakes');
+    expect(detailText).toContain('Verified deliveries');
+    expect(detailText).toContain('Timeout');
+    expect(detailText).toContain('Unverified response');
+    expect(detailText).toContain('STUN');
+  });
+  it('summarizes pins, recent verified results and bans without hiding other observations', () => {
+    const root = renderDesyncDiagnostics({
+      outbounds: {
+        Adaptive: {
+          entries: {
+            pinned: {
+              pinned: 'fixed',
+              strategies: {
+                fixed: { success: 1, failure: 2 },
+                other: { success: 100 },
+              },
+            },
+            recent: {
+              strategies: {
+                old: { success: 100 },
+                new: { success: 1, last_success: new Date().toISOString() },
+              },
+            },
+            banned: {
+              strategies: {
+                blocked: {
+                  success: 100,
+                  banned_until: new Date(Date.now() + 60000).toISOString(),
+                },
+                available: { success: 1 },
+              },
+            },
+          },
+        },
+      },
+    }) as unknown as NodeStub;
+    const tbody = nodes(root).find((node) => node.tag === 'tbody')!;
+    const rows = tbody.children as NodeStub[];
+    expect(
+      nodes(rows[0]).find(
+        (node) => node.attrs.class === 'fkp-desync__strategy-name',
+      )?.textContent,
+    ).toBe('fixed');
+    expect(
+      nodes(rows[1]).find(
+        (node) => node.attrs.class === 'fkp-desync__strategy-name',
+      )?.textContent,
+    ).toBe('new');
+    expect(
+      nodes(rows[2]).find(
+        (node) => node.attrs.class === 'fkp-desync__strategy-name',
+      )?.textContent,
+    ).toBe('available');
+    expect(nodes(root).some((node) => node.textContent === 'blocked')).toBe(
+      true,
+    );
+  });
+});
+
+describe('duration editing', () => {
+  it.each([
+    ['Learning timeout (for example 10s)', 'timeout', ['1', '10', '10s']],
+    ['Learning lifetime (for example 24h)', 'ttl', ['2', '24', '24h']],
+  ])('recovers while typing %s', (label, key, values) => {
+    const source = new NodeStub('textarea', { value: '{"preset":"auto"}' });
+    const root = renderDesyncEditor(
+      source as unknown as Node,
+      source as unknown as HTMLTextAreaElement,
+      'duration',
+      desyncV2Support,
+    ) as unknown as NodeStub;
+    const input = control(root, label);
+    for (const value of values) {
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+    }
+    expect(JSON.parse(source.value).adaptive[key]).toBe(
+      values[values.length - 1],
+    );
+    expect(validateDesyncEditor(source as unknown as Node)).toBe(true);
+    expect(input.attrs['aria-invalid']).toBe('false');
+    input.value = 'invalid';
+    input.dispatchEvent(new Event('input'));
+    expect(validateDesyncEditor(source as unknown as Node)).not.toBe(true);
+    expect(JSON.parse(source.value).adaptive[key]).toBe(
+      values[values.length - 1],
+    );
+    input.value = values[values.length - 1];
+    input.dispatchEvent(new Event('input'));
+    expect(validateDesyncEditor(source as unknown as Node)).toBe(true);
+  });
+});
+
 describe('Desync editor and tuner', () => {
   it('offers only applicable catalogue profiles and drops ineligible selections when the transport changes', () => {
     const { root, source } = editor();
@@ -2485,6 +2642,50 @@ describe('Desync v2 transport programs', () => {
       preset: 'tlsrec',
       auto_tune: false,
     });
+  });
+  it('retains invalid stage duration drafts until corrected, even after another field changes', () => {
+    const { root, source } = program({
+      profiles: [
+        {
+          network: 'tcp',
+          stages: [{ kind: 'split', pos: '1', delay: '100ms' }],
+        },
+      ],
+      auto_tune: false,
+    });
+    const delay = control(root, 'Delay (for example 100ms)');
+    delay.value = 'invalid';
+    delay.dispatchEvent(new Event('input'));
+    expect(delay.attrs['aria-invalid']).toBe('true');
+    expect(validateDesyncEditor(source as unknown as Node)).not.toBe(true);
+    expect(JSON.parse(source.value).profiles[0].stages[0].delay).toBe('100ms');
+    control(root, 'TCP window size').change('64');
+    expect(validateDesyncEditor(source as unknown as Node)).not.toBe(true);
+    delay.value = '200ms';
+    delay.dispatchEvent(new Event('input'));
+    expect(validateDesyncEditor(source as unknown as Node)).toBe(true);
+    expect(JSON.parse(source.value).profiles[0].stages[0].delay).toBe('200ms');
+  });
+  it('edits STUN padding through the advertised stage parameters', () => {
+    const { root, source } = program({
+      profiles: [
+        {
+          network: 'udp',
+          payload: ['stun'],
+          stages: [{ kind: 'stunpad', increment: 32 }],
+        },
+      ],
+      auto_tune: false,
+    });
+    expect(control(root, 'Operation').value).toBe('stunpad');
+    control(root, 'Padding increment (bytes)').change('64');
+    control(root, 'Padding pattern').change('hex:abcd');
+    expect(JSON.parse(source.value).profiles[0].stages[0]).toEqual({
+      kind: 'stunpad',
+      increment: 64,
+      pattern: 'hex:abcd',
+    });
+    expect(validateDesyncEditor(source as unknown as Node)).toBe(true);
   });
   it('blocks save for invalid stage drafts and permits correcting the same field', () => {
     const { root, source } = program({

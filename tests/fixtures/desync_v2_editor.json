@@ -715,6 +715,197 @@
         ],
         "auto_tune": false
       }
+    },
+    {
+      "name": "fake-md5-badack",
+      "title": "fake-md5-badack",
+      "options": {
+        "preset": "fake-md5-badack",
+        "profiles": [
+          {
+            "network": "tcp",
+            "payload": [
+              "tls_client_hello"
+            ],
+            "stages": [
+              {
+                "kind": "fake",
+                "blob": "reasm_data",
+                "tls_mod": "rnd,sni=www.google.com",
+                "tcp_ack": -66000,
+                "tcp_md5": true
+              },
+              {
+                "kind": "multidisorder",
+                "pos": "1,midsld"
+              }
+            ]
+          }
+        ],
+        "auto_tune": false
+      }
+    },
+    {
+      "name": "fake-badack",
+      "title": "fake-badack",
+      "options": {
+        "preset": "fake-badack",
+        "profiles": [
+          {
+            "network": "tcp",
+            "payload": [
+              "tls_client_hello"
+            ],
+            "stages": [
+              {
+                "kind": "fake",
+                "blob": "reasm_data",
+                "tls_mod": "rnd,sni=www.google.com",
+                "tcp_ack": -66000
+              },
+              {
+                "kind": "multidisorder",
+                "pos": "1,midsld"
+              }
+            ]
+          }
+        ],
+        "auto_tune": false
+      }
+    },
+    {
+      "name": "fake-badsum",
+      "title": "fake-badsum",
+      "options": {
+        "preset": "fake-badsum",
+        "profiles": [
+          {
+            "network": "tcp",
+            "payload": [
+              "tls_client_hello"
+            ],
+            "stages": [
+              {
+                "kind": "fake",
+                "blob": "reasm_data",
+                "tls_mod": "rnd,sni=www.google.com",
+                "badsum": true
+              },
+              {
+                "kind": "multidisorder",
+                "pos": "1,midsld"
+              }
+            ]
+          }
+        ],
+        "auto_tune": false
+      }
+    },
+    {
+      "name": "fake-noack",
+      "title": "fake-noack",
+      "options": {
+        "preset": "fake-noack",
+        "profiles": [
+          {
+            "network": "tcp",
+            "payload": [
+              "tls_client_hello"
+            ],
+            "stages": [
+              {
+                "kind": "fake",
+                "blob": "reasm_data",
+                "tls_mod": "rnd,sni=www.google.com",
+                "tcp_md5": true,
+                "tcp_flags_unset": "ACK"
+              },
+              {
+                "kind": "multidisorder",
+                "pos": "1,midsld"
+              }
+            ]
+          }
+        ],
+        "auto_tune": false
+      }
+    },
+    {
+      "name": "fake-finrst",
+      "title": "fake-finrst",
+      "options": {
+        "preset": "fake-finrst",
+        "profiles": [
+          {
+            "network": "tcp",
+            "payload": [
+              "tls_client_hello"
+            ],
+            "stages": [
+              {
+                "kind": "fake",
+                "blob": "reasm_data",
+                "tls_mod": "rnd,sni=www.google.com",
+                "tcp_ack": -66000,
+                "tcp_md5": true,
+                "tcp_flags_set": "FIN,RST"
+              },
+              {
+                "kind": "multidisorder",
+                "pos": "1,midsld"
+              }
+            ]
+          }
+        ],
+        "auto_tune": false
+      }
+    },
+    {
+      "name": "split-overlap",
+      "title": "split-overlap",
+      "options": {
+        "preset": "split-overlap",
+        "profiles": [
+          {
+            "network": "tcp",
+            "payload": [
+              "tls_client_hello",
+              "http_req"
+            ],
+            "stages": [
+              {
+                "kind": "multisplit",
+                "seqovl_pattern": "tls_google",
+                "pos": "1,midsld",
+                "seqovl": 8
+              }
+            ]
+          }
+        ],
+        "auto_tune": false
+      }
+    },
+    {
+      "name": "stun-padding",
+      "title": "stun-padding",
+      "options": {
+        "preset": "stun-padding",
+        "profiles": [
+          {
+            "network": "udp",
+            "payload": [
+              "stun"
+            ],
+            "stages": [
+              {
+                "kind": "stunpad",
+                "increment": 32
+              }
+            ]
+          }
+        ],
+        "auto_tune": false
+      }
     }
   ],
   "version": 2

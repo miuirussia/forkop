@@ -7,8 +7,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: FORKOP\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-05 14:50+0300\n"
-"PO-Revision-Date: 2026-12-05 14:50+0300\n"
+"POT-Creation-Date: 2026-12-05 23:26+0300\n"
+"PO-Revision-Date: 2026-12-05 23:26+0300\n"
 "Last-Translator: Kirill Kuznetsov\n"
 "Language-Team: none\n"
 "Language: ru\n"
@@ -224,9 +224,6 @@ msgstr "Действия"
 msgid "Active"
 msgstr "Активные"
 
-msgid "Active probes"
-msgstr "Активные проверки"
-
 msgid "Adaptive"
 msgstr "Адаптивный режим"
 
@@ -316,6 +313,9 @@ msgstr "Дополнительные настройки ядра"
 
 msgid "Additional programs (JSON array)"
 msgstr "Дополнительные программы (массив JSON)"
+
+msgid "Address"
+msgstr "Адрес"
 
 msgid "Address %s is not allowed"
 msgstr "Адрес %s недопустим"
@@ -484,6 +484,12 @@ msgstr "Перед настоящими сегментами (before)"
 
 msgid "behind the provider's NAT (%s), unreachable from the internet"
 msgstr "за NAT провайдера (%s), из интернета недоступен"
+
+msgid "Best observed result for this address; connection selection also uses protocol and shared learning."
+msgstr "Лучший результат наблюдений для этого адреса; при выборе для соединения также учитываются протокол и общая статистика."
+
+msgid "Best strategy (success/failure)"
+msgstr "Лучшая стратегия (успех/отказ)"
 
 msgid "Between real segments (between)"
 msgstr "Между настоящими сегментами (between)"
@@ -761,11 +767,23 @@ msgstr "Подключаться к серверу через другую се�
 msgid "Connect to the tunnel server through another section"
 msgstr "Подключаться к серверу туннеля через другую секцию"
 
+msgid "Connection closed"
+msgstr "Соединение закрыто"
+
 msgid "Connection closed early"
 msgstr "Соединение закрылось раньше времени"
 
+msgid "Connection establishment"
+msgstr "Установка соединения"
+
 msgid "connection failed"
 msgstr "соединение не установлено"
+
+msgid "Connection refused"
+msgstr "Соединение отклонено"
+
+msgid "Connection reset"
+msgstr "Соединение сброшено"
 
 msgid "Connection timeout"
 msgstr "Таймаут подключения"
@@ -866,9 +884,6 @@ msgstr "Создавать и получать профили Cloudflare WARP ч
 msgid "Created in the Tailscale console under Settings → Keys"
 msgstr "Создаётся в консоли Tailscale: Settings → Keys"
 
-msgid "Current strategy"
-msgstr "Текущая стратегия"
-
 msgid "Current strategy, switch reason and learning statistics"
 msgstr "Текущая стратегия, причина переключения и статистика обучения"
 
@@ -904,6 +919,9 @@ msgstr "Ссылка на DAT или путь к файлу"
 
 msgid "Data ciphers"
 msgstr "Шифры канала данных"
+
+msgid "Data transfer"
+msgstr "Передача данных"
 
 msgid "data-ciphers in the profile"
 msgstr "data-ciphers в профиле"
@@ -947,6 +965,9 @@ msgstr "Назначение"
 msgid "Destination ports"
 msgstr "Порты назначения"
 
+msgid "Destination unreachable"
+msgstr "Адрес недоступен"
+
 msgid "Desync"
 msgstr "Desync"
 
@@ -964,6 +985,9 @@ msgstr "Ошибка запроса Desync"
 
 msgid "Desync support has not been verified"
 msgstr "Поддержка Desync не проверена"
+
+msgid "Detailed observations"
+msgstr "Подробные наблюдения"
 
 msgid "Device"
 msgstr "Устройство"
@@ -1679,6 +1703,9 @@ msgstr "Не определено"
 msgid "Inherit preset"
 msgstr "Из выбранного профиля"
 
+msgid "Initial exchange"
+msgstr "Начальный обмен"
+
 msgid "insecure: also MD5 and short keys"
 msgstr "insecure: ещё MD5 и короткие ключи"
 
@@ -1934,9 +1961,6 @@ msgstr "Подбирать стратегии UDP"
 msgid "Learned destination limit"
 msgstr "Лимит изученных назначений"
 
-msgid "Learned destinations"
-msgstr "Изученные назначения"
-
 msgid "Learning lifetime (for example 24h)"
 msgstr "Срок хранения результатов (например, 24h)"
 
@@ -2057,6 +2081,9 @@ msgstr "Макс. скорость к клиенту, Мбит/с"
 msgid "Maximum attempts"
 msgstr "Максимум попыток"
 
+msgid "Maximum padding (bytes)"
+msgstr "Максимальное заполнение (байт)"
+
 msgid "Maximum simultaneous checks per TCP or UDP sweep"
 msgstr "Максимум одновременных проверок за один прогон TCP или UDP"
 
@@ -2074,6 +2101,9 @@ msgstr "Память: свободно %s из %s"
 
 msgid "Method"
 msgstr "Метод"
+
+msgid "Minimum padding (bytes)"
+msgstr "Минимальное заполнение (байт)"
 
 msgid "Minimum TLS version"
 msgstr "Минимальная версия TLS"
@@ -2363,6 +2393,15 @@ msgstr "Параметры обфускации"
 msgid "Obfuscation password"
 msgstr "Пароль обфускации"
 
+msgid "Observation cause"
+msgstr "Причина"
+
+msgid "Observation outcome"
+msgstr "Результат наблюдения"
+
+msgid "Observation phase"
+msgstr "Этап наблюдения"
+
 msgid "Observe server TTL"
 msgstr "Наблюдать TTL сервера"
 
@@ -2477,6 +2516,12 @@ msgstr "Модификаторы пакетов"
 msgid "Padding"
 msgstr "Padding"
 
+msgid "Padding increment (bytes)"
+msgstr "Добавляемое заполнение (байт)"
+
+msgid "Padding pattern"
+msgstr "Шаблон заполнения"
+
 msgid "Parallel"
 msgstr "Параллельно"
 
@@ -2527,6 +2572,9 @@ msgstr "Текст PEM или путь к файлу на роутере"
 
 msgid "Pending"
 msgstr "Ожидает запуска"
+
+msgid "Permission denied"
+msgstr "Нет разрешения"
 
 msgid "Persistent keepalive"
 msgstr "Постоянный keepalive"
@@ -2731,6 +2779,9 @@ msgstr "Повторная проверка, минуты"
 
 msgid "Reconnect after silence, seconds"
 msgstr "Переподключение после тишины, секунд"
+
+msgid "Records: %s, active probes: %s"
+msgstr "Записей: %s, активных проб: %s"
 
 msgid "Redirect URL"
 msgstr "URL перенаправления"
@@ -3185,6 +3236,9 @@ msgstr "sing-box-forkop не установлен"
 msgid "Skipped: Forkop is not running"
 msgstr "Пропущено: Forkop не запущен"
 
+msgid "Slow transfer"
+msgstr "Медленная передача"
+
 msgid "SNI"
 msgstr "SNI"
 
@@ -3370,6 +3424,9 @@ msgstr "Поддержка"
 
 msgid "Supported URIs: %s"
 msgstr "Поддерживаются URI: %s"
+
+msgid "Suspected failure"
+msgstr "Предполагаемый отказ"
 
 msgid "Suspected failures"
 msgstr "Предполагаемые сбои"
@@ -3635,6 +3692,9 @@ msgstr "Через секцию"
 msgid "Time"
 msgstr "Время"
 
+msgid "Timeout"
+msgstr "Таймаут"
+
 msgid "Timeout per probe (seconds)"
 msgstr "Тайм-аут одной проверки (секунды)"
 
@@ -3643,6 +3703,9 @@ msgstr "TLS (сертификаты)"
 
 msgid "TLS 1.0 and weak ciphers, for an old server"
 msgstr "TLS 1.0 и слабые шифры, для старого сервера"
+
+msgid "TLS alert"
+msgstr "Ошибка TLS"
 
 msgid "TLS ciphers"
 msgstr "Шифры TLS"
@@ -3703,6 +3766,9 @@ msgstr "Объём подтверждения передачи должен ук
 
 msgid "Transport"
 msgstr "Транспорт"
+
+msgid "Transport error"
+msgstr "Транспортная ошибка"
 
 msgid "Transport host"
 msgstr "Хост транспорта"
@@ -3820,6 +3886,9 @@ msgstr "Неподдерживаемые настройки отклоняютс
 
 msgid "Unsupported value"
 msgstr "Неподдерживаемое значение"
+
+msgid "Unverified response"
+msgstr "Ответ без подтверждения передачи"
 
 msgid "Up to %d characters"
 msgstr "Не длиннее %d символов"
@@ -3947,10 +4016,16 @@ msgstr "Проверка"
 msgid "Value is outside the supported range"
 msgstr "Значение вне допустимого диапазона"
 
+msgid "Verification"
+msgstr "Проверка"
+
 msgid "Verified deliveries"
 msgstr "Подтверждённые передачи"
 
 msgid "Verified delivery"
+msgstr "Передача подтверждена"
+
+msgid "Verified transfer"
 msgstr "Передача подтверждена"
 
 msgid "Verify response body (bytes, 0 checks connectivity)"

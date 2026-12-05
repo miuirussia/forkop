@@ -371,6 +371,18 @@ export const DesyncStyles = `
     scrollbar-gutter: stable;
 }
 
+.fkp-desync__learning-summary { font-weight: 600; }
+.fkp-desync__learning-reason { opacity: .7; overflow-wrap: anywhere; }
+.fkp-desync .fkp-desync__learning-table { width: 100%; table-layout: fixed; border-collapse: collapse; margin: 20px 0; }
+.fkp-desync .fkp-desync__learning-table th,
+.fkp-desync .fkp-desync__learning-table td { padding: 10px 8px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--border-color-low, #8886); overflow-wrap: anywhere; }
+.fkp-desync .fkp-desync__learning-table th { font-size: .9em; opacity: .7; }
+.fkp-desync .fkp-desync__learning-table th:first-child { width: 36%; }
+.fkp-desync .fkp-desync__learning-table code { white-space: normal; font-size: 1em; background: none; padding: 0; }
+.fkp-desync__strategy-name { font-family: monospace; }
+.fkp-desync__pinned { font-size: .85em; }
+.fkp-desync__score-detail { padding: 12px 0; border-top: 1px solid var(--border-color-low, #8886); }
+
 .fkp-desync__outbound + .fkp-desync__outbound {
     margin-top: 32px;
 }

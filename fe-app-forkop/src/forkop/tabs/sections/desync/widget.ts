@@ -178,12 +178,16 @@ export function renderDesyncEditor(
     }
   }
   function set(options: DesyncOptions, key?: string) {
+    // Keep incomplete field input in its draft, so the next keystroke can
+    // still read the last valid source and complete values such as "10s".
+    const encoded = JSON.stringify(options, null, 2);
+    importDesync(encoded, capabilities);
     revision++;
     if (!key) drafts.clear();
     editedKey = key;
     updating = true;
     try {
-      source.value = JSON.stringify(options, null, 2);
+      source.value = encoded;
       source.dispatchEvent(new Event('input', { bubbles: true }));
       source.dispatchEvent(new Event('change', { bubbles: true }));
       sync();

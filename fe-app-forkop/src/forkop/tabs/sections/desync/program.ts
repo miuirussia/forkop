@@ -40,6 +40,10 @@ export function createProgramEditor(
       host: _('Fake HTTP Host'),
       ip_fragment: _('IP fragment size'),
       ipv6_ext: _('IPv6 extension'),
+      increment: _('Padding increment (bytes)'),
+      min: _('Minimum padding (bytes)'),
+      max: _('Maximum padding (bytes)'),
+      pattern: _('Padding pattern'),
     })[key] || key;
 
   function button(text: string, action: () => void, disabled = false) {
@@ -49,7 +53,13 @@ export function createProgramEditor(
         type: 'button',
         class: 'btn cbi-button',
         disabled: disabled ? true : null,
-        click: action,
+        click: () => {
+          try {
+            action();
+          } catch (reason) {
+            report(reason);
+          }
+        },
       },
       text,
     );
@@ -73,8 +83,6 @@ export function createProgramEditor(
         signature = '';
         sync(options);
       }
-    } catch (reason) {
-      report(reason);
     } finally {
       ownChange = false;
     }

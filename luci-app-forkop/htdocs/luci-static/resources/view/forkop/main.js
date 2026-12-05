@@ -10723,14 +10723,7 @@ function updatedTime(value) {
   return textE(
     "time",
     { dateTime: value, title: value },
-    date.toLocaleString(pageLanguage(), {
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit"
-    })
+    relativeTime(date.getTime() / 1e3)
   );
 }
 function controls(value, network2, control) {
@@ -10809,6 +10802,207 @@ function controls(value, network2, control) {
     error
   ]);
 }
+function strategyName(value, id) {
+  const short = /^(chain:|v2:)([a-f0-9]{7,})$/i.exec(id);
+  return value.candidates?.[id]?.name || (short ? short[1] + short[2].slice(0, 6) : id);
+}
+function bestObserved(entry) {
+  const scores = Object.entries(entry.strategies || {});
+  if (entry.pinned)
+    return [entry.pinned, entry.strategies?.[entry.pinned]];
+  const eligible = scores.filter(
+    ([, score]) => !(score.banned_until && new Date(score.banned_until).getTime() > Date.now())
+  );
+  const recent = eligible.filter(
+    ([, score]) => score.last_success && new Date(score.last_success).getTime() > new Date(score.last_failure || "1970-01-01").getTime()
+  ).sort(
+    (a, b) => Date.parse(b[1].last_success) - Date.parse(a[1].last_success)
+  );
+  if (recent.length) return recent[0];
+  return eligible.sort((a, b) => {
+    const weight = (score) => ((score.success || 0) + 1) / ((score.success || 0) + (score.failure || 0) + 2);
+    return weight(b[1]) - weight(a[1]) || (b[1].success || 0) - (a[1].success || 0);
+  })[0];
+}
+function scoreDetails(id, score) {
+  const diagnostics = score.diagnostics;
+  const diagnosticLabels = {
+    timeout: _("Timeout"),
+    eof: _("Connection closed"),
+    reset: _("Connection reset"),
+    tls_alert: _("TLS alert"),
+    stall: _("Transfer stalled"),
+    slow_read: _("Slow transfer"),
+    refused: _("Connection refused"),
+    unreachable: _("Destination unreachable"),
+    permission: _("Permission denied"),
+    transport: _("Transport error"),
+    verified_transfer: _("Verified transfer"),
+    unverified_response: _("Unverified response")
+  };
+  const phaseLabels = {
+    connect: _("Connection establishment"),
+    first_flight: _("Initial exchange"),
+    verification: _("Verification"),
+    transfer: _("Data transfer"),
+    udp: "UDP"
+  };
+  const outcomeLabels = {
+    verified: _("Verified transfer"),
+    observed: _("Unverified response"),
+    suspected: _("Suspected failure"),
+    failure: _("Failed")
+  };
+  return textE("section", { class: "fkp-desync__score-detail" }, [
+    textE("h5", { class: "fkp-desync__heading" }, id),
+    textE("dl", { class: "fkp-desync__metrics" }, [
+      measurement(_("Success"), String(score.success ?? 0)),
+      measurement(_("Failed"), String(score.failure ?? 0)),
+      ...score.handshakes !== void 0 ? [measurement(_("Handshakes"), String(score.handshakes))] : [],
+      ...score.verified !== void 0 ? [measurement(_("Verified deliveries"), String(score.verified))] : [],
+      ...score.suspected !== void 0 ? [measurement(_("Suspected failures"), String(score.suspected))] : [],
+      measurement(
+        _("Latency"),
+        score.latency_ms === void 0 ? "\u2014" : `${Math.round(score.latency_ms * 100) / 100} ms`
+      ),
+      ...score.banned_until && Date.parse(score.banned_until) > Date.now() ? [measurement(_("Banned until"), updatedTime(score.banned_until))] : [],
+      ...score.last_reason ? [measurement(_("Switch reason"), score.last_reason)] : [],
+      ...diagnostics ? [
+        measurement(
+          _("Observation phase"),
+          phaseLabels[diagnostics.phase || ""] || diagnostics.phase || "\u2014"
+        ),
+        measurement(
+          _("Observation cause"),
+          diagnosticLabels[diagnostics.cause || ""] || diagnostics.cause || "\u2014"
+        ),
+        measurement(
+          _("Observation outcome"),
+          outcomeLabels[diagnostics.outcome || ""] || diagnostics.outcome || "\u2014"
+        ),
+        ...Object.entries(diagnostics.counts || {}).filter(([, count]) => count > 0).map(
+          ([cause, count]) => measurement(diagnosticLabels[cause] || cause, String(count))
+        )
+      ] : []
+    ]),
+    ...Object.entries(score.protocols || {}).map(
+      ([protocol, detail]) => scoreDetails(protocol.toUpperCase(), detail)
+    )
+  ]);
+}
+function learningSection(name, value, network2, control) {
+  const entries = Object.entries(value.entries || {}).sort(
+    (a, b) => (Date.parse(b[1].updated || "") || 0) - (Date.parse(a[1].updated || "") || 0)
+  );
+  return textE("section", { class: "fkp-desync__outbound" }, [
+    textE("h4", { class: "fkp-desync__heading" }, name),
+    textE("p", { class: "fkp-desync__learning-summary" }, [
+      _("Records: %s, active probes: %s").format(
+        String(value.entry_count ?? entries.length),
+        String(value.active ?? 0)
+      ),
+      ...value.current ? [
+        " \xB7 ",
+        textE(
+          "span",
+          { title: value.current },
+          strategyName(value, value.current)
+        )
+      ] : []
+    ]),
+    ...value.reason ? [textE("p", { class: "fkp-desync__learning-reason" }, value.reason)] : [],
+    ...value.persistence_error ? [
+      textE(
+        "p",
+        { role: "alert", class: "fkp-desync__error" },
+        value.persistence_error
+      )
+    ] : [],
+    ...value.entries_truncated ? [
+      textE(
+        "p",
+        {},
+        _(
+          "Only recent destinations are shown. The full history remains in the core cache."
+        )
+      )
+    ] : [],
+    ...entries.length ? [
+      textE("table", { class: "fkp-desync__learning-table" }, [
+        textE(
+          "thead",
+          {},
+          textE("tr", {}, [
+            textE("th", { scope: "col" }, _("Address")),
+            textE(
+              "th",
+              {
+                scope: "col",
+                title: _(
+                  "Best observed result for this address; connection selection also uses protocol and shared learning."
+                )
+              },
+              _("Best strategy (success/failure)")
+            ),
+            textE("th", { scope: "col" }, _("Updated"))
+          ])
+        ),
+        textE(
+          "tbody",
+          {},
+          entries.map(([destination, entry]) => {
+            const best = bestObserved(entry);
+            return textE("tr", {}, [
+              textE("td", {}, textE("code", {}, destination)),
+              textE(
+                "td",
+                {},
+                best ? [
+                  textE(
+                    "span",
+                    {
+                      title: best[0],
+                      class: "fkp-desync__strategy-name"
+                    },
+                    strategyName(value, best[0])
+                  ),
+                  ` (${best[1]?.success ?? 0}/${best[1]?.failure ?? 0})`,
+                  ...entry.pinned ? [
+                    textE(
+                      "span",
+                      { class: "fkp-desync__pinned" },
+                      ` \xB7 ${_("Pinned strategy")}`
+                    )
+                  ] : []
+                ] : "\u2014"
+              ),
+              textE("td", {}, updatedTime(entry.updated))
+            ]);
+          })
+        )
+      ]),
+      desyncPanel(
+        _("Detailed observations"),
+        entries.map(
+          ([destination, entry]) => desyncPanel(destination, [
+            ...entry.pinned ? [textE("p", {}, `${_("Pinned strategy")}: ${entry.pinned}`)] : [],
+            ...Object.entries(entry.strategies || {}).map(
+              ([id, score]) => scoreDetails(id, score)
+            )
+          ])
+        )
+      )
+    ] : [
+      textE(
+        "p",
+        { class: "fkp-desync__diagnostic-empty" },
+        _("No observations yet")
+      )
+    ],
+    ...control ? [controls(value, network2, control)] : [],
+    ...value.udp ? [learningSection(_("UDP learning"), value.udp, "udp", control)] : []
+  ]);
+}
 function renderDesyncDiagnostics(snapshot, control) {
   const outbounds = Object.entries(snapshot.outbounds || {});
   if (!outbounds.length)
@@ -10820,141 +11014,9 @@ function renderDesyncDiagnostics(snapshot, control) {
   return textE(
     "div",
     { class: "fkp-desync__diagnostics" },
-    outbounds.map(([name, value]) => {
-      const entries = Object.entries(value.entries || {});
-      return textE("section", { class: "fkp-desync__outbound" }, [
-        textE("h4", { class: "fkp-desync__heading" }, name),
-        ...value.persistence_error ? [
-          textE(
-            "p",
-            { role: "alert", class: "fkp-desync__error" },
-            value.persistence_error
-          )
-        ] : [],
-        textE("dl", { class: "fkp-desync__metrics fkp-desync__overview" }, [
-          measurement(
-            _("Current strategy"),
-            value.current || _("No observations yet")
-          ),
-          measurement(_("Switch reason"), value.reason || "\u2014"),
-          measurement(_("Active probes"), String(value.active ?? 0)),
-          measurement(
-            _("Learned destinations"),
-            String(value.entry_count ?? entries.length)
-          )
-        ]),
-        ...value.entries_truncated ? [
-          textE(
-            "p",
-            {},
-            _(
-              "Only recent destinations are shown. The full history remains in the core cache."
-            )
-          )
-        ] : [],
-        textE(
-          "ul",
-          { class: "fkp-desync__result-list" },
-          entries.map(
-            ([destination, entry]) => textE("li", { class: "fkp-desync__result fkp-desync__destination" }, [
-              textE(
-                "dl",
-                { class: "fkp-desync__metrics fkp-desync__destination-header" },
-                [
-                  measurement(_("Destination"), destination),
-                  measurement(_("Updated"), updatedTime(entry.updated)),
-                  ...entry.pinned ? [measurement(_("Pinned strategy"), entry.pinned)] : []
-                ]
-              ),
-              textE(
-                "ul",
-                { class: "fkp-desync__strategies" },
-                Object.entries(entry.strategies || {}).map(
-                  ([strategy, score]) => textE("li", { class: "fkp-desync__strategy" }, [
-                    textE(
-                      "dl",
-                      {
-                        class: "fkp-desync__metrics fkp-desync__strategy-metrics"
-                      },
-                      [
-                        measurement(_("Strategy"), strategy),
-                        measurement(
-                          _("Success"),
-                          String(score.success ?? 0),
-                          (score.success ?? 0) > 0 ? "fkp-desync__success" : ""
-                        ),
-                        measurement(
-                          _("Failed"),
-                          String(score.failure ?? 0),
-                          (score.failure ?? 0) > 0 ? "fkp-desync__failure" : ""
-                        ),
-                        ...score.handshakes !== void 0 ? [
-                          measurement(
-                            _("Handshakes"),
-                            String(score.handshakes)
-                          )
-                        ] : [],
-                        ...score.verified !== void 0 ? [
-                          measurement(
-                            _("Verified deliveries"),
-                            String(score.verified)
-                          )
-                        ] : [],
-                        ...score.suspected ? [
-                          measurement(
-                            _("Suspected failures"),
-                            String(score.suspected),
-                            "fkp-desync__failure"
-                          )
-                        ] : [],
-                        ...score.banned_until && new Date(score.banned_until).getTime() > Date.now() ? [
-                          measurement(
-                            _("Banned until"),
-                            updatedTime(score.banned_until)
-                          )
-                        ] : [],
-                        measurement(
-                          _("Latency"),
-                          score.latency_ms === void 0 ? "\u2014" : `${Math.round(score.latency_ms * 100) / 100} ms`
-                        )
-                      ]
-                    ),
-                    textE(
-                      "dl",
-                      {
-                        class: "fkp-desync__metrics fkp-desync__strategy-reason"
-                      },
-                      [
-                        measurement(
-                          _("Switch reason"),
-                          score.last_reason || "\u2014"
-                        )
-                      ]
-                    )
-                  ])
-                )
-              )
-            ])
-          )
-        ),
-        ...!entries.length ? [
-          textE(
-            "p",
-            { class: "fkp-desync__diagnostic-empty" },
-            _("No observations yet")
-          )
-        ] : [],
-        ...control ? [controls(value, "tcp", control)] : [],
-        ...value.udp ? [
-          desyncPanel(_("UDP learning"), [
-            renderDesyncDiagnostics({
-              outbounds: { UDP: { ...value.udp, udp: void 0 } }
-            }),
-            ...control ? [controls(value.udp, "udp", control)] : []
-          ])
-        ] : []
-      ]);
-    })
+    outbounds.map(
+      ([name, value]) => learningSection(name, value, "tcp", control)
+    )
   );
 }
 
@@ -10969,6 +11031,7 @@ function showDesyncDetailsModal(section2, name) {
     "aria-label": _("Raw diagnostics JSON")
   });
   const raw = desyncPanel(_("Raw diagnostics JSON"), [json]);
+  raw.setAttribute("data-desync-raw", "");
   raw.hidden = true;
   const results = textE(
     "div",
@@ -18469,6 +18532,18 @@ var DesyncStyles = `
     scrollbar-gutter: stable;
 }
 
+.fkp-desync__learning-summary { font-weight: 600; }
+.fkp-desync__learning-reason { opacity: .7; overflow-wrap: anywhere; }
+.fkp-desync .fkp-desync__learning-table { width: 100%; table-layout: fixed; border-collapse: collapse; margin: 20px 0; }
+.fkp-desync .fkp-desync__learning-table th,
+.fkp-desync .fkp-desync__learning-table td { padding: 10px 8px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--border-color-low, #8886); overflow-wrap: anywhere; }
+.fkp-desync .fkp-desync__learning-table th { font-size: .9em; opacity: .7; }
+.fkp-desync .fkp-desync__learning-table th:first-child { width: 36%; }
+.fkp-desync .fkp-desync__learning-table code { white-space: normal; font-size: 1em; background: none; padding: 0; }
+.fkp-desync__strategy-name { font-family: monospace; }
+.fkp-desync__pinned { font-size: .85em; }
+.fkp-desync__score-detail { padding: 12px 0; border-top: 1px solid var(--border-color-low, #8886); }
+
 .fkp-desync__outbound + .fkp-desync__outbound {
     margin-top: 32px;
 }
@@ -20547,7 +20622,11 @@ function createProgramEditor(capabilities, read, write2, report2, draft2) {
     tls_mod: _("TLS modifications"),
     host: _("Fake HTTP Host"),
     ip_fragment: _("IP fragment size"),
-    ipv6_ext: _("IPv6 extension")
+    ipv6_ext: _("IPv6 extension"),
+    increment: _("Padding increment (bytes)"),
+    min: _("Minimum padding (bytes)"),
+    max: _("Maximum padding (bytes)"),
+    pattern: _("Padding pattern")
   })[key] || key;
   function button(text8, action, disabled = false) {
     return textE(
@@ -20556,7 +20635,13 @@ function createProgramEditor(capabilities, read, write2, report2, draft2) {
         type: "button",
         class: "btn cbi-button",
         disabled: disabled ? true : null,
-        click: action
+        click: () => {
+          try {
+            action();
+          } catch (reason) {
+            report2(reason);
+          }
+        }
       },
       text8
     );
@@ -20577,8 +20662,6 @@ function createProgramEditor(capabilities, read, write2, report2, draft2) {
         signature = "";
         sync(options);
       }
-    } catch (reason) {
-      report2(reason);
     } finally {
       ownChange = false;
     }
@@ -21805,12 +21888,14 @@ function renderDesyncEditor(sourceNode, source, sectionId, capabilities) {
     }
   }
   function set(options, key) {
+    const encoded = JSON.stringify(options, null, 2);
+    importDesync(encoded, capabilities);
     revision++;
     if (!key) drafts.clear();
     editedKey = key;
     updating = true;
     try {
-      source.value = JSON.stringify(options, null, 2);
+      source.value = encoded;
       source.dispatchEvent(new Event("input", { bubbles: true }));
       source.dispatchEvent(new Event("change", { bubbles: true }));
       sync();

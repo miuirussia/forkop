@@ -361,7 +361,8 @@ function start() {
 function desync_upgrade_problem(model) {
     let presets = [ "auto", "none", "split", "tlsrec", "flowseal-general", "flowseal-youtube",
         "flowseal-simple", "flowseal-fake-tls-auto", "fake-md5", "fake-autottl", "fake-tlsrec",
-        "seven-disorder", "hostfake-md5", "sni-delete", "oob", "disoob", "ipfrag", "ipv6-hbh", "ipv6-destopt" ];
+        "seven-disorder", "hostfake-md5", "sni-delete", "oob", "disoob", "ipfrag", "ipv6-hbh", "ipv6-destopt",
+        "fake-md5-badack", "fake-badack", "fake-badsum", "fake-noack", "fake-finrst", "split-overlap", "stun-padding" ];
     for (let section in model.sections) {
         if (section[".type"] != "section" || section.action != "desync" || section.enabled == "0") continue;
         let options;
