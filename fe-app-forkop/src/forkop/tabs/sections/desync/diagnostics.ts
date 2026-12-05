@@ -1,7 +1,12 @@
+import { desyncActions, desyncField, desyncPanel } from './ui';
 import { E } from '../../../../helpers/element';
 import { pageLanguage } from '../../../../helpers/relativeTime';
 
 interface LearningScore {
+  handshakes?: number;
+  verified?: number;
+  suspected?: number;
+  banned_until?: string;
   success?: number;
   failure?: number;
   latency_ms?: number;
@@ -10,8 +15,12 @@ interface LearningScore {
 interface LearningEntry {
   strategies?: Record<string, LearningScore>;
   updated?: string;
+  pinned?: string;
 }
 interface OutboundLearning {
+  udp?: OutboundLearning;
+  persistence_error?: string;
+  candidates?: Record<string, { name?: string; profiles?: unknown[] }>;
   current?: string;
   reason?: string;
   active?: number;
@@ -20,6 +29,7 @@ interface OutboundLearning {
   entries_truncated?: boolean;
 }
 export interface DesyncDiagnostics {
+  capability?: string;
   outbounds?: Record<string, OutboundLearning>;
 }
 
@@ -52,7 +62,101 @@ function updatedTime(value?: string) {
   );
 }
 
-export function renderDesyncDiagnostics(snapshot: DesyncDiagnostics) {
+type LearningControl = (
+  action: string,
+  network: string,
+  host: string,
+  strategy: string,
+) => Promise<void>;
+
+function controls(
+  value: OutboundLearning,
+  network: string,
+  control: LearningControl,
+) {
+  const host = E('input', {
+    type: 'text',
+    class: 'cbi-input-text',
+    placeholder: 'example.org:443',
+  });
+  const strategy = E('select', { class: 'cbi-input-select' }, [
+    E('option', { value: '' }, _('Select a strategy')),
+    ...Object.entries(value.candidates || {}).map(([id, candidate]) =>
+      E('option', { value: id }, candidate.name || id),
+    ),
+  ]);
+  const status = E('p', { role: 'status' });
+  const error = E('p', { role: 'alert', class: 'fkp-desync__error' });
+  const labels = {
+    pin: _('Pin strategy'),
+    unpin: _('Resume automatic selection'),
+    relearn: _('Relearn destination'),
+    unban: _('Clear temporary bans'),
+    forget: _('Forget destination'),
+  };
+  const buttons = Object.entries(labels).map(([action, label]) =>
+    E(
+      'button',
+      {
+        type: 'button',
+        class: 'btn cbi-button',
+        click: async () => {
+          error.textContent = '';
+          if (!host.value.trim() || (action === 'pin' && !strategy.value)) {
+            error.textContent = !host.value.trim()
+              ? _('Enter a destination host and port')
+              : _('Select a strategy');
+            (!host.value.trim() ? host : strategy).focus();
+            return;
+          }
+          buttons.forEach((button) => {
+            button.disabled = true;
+          });
+          status.textContent = _('Updating learning…');
+          try {
+            await control(
+              action,
+              network,
+              host.value.trim(),
+              action === 'pin' ? strategy.value : '',
+            );
+            status.textContent = _('Learning updated');
+          } catch (reason) {
+            error.textContent =
+              reason instanceof Error ? reason.message : String(reason);
+            status.textContent = '';
+          } finally {
+            buttons.forEach((button) => {
+              button.disabled = false;
+            });
+          }
+        },
+      },
+      label,
+    ),
+  );
+  return desyncPanel(_('Manage learned destinations'), [
+    E(
+      'p',
+      {},
+      _(
+        'Changes affect the running core immediately. Forget removes learning for this destination; other destinations are kept.',
+      ),
+    ),
+    E('div', { class: 'fkp-desync__fields' }, [
+      desyncField(_('Destination'), host),
+      desyncField(_('Strategy'), strategy),
+    ]),
+    desyncActions(buttons),
+    status,
+    error,
+  ]);
+}
+
+export function renderDesyncDiagnostics(
+  snapshot: DesyncDiagnostics,
+  control?: LearningControl,
+): HTMLElement {
   const outbounds = Object.entries(snapshot.outbounds || {});
   if (!outbounds.length)
     return E(
@@ -67,6 +171,15 @@ export function renderDesyncDiagnostics(snapshot: DesyncDiagnostics) {
       const entries = Object.entries(value.entries || {});
       return E('section', { class: 'fkp-desync__outbound' }, [
         E('h4', { class: 'fkp-desync__heading' }, name),
+        ...(value.persistence_error
+          ? [
+              E(
+                'p',
+                { role: 'alert', class: 'fkp-desync__error' },
+                value.persistence_error,
+              ),
+            ]
+          : []),
         E('dl', { class: 'fkp-desync__metrics fkp-desync__overview' }, [
           measurement(
             _('Current strategy'),
@@ -101,6 +214,9 @@ export function renderDesyncDiagnostics(snapshot: DesyncDiagnostics) {
                 [
                   measurement(_('Destination'), destination),
                   measurement(_('Updated'), updatedTime(entry.updated)),
+                  ...(entry.pinned
+                    ? [measurement(_('Pinned strategy'), entry.pinned)]
+                    : []),
                 ],
               ),
               E(
@@ -131,6 +247,40 @@ export function renderDesyncDiagnostics(snapshot: DesyncDiagnostics) {
                               ? 'fkp-desync__failure'
                               : '',
                           ),
+                          ...(score.handshakes !== undefined
+                            ? [
+                                measurement(
+                                  _('Handshakes'),
+                                  String(score.handshakes),
+                                ),
+                              ]
+                            : []),
+                          ...(score.verified !== undefined
+                            ? [
+                                measurement(
+                                  _('Verified deliveries'),
+                                  String(score.verified),
+                                ),
+                              ]
+                            : []),
+                          ...(score.suspected
+                            ? [
+                                measurement(
+                                  _('Suspected failures'),
+                                  String(score.suspected),
+                                  'fkp-desync__failure',
+                                ),
+                              ]
+                            : []),
+                          ...(score.banned_until &&
+                          new Date(score.banned_until).getTime() > Date.now()
+                            ? [
+                                measurement(
+                                  _('Banned until'),
+                                  updatedTime(score.banned_until),
+                                ),
+                              ]
+                            : []),
                           measurement(
                             _('Latency'),
                             score.latency_ms === undefined
@@ -165,6 +315,17 @@ export function renderDesyncDiagnostics(snapshot: DesyncDiagnostics) {
                 { class: 'fkp-desync__diagnostic-empty' },
                 _('No observations yet'),
               ),
+            ]
+          : []),
+        ...(control ? [controls(value, 'tcp', control)] : []),
+        ...(value.udp
+          ? [
+              desyncPanel(_('UDP learning'), [
+                renderDesyncDiagnostics({
+                  outbounds: { UDP: { ...value.udp, udp: undefined } },
+                }),
+                ...(control ? [controls(value.udp, 'udp', control)] : []),
+              ]),
             ]
           : []),
       ]);

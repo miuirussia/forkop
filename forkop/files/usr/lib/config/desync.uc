@@ -10,8 +10,11 @@ function invalid(message) { die("Desync: " + message); }
 function validate(options, incomplete, capabilities) {
     if (type(options) != "object") invalid("desync_options must be a JSON object");
     if (length(sprintf("%J", options)) > 32768) invalid("strategy exceeds 32 KiB");
-    let contract = (capabilities ?? features.desync_capabilities())?.schema;
-    if (contract != null) schema.validate(options, contract, incomplete);
+    let caps = capabilities ?? features.desync_capabilities();
+    let contract = caps?.schema;
+    let fields = options;
+    if (caps?.editor_version == 2 && type(options.strategy) == "string") { fields = { ...options }; delete fields.strategy; }
+    if (contract != null) schema.validate(fields, contract, incomplete);
     return options;
 }
 function core(verb, value) {
@@ -23,6 +26,13 @@ function core(verb, value) {
 }
 function import_strategy(text) {
     if (type(text) != "string" || length(text) > 32768) invalid("invalid imported strategy");
+    if (features.desync_capabilities()?.editor_version == 2 && substr(trim(text), 0, 1) == "{") {
+        let envelope = common.parse_json(text);
+        if (type(envelope?.strategy) == "string") {
+            let embedded = envelope.strategy; delete envelope.strategy;
+            return validate({ ...core("import", embedded), ...envelope }, true);
+        }
+    }
     return validate(core("import", text), true);
 }
 function export_strategy(options) {

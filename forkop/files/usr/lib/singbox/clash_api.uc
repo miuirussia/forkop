@@ -52,6 +52,14 @@ function allowed(method, path, body) {
         (path == "/desync" || match(path, /^\/desync\?outbound=([A-Za-z0-9._~-]|%[A-Fa-f0-9]{2})+$/)))
         return true;
 
+    if (method == "POST" && index([ "/desync/pin", "/desync/unpin", "/desync/forget", "/desync/unban", "/desync/relearn" ], path) >= 0) {
+        let value = common.parse_json(body);
+        return type(value) == "object" && length(body) <= 16384 &&
+            type(value.outbound) == "string" && type(value.host) == "string" &&
+            type(value.strategy) == "string" && index([ "tcp", "udp" ], value.network) >= 0 &&
+            length(keys(value)) == 4;
+    }
+
     if (method == "GET") {
         if (body != "")
             return false;

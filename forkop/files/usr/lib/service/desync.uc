@@ -13,7 +13,7 @@ let lock = require("service.lock");
 let runtime_dns = require("singbox.dns");
 
 let paths = { jobs: "/var/run/forkop/desync", proc: "/proc" };
-const METHODS = [ "desync_capabilities", "desync_validate", "desync_diagnostics", "desync_tune_start", "desync_tune_progress", "desync_tune_cancel", "desync_apply_custom", "desync_clear_cache" ];
+const METHODS = [ "desync_capabilities", "desync_validate", "desync_diagnostics", "desync_tune_start", "desync_tune_progress", "desync_tune_cancel", "desync_apply_custom", "desync_clear_cache", "desync_control" ];
 const LIMITS = { candidates: 8, repetitions: 3, timeout: 15, max_duration: 120, max_bytes: 1048576, concurrency: 1 };
 // Compact Sweep reports repeat each <=4 KiB recipe in options, attempts and
 // outbound for up to 32 * 5 trials, plus targets, metrics and the direct baseline.
@@ -99,6 +99,23 @@ function clear_cache(request) {
     support();
     return { cleared: true, result: api("DELETE", request) };
 }
+function control(request) {
+    let caps = support();
+    if (index(caps.control_actions ?? [], request.action) < 0 ||
+        index([ "pin", "unpin", "forget", "unban", "relearn" ], request.action) < 0) die("Unsupported Desync control action");
+    let value = section(request.section, false);
+    if (index([ "tcp", "udp" ], request.network) < 0) die("Select TCP or UDP learning");
+    if (type(request.host) != "string" || length(request.host) < 1 || length(request.host) > 512 ||
+        match(request.host, /[[:space:][:cntrl:]\/|\\]/) || index(request.host, "\0") >= 0) die("Invalid Desync host");
+    if (request.strategy != null && (type(request.strategy) != "string" || length(request.strategy) > 512)) die("Invalid Desync strategy ID");
+    if (request.action == "pin" && (request.strategy == null || request.strategy == "")) die("Select a strategy to pin");
+    connections.load();
+    let body = sprintf("%J", { outbound: connections.section_display_name(value), host: request.host,
+        network: request.network, strategy: request.strategy ?? "" });
+    let response = require("singbox.clash_api").request("POST", "/desync/" + request.action, body);
+    if (response.status < 200 || response.status >= 300) die("Desync core API: HTTP " + response.status + ": " + substr(response.body, 0, 1024));
+    return { controlled: true };
+}
 function bounded(request, key, fallback, low, high) {
     let value = request[key] ?? fallback;
     if (type(value) != "int" || value < low || value > high) die(key + " must be an integer from " + low + " to " + high);
@@ -106,7 +123,7 @@ function bounded(request, key, fallback, low, high) {
 }
 function probe_request(request) {
     for (let key in keys(request))
-        if (index([ "section", "target", "protocol", "probe_mode", "sni", "http_host", "candidates", "timeout", "repetitions", "max_duration", "max_bytes", "concurrency" ], key) < 0)
+        if (index([ "section", "target", "protocol", "probe_mode", "sni", "http_host", "candidates", "timeout", "repetitions", "max_duration", "max_bytes", "verify_bytes", "concurrency" ], key) < 0)
             die("Unknown Desync probe option " + key);
     // Probes use form candidates, not a saved outbound. The section is only a job label.
     validate_section_name(request.section);
@@ -138,6 +155,8 @@ function probe_request(request) {
     let repetitions = bounded(request, "repetitions", 1, 1, limits.repetitions);
     let max_duration = bounded(request, "max_duration", 60, 1, LIMITS.max_duration);
     let max_bytes = bounded(request, "max_bytes", 65536, 1024, LIMITS.max_bytes);
+    let verify_bytes = bounded(request, "verify_bytes", 0, 0, max_bytes);
+    if (verify_bytes > 0 && (protocol == "quic" || index(caps?.probe_modes ?? [], "transfer") < 0)) die("Transfer verification is not supported for this probe");
     let kind = protocol == "http" && substr(target, 0, 7) == "http://" ? "http_plain" : protocol;
     let defaults = caps?.probe_presets?.[kind] ?? [];
     let candidates = request.candidates ?? (mode == "adaptive" ? [ { preset: "auto", auto_tune: true } ] : map(defaults, (preset) => ({ preset, auto_tune: false })));
@@ -156,7 +175,7 @@ function probe_request(request) {
         if (mode != "adaptive" && (value.auto_tune === true || value.preset == "auto" || value.adaptive != null)) die("Tuner candidates must be fixed manual strategies");
         return { ...value, auto_tune: mode == "adaptive" };
     });
-    return { section: request.section, target, protocol, probe_mode: mode, sni, http_host, candidates, timeout, repetitions, max_duration, max_bytes };
+    return { section: request.section, target, protocol, probe_mode: mode, sni, http_host, candidates, timeout, repetitions, max_duration, max_bytes, ...(verify_bytes > 0 ? { verify_bytes } : {}) };
 }
 
 // A successful Adaptive probe exports the actual winning recipe. Socket and
@@ -165,7 +184,7 @@ function probe_result(result, options, candidate, repetition, status, timed_out,
     let success = status == 0 && result?.success === true && !timed_out;
     let metrics = {};
     for (let key in [ "protocol", "latency_ms", "duration_ms", "bytes", "throughput_bps", "status", "tls_version",
-        "error_kind", "stage", "selected_strategy", "server_name", "http_host", "redirect_url" ])
+        "error_kind", "stage", "selected_strategy", "server_name", "http_host", "redirect_url", "verified", "verification" ])
         if (result?.[key] != null) metrics[key] = result[key];
     let effective = options;
     if (success && options.auto_tune === true) {
@@ -175,7 +194,8 @@ function probe_result(result, options, candidate, repetition, status, timed_out,
         let fields = features.desync_capabilities().schema.properties;
         for (let key, value in result.outbound)
             if (key in fields) effective[key] = value;
-        effective.preset = "custom";
+        if (type(effective.profiles) == "array") delete effective.preset;
+        else effective.preset = "custom";
         effective.auto_tune = false;
         delete effective.adaptive;
         delete effective.strategy;
@@ -317,7 +337,9 @@ function apply_custom(request, session) {
     let options = { ...strategy.options({ desync_options: sprintf("%J", request.options) }), auto_tune: false };
     delete options.adaptive;
     delete options.strategy;
-    options = { ...strategy.check_core(options), preset: "custom", auto_tune: false };
+    options = { ...strategy.check_core(options), auto_tune: false };
+    if (type(options.profiles) == "array") delete options.preset;
+    else options.preset = "custom";
     strategy.validate(options);
     let bus = require("ubus").connect();
     if (bus == null) die("Cannot connect to UCI");
@@ -339,6 +361,7 @@ function dispatch(method, payload, session) {
         else if (method == "desync_validate") result = validate_strategy(request);
         else if (method == "desync_diagnostics") result = diagnostics(request);
         else if (method == "desync_clear_cache") result = clear_cache(request);
+        else if (method == "desync_control") result = control(request);
         else if (method == "desync_tune_start") result = start(request);
         else if (method == "desync_tune_progress") result = progress(request.id);
         else if (method == "desync_tune_cancel") result = cancel(request.id);
@@ -410,6 +433,7 @@ function worker(id) {
             for (let candidate in job.candidates) push(argv, "--candidate", sprintf("%J", candidate));
         }
         else push(argv, "--options", options_file);
+        if (job.verify_bytes > 0) push(argv, "--verify-bytes", "" + job.verify_bytes);
         if (job.sni != null && job.sni != "") push(argv, "--sni", job.sni);
         if (job.http_host != null && job.http_host != "") push(argv, "--http-host", job.http_host);
         if (job.bind_interface != "") push(argv, "--interface", job.bind_interface);

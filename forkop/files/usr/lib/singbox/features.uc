@@ -142,6 +142,12 @@ function desync_capabilities_supported(caps) {
             if (type(value[key]) != "object" || type(value[key].supported) != "bool" || type(value[key].requirements) != "string") return false;
         return true;
     }
+    if (type(caps) == "object" && caps.capability == "forkop-desync-v2" &&
+        caps.version === 2 && caps.editor_version === 2 && caps.supported === true &&
+        caps.active_api == "/desync" && names(caps.presets) && names(caps.protocols) &&
+        type(caps.platform) == "string" && match(caps.platform, /^[a-z0-9]+$/) != null &&
+        caps.schema?.type == "object" && type(caps.schema.properties) == "object" &&
+        caps.schema.properties.profiles != null && caps.schema.additionalProperties === false) return true;
     return type(caps) == "object" && caps.capability == "forkop-desync-v1" &&
         caps.version === 1 && caps.editor_version === 1 && caps.supported === true &&
         type(caps.platform) == "string" && match(caps.platform, /^[a-z0-9]+$/) != null &&
@@ -161,7 +167,7 @@ function desync_description() {
     let result = exec.capture([ paths.binary, "desync", "describe" ]), value = null;
     if (result.status == 0) {
         try { value = json(result.stdout); } catch (e) {}
-        if (type(value) != "object" || value.version !== 1 || type(value.presets) != "array" ||
+        if (type(value) != "object" || value.version !== caps.editor_version || type(value.presets) != "array" ||
             length(value.presets) != length(caps.presets)) return null;
         let seen = {};
         for (let entry in value.presets) {

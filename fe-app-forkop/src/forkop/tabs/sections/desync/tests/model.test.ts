@@ -169,3 +169,21 @@ describe('runtime strategy schema and interchange', () => {
     expect(() => importDesync('[]', support)).toThrow();
   });
 });
+
+it('keeps v2 raw strategy strings opaque while rejecting removed JSON fields', async () => {
+  const { desyncV2Support } = await import(
+    '../../../../../../tests/lib/desync.js'
+  );
+  expect(importDesync('preset=split auto_tune=false', desyncV2Support)).toEqual(
+    { strategy: 'preset=split auto_tune=false' },
+  );
+  expect(() => importDesync('{"mode":"split"}', desyncV2Support)).toThrow(
+    'mode',
+  );
+  expect(
+    validateDesync(
+      { profiles: [], auto_tune: false, socket: { wscale: 0 } },
+      desyncV2Support,
+    ),
+  ).toBe(true);
+});

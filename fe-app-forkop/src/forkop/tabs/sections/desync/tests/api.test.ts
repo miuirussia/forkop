@@ -5,6 +5,8 @@ import { desyncApi } from '../api';
 import { validateDesync } from '../model';
 
 import {
+  desyncV2Capabilities as V2,
+  desyncV2Editor as EDITOR_V2,
   desyncCapabilities as CORE,
   desyncEditor as EDITOR,
   desyncContract as CONTRACT,
@@ -361,5 +363,44 @@ describe('authenticated desync API', () => {
       data: { success: false, message: 'wscale requires pre-SYN hook' },
     });
     await expect(desyncApi.clear('s1')).rejects.toThrow('pre-SYN hook');
+  });
+});
+
+describe('Desync v2 editor contract', () => {
+  it('accepts real v2 capabilities without legacy mode tables', async () => {
+    vi.mocked(callUbus).mockResolvedValue({
+      success: true,
+      data: {
+        success: true,
+        available: true,
+        capabilities: V2,
+        editor: EDITOR_V2,
+      },
+    });
+    const caps = await desyncApi.capabilities();
+    expect(caps.supported).toBe(true);
+    expect(caps.editor_version).toBe(2);
+    expect(caps.parameters).toContain('profiles');
+    expect(caps.stage_parameters?.split).not.toContain('blob');
+  });
+  it('freezes explicit programs without the removed custom preset', async () => {
+    vi.mocked(callUbus).mockResolvedValue({
+      success: true,
+      data: {
+        success: true,
+        options: {
+          preset: 'split',
+          profiles: [],
+          auto_tune: true,
+          adaptive: { udp: false },
+          socket: { wscale: 0 },
+        },
+      },
+    });
+    expect(await desyncApi.custom({ preset: 'split' })).toEqual({
+      profiles: [],
+      auto_tune: false,
+      socket: { wscale: 0 },
+    });
   });
 });

@@ -232,7 +232,7 @@ t.test("the r23 core refuses legacy Forkop while a joint r8/r23 upgrade is compa
         let legacy = version == "2.1.2-r7";
         let result = shell(`
 RESULT_FORKOP=` + version + `
-RESULT_CORE=1.14.4-r23 C_VERSION=1.14.4-r23 C_FORKOP_MIN=2.1.2-r8 F_CORE_MIN=1.14.4-r23
+RESULT_CORE=1.14.4-r29 C_VERSION=1.14.4-r29 C_FORKOP_MIN=2.1.2-r8 F_CORE_MIN=1.14.4-r29
 older() { [ "$1" = 2.1.2-r7 ] && [ "$2" = 2.1.2-r8 ]; }
 fail() { echo "$2"; exit "$1"; }
 check_compatible

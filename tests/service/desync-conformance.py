@@ -65,6 +65,32 @@ def main():
             # Durations use the core's spelling; explicit false/zero fields survive.
             assert uci.returncode == 0 and json.loads(uci.stdout) == json.loads(imported.stdout), (value, uci.stdout, uci.stderr)
 
+    if capabilities.get("editor_version") == 2:
+        editor = json.loads(cli("describe").stdout)
+        assert editor["version"] == 2
+        for entry in editor["presets"]:
+            accepted({"preset": entry["name"]})
+            canonical = json.loads(cli("check", {"preset": entry["name"]}).stdout)
+            assert canonical == entry["options"], entry["name"]
+        for options in [
+            {"profiles": [], "auto_tune": False},
+            {"profiles": [{"network": "tcp", "stages": [{"kind": "split", "pos": "1,midsld"}]}], "auto_tune": False, "socket": {"wscale": 0}},
+            {"preset": "auto", "adaptive": {"udp": False, "quic_fallback": False, "relearn": False, "verify_bytes": 1024}},
+            {"profiles": [{"network": "udp", "payload": ["quic_initial"], "stages": [{"kind": "fake", "blob": "quic_initial_v2", "repeats": 2}]}], "auto_tune": False},
+        ]:
+            accepted(options)
+        for options in [{"mode": "split"}, {"preset": "custom"}, {"profiles": [{"network": "tcp", "stages": []}]}, {"socket": {"wscale": 15}}, {"adaptive": {"verify_bytes": 1}}, {"routing_mark": 1}]:
+            assert cli("check", options).returncode != 0, options
+            assert uci_roundtrip(options).returncode != 0, options
+        for text in ['preset=split auto_tune=false', json.dumps({"strategy": "preset=split auto_tune=true", "auto_tune": False})]:
+            source = ('let service=require("service.desync"); print(sprintf("%J",service.dispatch("desync_validate",' + json.dumps(json.dumps({"source": text})) + ')));')
+            response = ucode(source, service=True)
+            assert response.returncode == 0, response.stderr
+            result = json.loads(response.stdout)
+            assert result["success"] and result["options"]["auto_tune"] is False, result
+        print(f"PASS v2: {len(editor['presets'])} actual presets, explicit direct programs, TCP/UDP stages, socket zero, independent learning, bounds and raw imports")
+        return
+
     fooling = json.loads((ROOT / "tests/fixtures/desync_fooling.json").read_text())
     for token in fooling["accepted"]:
         accepted({"preset": "custom", "mode": "fake_split", "fooling": token,

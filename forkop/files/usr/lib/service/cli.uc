@@ -134,6 +134,7 @@ const COMMANDS = {
     desync_tune_progress: { args: 1, help: "Read Desync probe progress", run: desync_reply("desync_tune_progress") },
     desync_tune_cancel: { args: 1, help: "Cancel a Desync probe job", run: desync_reply("desync_tune_cancel") },
     desync_apply_custom: { args: 1, help: "Stage a custom Desync strategy in the caller UCI session", run: desync_reply("desync_apply_custom") },
+    desync_control: { args: 1, help: "Control Desync learning for a saved section", run: desync_reply("desync_control") },
     desync_clear_cache: { args: 1, help: "Clear Desync learning through the running core", run: desync_reply("desync_clear_cache") },
     desync_tune_worker: { args: 1, run: (args) => { require("service.desync").worker(args[0]); return 0; } },
     start: { help: "Start Forkop service", run: init_script("start") },

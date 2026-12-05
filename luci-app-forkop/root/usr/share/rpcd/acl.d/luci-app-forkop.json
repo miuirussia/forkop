@@ -60,6 +60,7 @@
           "desync_tune_cancel",
           "desync_apply_custom",
           "desync_clear_cache",
+          "desync_control",
           "import_config"
         ]
       },

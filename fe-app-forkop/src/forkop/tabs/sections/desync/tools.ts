@@ -59,7 +59,7 @@ export function renderDesyncTools(
   const candidates = E('textarea', {
     rows: 4,
     class: 'cbi-input-textarea',
-    placeholder: '[{"preset":"split"},{"preset":"fake_split"}]',
+    placeholder: '[{"preset":"split"},{"preset":"flowseal-general"}]',
   });
   const probeMode = E('select', {}, [
     E('option', { value: 'single' }, _('Fixed strategies')),
@@ -168,6 +168,7 @@ export function renderDesyncTools(
   const repetitions = numeric('2', '1', String(repetitionLimit));
   const budget = numeric('60', '1', '120');
   const bytes = numeric('65536', '1024', '1048576');
+  const verifyBytes = numeric('0', '0', '1048576');
   const status = E('p', {
     role: 'status',
     'aria-live': 'polite',
@@ -367,6 +368,8 @@ export function renderDesyncTools(
             ? item.options.preset
             : item.options.mode || 'custom',
         );
+        const verified =
+          item.verification === 'connectivity' ? undefined : item.verified;
         return E('li', { class: 'fkp-desync__result' }, [
           E(
             'h5',
@@ -407,6 +410,15 @@ export function renderDesyncTools(
                 ),
               ),
               measurement(_('Speed'), metric(item.throughput_bps, ' B/s')),
+              ...(item.verified !== undefined
+                ? [
+                    measurement(
+                      _('Verified delivery'),
+                      check(verified),
+                      verified === false,
+                    ),
+                  ]
+                : []),
               ...(item.selected_strategy
                 ? [measurement(_('Selected strategy'), item.selected_strategy)]
                 : []),
@@ -539,6 +551,18 @@ export function renderDesyncTools(
               return;
             }
           }
+          if (
+            capabilities.probe_modes?.includes('transfer') &&
+            (!verifyBytes.checkValidity() ||
+              !verifyBytes.value ||
+              +verifyBytes.value > +bytes.value ||
+              (protocol.value === 'quic' && +verifyBytes.value > 0))
+          )
+            throw new Error(
+              _(
+                'Transfer verification must fit the download limit and requires TCP.',
+              ),
+            );
           pending = true;
           start.disabled = true;
           status.setAttribute('class', '');
@@ -554,6 +578,9 @@ export function renderDesyncTools(
                 repetitions: +repetitions.value,
                 max_duration: +budget.value,
                 max_bytes: +bytes.value,
+                ...(+verifyBytes.value > 0
+                  ? { verify_bytes: +verifyBytes.value }
+                  : {}),
                 ...(probeMode.value !== 'single'
                   ? { probe_mode: probeMode.value as 'adaptive' | 'sweep' }
                   : {}),
@@ -641,6 +668,14 @@ export function renderDesyncTools(
         field(_('Repetitions'), repetitions),
         field(_('Total time limit (seconds)'), budget),
         field(_('Download limit (bytes)'), bytes),
+        ...(capabilities.probe_modes?.includes('transfer')
+          ? [
+              field(
+                _('Verify response body (bytes, 0 checks connectivity)'),
+                verifyBytes,
+              ),
+            ]
+          : []),
       ]),
       E(
         'p',

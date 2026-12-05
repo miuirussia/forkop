@@ -10460,7 +10460,9 @@ function checkSchema(value, node, root, path, incomplete, depth = 0) {
 function fields(options, capabilities, incomplete = false) {
   if (capabilities?.schema)
     checkSchema(
-      options,
+      capabilities.editor_version === 2 && typeof options.strategy === "string" ? Object.fromEntries(
+        Object.entries(options).filter(([key]) => key !== "strategy")
+      ) : options,
       capabilities.schema,
       capabilities.schema,
       "strategy",
@@ -10489,6 +10491,7 @@ function customDesync(effective) {
   };
   delete fixed.adaptive;
   delete fixed.strategy;
+  if (Array.isArray(fixed.profiles)) delete fixed.preset;
   return fixed;
 }
 function validateDesync(options, capabilities) {
@@ -10527,6 +10530,8 @@ function matrix(value, expected) {
   });
 }
 function currentCapabilities(core) {
+  if (object(core) && core.capability === "forkop-desync-v2" && core.version === 2 && core.editor_version === 2 && core.supported === true && typeof core.platform === "string" && /^[a-z0-9]+$/.test(core.platform) && core.active_api === "/desync" && names(core.presets) && names(core.protocols) && object(core.schema) && core.schema.type === "object" && object(core.schema.properties) && core.schema.properties.profiles && core.schema.additionalProperties === false)
+    return true;
   return object(core) && core.capability === "forkop-desync-v1" && core.version === 1 && core.editor_version === 1 && core.supported === true && typeof core.platform === "string" && /^[a-z0-9]+$/.test(core.platform) && core.active_api === "/desync" && names(core.modes) && names(core.presets) && names(core.protocols) && (core.probe_modes === void 0 || names(core.probe_modes)) && object(core.schema) && core.schema.type === "object" && object(core.schema.properties) && Object.keys(core.schema.properties).length > 0 && core.schema.additionalProperties === false && matrix(core.parameters, Object.keys(core.schema.properties)) && matrix(core.mode_support, core.modes);
 }
 async function desyncRequest(method, payload = {}) {
@@ -10546,12 +10551,12 @@ var desyncApi = {
   capabilities: async () => {
     const reply = await desyncRequest("desync_capabilities");
     const core = reply.capabilities;
-    if (!reply.available || !core || !currentCapabilities(core) || reply.editor?.version !== 1 || !Array.isArray(reply.editor.presets))
+    if (!reply.available || !core || !currentCapabilities(core) || reply.editor?.version !== core.editor_version || !Array.isArray(reply.editor.presets))
       return {
         supported: false,
         reason: reply.reason || _("The installed core does not support Desync")
       };
-    const matrix2 = core.parameters;
+    const matrix2 = core.parameters || {};
     const unsupported = Object.fromEntries(
       Object.entries(matrix2).filter(([, value]) => value.supported === false).map(([key, value]) => [
         key,
@@ -10562,7 +10567,7 @@ var desyncApi = {
       Object.entries(matrix2).filter(([, value]) => value.requirements).map(([key, value]) => [key, value.requirements])
     );
     const unsupportedModes = Object.fromEntries(
-      Object.entries(core.mode_support).filter(([, value]) => value.supported === false).map(([key, value]) => [
+      Object.entries(core.mode_support || {}).filter(([, value]) => value.supported === false).map(([key, value]) => [
         key,
         value.requirements || _("Unsupported by the installed core")
       ])
@@ -10570,7 +10575,7 @@ var desyncApi = {
     return {
       ...core,
       probe_limits: reply.limits,
-      parameters: Object.keys(matrix2),
+      parameters: Object.keys(core.schema.properties || {}),
       preset_descriptions: reply.editor.presets,
       unsupported,
       requirements,
@@ -10601,142 +10606,18 @@ var desyncApi = {
     );
     return response.diagnostics;
   },
+  control: (section2, action, network2, host, strategy = "") => desyncRequest("desync_control", {
+    section: section2,
+    action,
+    network: network2,
+    host,
+    strategy
+  }),
   clear: (section2) => desyncRequest("desync_clear_cache", { section: section2 }),
   start: (request) => desyncRequest("desync_tune_start", request),
   progress: (id) => desyncRequest("desync_tune_progress", { id }),
   cancel: (id) => desyncRequest("desync_tune_cancel", { id })
 };
-
-// src/forkop/tabs/sections/desync/diagnostics.ts
-function measurement(label, value, className = "") {
-  return textE("div", {}, [
-    textE("dt", {}, label),
-    textE("dd", { class: className }, value)
-  ]);
-}
-function updatedTime(value) {
-  if (!value) return textE("span", {}, "\u2014");
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return textE("span", {}, value);
-  return textE(
-    "time",
-    { dateTime: value, title: value },
-    date.toLocaleString(pageLanguage(), {
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit"
-    })
-  );
-}
-function renderDesyncDiagnostics(snapshot) {
-  const outbounds = Object.entries(snapshot.outbounds || {});
-  if (!outbounds.length)
-    return textE(
-      "p",
-      { class: "fkp-desync__diagnostic-empty" },
-      _("No active Desync outbound. Save and apply the section first.")
-    );
-  return textE(
-    "div",
-    { class: "fkp-desync__diagnostics" },
-    outbounds.map(([name, value]) => {
-      const entries = Object.entries(value.entries || {});
-      return textE("section", { class: "fkp-desync__outbound" }, [
-        textE("h4", { class: "fkp-desync__heading" }, name),
-        textE("dl", { class: "fkp-desync__metrics fkp-desync__overview" }, [
-          measurement(
-            _("Current strategy"),
-            value.current || _("No observations yet")
-          ),
-          measurement(_("Switch reason"), value.reason || "\u2014"),
-          measurement(_("Active probes"), String(value.active ?? 0)),
-          measurement(
-            _("Learned destinations"),
-            String(value.entry_count ?? entries.length)
-          )
-        ]),
-        ...value.entries_truncated ? [
-          textE(
-            "p",
-            {},
-            _(
-              "Only recent destinations are shown. The full history remains in the core cache."
-            )
-          )
-        ] : [],
-        textE(
-          "ul",
-          { class: "fkp-desync__result-list" },
-          entries.map(
-            ([destination, entry]) => textE("li", { class: "fkp-desync__result fkp-desync__destination" }, [
-              textE(
-                "dl",
-                { class: "fkp-desync__metrics fkp-desync__destination-header" },
-                [
-                  measurement(_("Destination"), destination),
-                  measurement(_("Updated"), updatedTime(entry.updated))
-                ]
-              ),
-              textE(
-                "ul",
-                { class: "fkp-desync__strategies" },
-                Object.entries(entry.strategies || {}).map(
-                  ([strategy, score]) => textE("li", { class: "fkp-desync__strategy" }, [
-                    textE(
-                      "dl",
-                      {
-                        class: "fkp-desync__metrics fkp-desync__strategy-metrics"
-                      },
-                      [
-                        measurement(_("Strategy"), strategy),
-                        measurement(
-                          _("Success"),
-                          String(score.success ?? 0),
-                          (score.success ?? 0) > 0 ? "fkp-desync__success" : ""
-                        ),
-                        measurement(
-                          _("Failed"),
-                          String(score.failure ?? 0),
-                          (score.failure ?? 0) > 0 ? "fkp-desync__failure" : ""
-                        ),
-                        measurement(
-                          _("Latency"),
-                          score.latency_ms === void 0 ? "\u2014" : `${Math.round(score.latency_ms * 100) / 100} ms`
-                        )
-                      ]
-                    ),
-                    textE(
-                      "dl",
-                      {
-                        class: "fkp-desync__metrics fkp-desync__strategy-reason"
-                      },
-                      [
-                        measurement(
-                          _("Switch reason"),
-                          score.last_reason || "\u2014"
-                        )
-                      ]
-                    )
-                  ])
-                )
-              )
-            ])
-          )
-        ),
-        ...!entries.length ? [
-          textE(
-            "p",
-            { class: "fkp-desync__diagnostic-empty" },
-            _("No observations yet")
-          )
-        ] : []
-      ]);
-    })
-  );
-}
 
 // src/forkop/tabs/sections/desync/ui.ts
 function desyncField(label, control) {
@@ -10828,6 +10709,255 @@ function desyncTabs(id, tabs) {
   ]);
 }
 
+// src/forkop/tabs/sections/desync/diagnostics.ts
+function measurement(label, value, className = "") {
+  return textE("div", {}, [
+    textE("dt", {}, label),
+    textE("dd", { class: className }, value)
+  ]);
+}
+function updatedTime(value) {
+  if (!value) return textE("span", {}, "\u2014");
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return textE("span", {}, value);
+  return textE(
+    "time",
+    { dateTime: value, title: value },
+    date.toLocaleString(pageLanguage(), {
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit"
+    })
+  );
+}
+function controls(value, network2, control) {
+  const host = textE("input", {
+    type: "text",
+    class: "cbi-input-text",
+    placeholder: "example.org:443"
+  });
+  const strategy = textE("select", { class: "cbi-input-select" }, [
+    textE("option", { value: "" }, _("Select a strategy")),
+    ...Object.entries(value.candidates || {}).map(
+      ([id, candidate]) => textE("option", { value: id }, candidate.name || id)
+    )
+  ]);
+  const status = textE("p", { role: "status" });
+  const error = textE("p", { role: "alert", class: "fkp-desync__error" });
+  const labels = {
+    pin: _("Pin strategy"),
+    unpin: _("Resume automatic selection"),
+    relearn: _("Relearn destination"),
+    unban: _("Clear temporary bans"),
+    forget: _("Forget destination")
+  };
+  const buttons = Object.entries(labels).map(
+    ([action, label]) => textE(
+      "button",
+      {
+        type: "button",
+        class: "btn cbi-button",
+        click: async () => {
+          error.textContent = "";
+          if (!host.value.trim() || action === "pin" && !strategy.value) {
+            error.textContent = !host.value.trim() ? _("Enter a destination host and port") : _("Select a strategy");
+            (!host.value.trim() ? host : strategy).focus();
+            return;
+          }
+          buttons.forEach((button) => {
+            button.disabled = true;
+          });
+          status.textContent = _("Updating learning\u2026");
+          try {
+            await control(
+              action,
+              network2,
+              host.value.trim(),
+              action === "pin" ? strategy.value : ""
+            );
+            status.textContent = _("Learning updated");
+          } catch (reason) {
+            error.textContent = reason instanceof Error ? reason.message : String(reason);
+            status.textContent = "";
+          } finally {
+            buttons.forEach((button) => {
+              button.disabled = false;
+            });
+          }
+        }
+      },
+      label
+    )
+  );
+  return desyncPanel(_("Manage learned destinations"), [
+    textE(
+      "p",
+      {},
+      _(
+        "Changes affect the running core immediately. Forget removes learning for this destination; other destinations are kept."
+      )
+    ),
+    textE("div", { class: "fkp-desync__fields" }, [
+      desyncField(_("Destination"), host),
+      desyncField(_("Strategy"), strategy)
+    ]),
+    desyncActions(buttons),
+    status,
+    error
+  ]);
+}
+function renderDesyncDiagnostics(snapshot, control) {
+  const outbounds = Object.entries(snapshot.outbounds || {});
+  if (!outbounds.length)
+    return textE(
+      "p",
+      { class: "fkp-desync__diagnostic-empty" },
+      _("No active Desync outbound. Save and apply the section first.")
+    );
+  return textE(
+    "div",
+    { class: "fkp-desync__diagnostics" },
+    outbounds.map(([name, value]) => {
+      const entries = Object.entries(value.entries || {});
+      return textE("section", { class: "fkp-desync__outbound" }, [
+        textE("h4", { class: "fkp-desync__heading" }, name),
+        ...value.persistence_error ? [
+          textE(
+            "p",
+            { role: "alert", class: "fkp-desync__error" },
+            value.persistence_error
+          )
+        ] : [],
+        textE("dl", { class: "fkp-desync__metrics fkp-desync__overview" }, [
+          measurement(
+            _("Current strategy"),
+            value.current || _("No observations yet")
+          ),
+          measurement(_("Switch reason"), value.reason || "\u2014"),
+          measurement(_("Active probes"), String(value.active ?? 0)),
+          measurement(
+            _("Learned destinations"),
+            String(value.entry_count ?? entries.length)
+          )
+        ]),
+        ...value.entries_truncated ? [
+          textE(
+            "p",
+            {},
+            _(
+              "Only recent destinations are shown. The full history remains in the core cache."
+            )
+          )
+        ] : [],
+        textE(
+          "ul",
+          { class: "fkp-desync__result-list" },
+          entries.map(
+            ([destination, entry]) => textE("li", { class: "fkp-desync__result fkp-desync__destination" }, [
+              textE(
+                "dl",
+                { class: "fkp-desync__metrics fkp-desync__destination-header" },
+                [
+                  measurement(_("Destination"), destination),
+                  measurement(_("Updated"), updatedTime(entry.updated)),
+                  ...entry.pinned ? [measurement(_("Pinned strategy"), entry.pinned)] : []
+                ]
+              ),
+              textE(
+                "ul",
+                { class: "fkp-desync__strategies" },
+                Object.entries(entry.strategies || {}).map(
+                  ([strategy, score]) => textE("li", { class: "fkp-desync__strategy" }, [
+                    textE(
+                      "dl",
+                      {
+                        class: "fkp-desync__metrics fkp-desync__strategy-metrics"
+                      },
+                      [
+                        measurement(_("Strategy"), strategy),
+                        measurement(
+                          _("Success"),
+                          String(score.success ?? 0),
+                          (score.success ?? 0) > 0 ? "fkp-desync__success" : ""
+                        ),
+                        measurement(
+                          _("Failed"),
+                          String(score.failure ?? 0),
+                          (score.failure ?? 0) > 0 ? "fkp-desync__failure" : ""
+                        ),
+                        ...score.handshakes !== void 0 ? [
+                          measurement(
+                            _("Handshakes"),
+                            String(score.handshakes)
+                          )
+                        ] : [],
+                        ...score.verified !== void 0 ? [
+                          measurement(
+                            _("Verified deliveries"),
+                            String(score.verified)
+                          )
+                        ] : [],
+                        ...score.suspected ? [
+                          measurement(
+                            _("Suspected failures"),
+                            String(score.suspected),
+                            "fkp-desync__failure"
+                          )
+                        ] : [],
+                        ...score.banned_until && new Date(score.banned_until).getTime() > Date.now() ? [
+                          measurement(
+                            _("Banned until"),
+                            updatedTime(score.banned_until)
+                          )
+                        ] : [],
+                        measurement(
+                          _("Latency"),
+                          score.latency_ms === void 0 ? "\u2014" : `${Math.round(score.latency_ms * 100) / 100} ms`
+                        )
+                      ]
+                    ),
+                    textE(
+                      "dl",
+                      {
+                        class: "fkp-desync__metrics fkp-desync__strategy-reason"
+                      },
+                      [
+                        measurement(
+                          _("Switch reason"),
+                          score.last_reason || "\u2014"
+                        )
+                      ]
+                    )
+                  ])
+                )
+              )
+            ])
+          )
+        ),
+        ...!entries.length ? [
+          textE(
+            "p",
+            { class: "fkp-desync__diagnostic-empty" },
+            _("No observations yet")
+          )
+        ] : [],
+        ...control ? [controls(value, "tcp", control)] : [],
+        ...value.udp ? [
+          desyncPanel(_("UDP learning"), [
+            renderDesyncDiagnostics({
+              outbounds: { UDP: { ...value.udp, udp: void 0 } }
+            }),
+            ...control ? [controls(value.udp, "udp", control)] : []
+          ])
+        ] : []
+      ]);
+    })
+  );
+}
+
 // src/forkop/tabs/dashboard/desync.ts
 function showDesyncDetailsModal(section2, name) {
   const error = textE("p", { role: "alert", class: "fkp-desync__error" });
@@ -10878,7 +11008,21 @@ function showDesyncDetailsModal(section2, name) {
     try {
       if (clearLearning) await desyncApi.clear(section2);
       const snapshot = await desyncApi.diagnostics(section2);
-      learning.replaceChildren(renderDesyncDiagnostics(snapshot));
+      learning.replaceChildren(
+        renderDesyncDiagnostics(
+          snapshot,
+          snapshot.capability === "forkop-desync-v2" ? async (action, network2, host, strategy) => {
+            await desyncApi.control(
+              section2,
+              action,
+              network2,
+              host,
+              strategy
+            );
+            void load();
+          } : void 0
+        )
+      );
       json.textContent = JSON.stringify(snapshot, null, 2);
       raw.hidden = false;
       status.textContent = clearLearning ? _("Learning results cleared") : "";
@@ -14667,7 +14811,7 @@ function renderDiagnosticAvailableActionsWidget() {
     localPending: getLocalPendingServiceOperation(diagnosticsActions)
   });
   const stateKnown = !serviceState.loading || serviceState.failed;
-  const controls = getServiceControlsPresentation({
+  const controls2 = getServiceControlsPresentation({
     running: forkopRunning,
     operation,
     known: stateKnown
@@ -14680,9 +14824,9 @@ function renderDiagnosticAvailableActionsWidget() {
   });
   const container = document.getElementById("fkp_diagnostic-page-actions");
   const renderedActions = renderAvailableActions({
-    restart: { ...controls.restart, onClick: handleRestart },
-    start: { ...controls.start, onClick: handleStart },
-    stop: { ...controls.stop, onClick: handleStop },
+    restart: { ...controls2.restart, onClick: handleRestart },
+    start: { ...controls2.start, onClick: handleStart },
+    stop: { ...controls2.stop, onClick: handleStop },
     enable: { ...autostart.enable, onClick: handleEnable },
     disable: { ...autostart.disable, onClick: handleDisable }
   });
@@ -17967,6 +18111,33 @@ var DesyncStyles = `
     display: none !important;
 }
 
+.fkp-desync__program {
+    display: grid;
+    gap: 16px;
+}
+
+.fkp-desync .fkp-desync__stages {
+    margin: 20px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.fkp-desync__stage {
+    margin: 0 0 16px;
+    padding: 16px 0 0;
+    border-top: 1px solid var(--border-color-low, #8886);
+    list-style: none;
+}
+
+.fkp-desync .fkp-desync__field > :is(input, select) {
+    min-height: 44px;
+}
+
+.fkp-desync :is(button, input, select, textarea):focus-visible {
+    outline: 2px solid var(--primary-color-medium, #0075db);
+    outline-offset: 2px;
+}
+
 .fkp-desync__catalogue {
     max-height: 24rem;
     overflow-y: auto;
@@ -20352,6 +20523,323 @@ function mountTabOption(section2, key, tab) {
   o.cfgvalue = () => mountTab(key, tab.render, tab.initController);
 }
 
+// src/forkop/tabs/sections/desync/program.ts
+var nextSuggestionId = 0;
+function createProgramEditor(capabilities, read, write2, report2, draft2) {
+  const root = textE("div", { class: "fkp-desync__program" });
+  const schema = capabilities.schema;
+  let signature = "";
+  let ownChange = false;
+  const invalid = /* @__PURE__ */ new Set();
+  const label = (key) => ({
+    name: _("Profile name"),
+    network: _("Transport"),
+    ports: _("Destination ports"),
+    payload: _("Payload types"),
+    out_range: _("Outgoing packet range"),
+    kind: _("Operation"),
+    pos: _("Split positions"),
+    blob: _("Fake payload"),
+    repeats: _("Fake packet repetitions"),
+    delay: _("Delay (for example 100ms)"),
+    ip_ttl: _("Fake packet TTL"),
+    ip_autottl: _("Automatic TTL"),
+    tls_mod: _("TLS modifications"),
+    host: _("Fake HTTP Host"),
+    ip_fragment: _("IP fragment size"),
+    ipv6_ext: _("IPv6 extension")
+  })[key] || key;
+  function button(text8, action, disabled = false) {
+    return textE(
+      "button",
+      {
+        type: "button",
+        class: "btn cbi-button",
+        disabled: disabled ? true : null,
+        click: action
+      },
+      text8
+    );
+  }
+  function change(action, rebuild = false) {
+    try {
+      if (rebuild && invalid.size)
+        throw new Error(
+          _("Correct invalid fields before changing profile structure")
+        );
+      const options = read();
+      if (!Array.isArray(options.profiles)) return;
+      action(options.profiles);
+      ownChange = true;
+      write2(options);
+      ownChange = false;
+      if (rebuild) {
+        signature = "";
+        sync(options);
+      }
+    } catch (reason) {
+      report2(reason);
+    } finally {
+      ownChange = false;
+    }
+  }
+  function fields2(value, definition, path, update, primary) {
+    definition = resolveSchema(definition, schema);
+    const main = [], advanced = [];
+    for (const [key, unresolved] of Object.entries(
+      definition.properties || {}
+    )) {
+      if (key === "stages") continue;
+      const allowed = typeof value.kind === "string" ? capabilities.stage_parameters?.[value.kind] : void 0;
+      if (allowed && !allowed.includes(key) && value[key] === void 0)
+        continue;
+      const node = resolveSchema(unresolved, schema);
+      const array = node.type === "array";
+      const json = node.type === "object" || array && resolveSchema(node.items || {}, schema).type !== "string";
+      const choices = node.enum?.map(String) || (node.type === "boolean" ? ["true", "false"] : void 0);
+      const control = choices ? textE("select", { class: "cbi-input-select" }, [
+        ...!definition.required?.includes(key) ? [textE("option", { value: "" }, _("Core defaults"))] : [],
+        ...choices.map(
+          (choice) => textE(
+            "option",
+            { value: choice },
+            choice === "true" ? _("Enabled") : choice === "false" ? _("Disabled") : choice
+          )
+        )
+      ]) : textE("input", {
+        type: node.type === "integer" || node.type === "number" ? "number" : "text",
+        class: "cbi-input-text"
+      });
+      const fieldPath = `${path}.${key}`;
+      const error = textE("small", { role: "alert", class: "fkp-desync__error" });
+      control.value = value[key] === void 0 ? "" : array && !json ? value[key].join(", ") : json ? JSON.stringify(value[key]) : String(value[key]);
+      control.setAttribute("aria-label", label(key));
+      if (node.minimum !== void 0)
+        control.setAttribute("min", String(node.minimum));
+      if (node.maximum !== void 0)
+        control.setAttribute("max", String(node.maximum));
+      if (array)
+        control.setAttribute("placeholder", _("Comma-separated values"));
+      const updateControl = () => {
+        try {
+          if ((node.type === "integer" || node.type === "number") && control.validity?.badInput)
+            throw new Error(_("Value is outside the supported range"));
+          const text8 = control.value.trim();
+          const remove = text8 === "" && !definition.required?.includes(key);
+          if (!remove && (node.type === "integer" || node.type === "number") && (!text8 || !Number.isFinite(Number(text8)) || node.type === "integer" && !Number.isInteger(Number(text8)) || node.minimum !== void 0 && Number(text8) < node.minimum || node.maximum !== void 0 && Number(text8) > node.maximum))
+            throw new Error(_("Value is outside the supported range"));
+          const next = remove ? void 0 : json ? JSON.parse(text8) : array ? text8.split(",").map((item) => item.trim()).filter(Boolean) : node.type === "boolean" ? text8 === "true" : node.type === "integer" || node.type === "number" ? Number(text8) : text8;
+          invalid.delete(fieldPath);
+          draft2(fieldPath);
+          update(key, next, remove);
+          error.textContent = "";
+          control.setAttribute("aria-invalid", "false");
+        } catch (reason) {
+          const message2 = reason instanceof Error ? reason.message : String(reason);
+          invalid.add(fieldPath);
+          draft2(fieldPath, `${fieldPath}: ${message2}`);
+          error.textContent = message2;
+          control.setAttribute("aria-invalid", "true");
+        }
+      };
+      if (!choices) control.addEventListener("input", updateControl);
+      control.addEventListener("change", updateControl);
+      const field2 = desyncField(label(key), control);
+      field2.append(error);
+      if (["blob", "pattern", "seqovl_pattern"].includes(key) && capabilities.blobs?.length) {
+        const id = `desync-blob-${++nextSuggestionId}`;
+        control.setAttribute("list", id);
+        field2.append(
+          textE(
+            "datalist",
+            { id },
+            capabilities.blobs.map((name) => textE("option", { value: name }))
+          )
+        );
+      }
+      (primary.includes(key) ? main : advanced).push(field2);
+    }
+    return [
+      textE("div", { class: "fkp-desync__fields" }, main),
+      ...advanced.length ? [
+        desyncPanel(_("Packet modifiers"), [
+          textE("div", { class: "fkp-desync__fields" }, advanced)
+        ])
+      ] : []
+    ];
+  }
+  function sync(options) {
+    const next = JSON.stringify(options.profiles);
+    if (ownChange) {
+      signature = next;
+      return;
+    }
+    if (next === signature) return;
+    signature = next;
+    invalid.clear();
+    if (!Array.isArray(options.profiles)) {
+      root.replaceChildren(
+        textE(
+          "p",
+          {},
+          _(
+            "Profiles are inherited from the selected preset. Choose Custom settings to edit its TCP and UDP stages."
+          )
+        )
+      );
+      return;
+    }
+    const profiles = options.profiles;
+    const profileSchema = resolveSchema(
+      schema.properties.profiles,
+      schema
+    ).items;
+    const stageSchema = resolveSchema(
+      resolveSchema(profileSchema, schema).properties.stages,
+      schema
+    ).items;
+    const cards = profiles.map((profile, index) => {
+      const stages = Array.isArray(profile.stages) ? profile.stages : [];
+      const modifyProfile = (key, value, remove) => change((list3) => {
+        if (remove) delete list3[index][key];
+        else list3[index][key] = value;
+      });
+      const card = textE("section", { class: "fkp-desync__result" }, [
+        textE(
+          "h5",
+          { class: "fkp-desync__result-title" },
+          _("Profile %d").format(index + 1)
+        ),
+        ...fields2(profile, profileSchema, `profiles[${index}]`, modifyProfile, [
+          "name",
+          "network",
+          "ports",
+          "payload",
+          "out_range"
+        ]),
+        textE(
+          "ol",
+          { class: "fkp-desync__stages" },
+          stages.map(
+            (stage, stageIndex) => textE("li", { class: "fkp-desync__stage" }, [
+              textE(
+                "h6",
+                { class: "fkp-desync__heading" },
+                _("Stage %d").format(stageIndex + 1)
+              ),
+              ...fields2(
+                stage,
+                stageSchema,
+                `profiles[${index}].stages[${stageIndex}]`,
+                (key, value, remove) => change((list3) => {
+                  const target2 = list3[index].stages[stageIndex];
+                  if (remove) delete target2[key];
+                  else target2[key] = value;
+                }, key === "kind"),
+                ["kind", "pos", "blob", "repeats"]
+              ),
+              desyncActions([
+                button(
+                  _("Move stage up"),
+                  () => change((list3) => {
+                    const items = list3[index].stages;
+                    [items[stageIndex - 1], items[stageIndex]] = [
+                      items[stageIndex],
+                      items[stageIndex - 1]
+                    ];
+                  }, true),
+                  stageIndex === 0
+                ),
+                button(
+                  _("Remove stage"),
+                  () => change(
+                    (list3) => list3[index].stages.splice(
+                      stageIndex,
+                      1
+                    ),
+                    true
+                  ),
+                  stages.length <= 1
+                )
+              ])
+            ])
+          )
+        ),
+        desyncActions([
+          button(
+            _("Add stage"),
+            () => change((list3) => {
+              const items = list3[index].stages;
+              if (profile.network === "udp")
+                items.push({ kind: "fake", blob: "quic_initial" });
+              else if (items.some(
+                (item) => ["oob", "disoob"].includes(String(item.kind))
+              ))
+                items.unshift({ kind: "tlsrec", pos: "midsld" });
+              else {
+                const terminal = items.findIndex(
+                  (item) => item.kind === "split"
+                );
+                items.splice(terminal < 0 ? items.length : terminal, 0, {
+                  kind: "fake",
+                  blob: "tls_google",
+                  tcp_md5: true
+                });
+              }
+            }, true),
+            stages.length >= 16 || stages.length > 1 && stages.some(
+              (item) => ["oob", "disoob"].includes(String(item.kind))
+            )
+          ),
+          button(
+            _("Move profile up"),
+            () => change((list3) => {
+              [list3[index - 1], list3[index]] = [list3[index], list3[index - 1]];
+            }, true),
+            index === 0
+          ),
+          button(
+            _("Remove profile"),
+            () => change((list3) => list3.splice(index, 1), true)
+          )
+        ])
+      ]);
+      return card;
+    });
+    root.replaceChildren(
+      ...!profiles.length ? [
+        textE(
+          "p",
+          {},
+          _(
+            "No packet transformations. Add a profile to configure TCP or UDP."
+          )
+        )
+      ] : [],
+      ...cards,
+      desyncActions(
+        ["tcp", "udp"].map(
+          (network2) => button(
+            network2 === "tcp" ? _("Add TCP profile") : _("Add UDP profile"),
+            () => change(
+              (list3) => list3.push({
+                network: network2,
+                payload: network2 === "tcp" ? ["tls_client_hello", "http_req"] : ["quic_initial"],
+                stages: [
+                  network2 === "tcp" ? { kind: "split", pos: "midsld" } : { kind: "fake", blob: "quic_initial" }
+                ]
+              }),
+              true
+            ),
+            profiles.length >= 32
+          )
+        )
+      )
+    );
+  }
+  return { root, sync };
+}
+
 // src/forkop/tabs/sections/desync/results.ts
 function summarizeDesyncResults(probes) {
   const groups = /* @__PURE__ */ new Map();
@@ -20396,7 +20884,17 @@ function summarizeDesyncResults(probes) {
 function probeCandidateLimit(capabilities) {
   return Math.max(1, Math.min(32, capabilities.probe_limits?.candidates ?? 8));
 }
-function probeTransportEligible(options, protocol) {
+function probeTransportEligible(options, protocol, target2 = "") {
+  if (Array.isArray(options.profiles))
+    return options.profiles.some((profile) => {
+      if (!profile || typeof profile !== "object") return false;
+      const p = profile;
+      if (p.network !== (protocol === "quic" ? "udp" : "tcp")) return false;
+      const payload = p.payload;
+      return !payload?.length || protocol === "http" && !target2 && payload.includes("http_req") || payload.includes("all") || payload.includes(
+        protocol === "quic" ? "quic_initial" : protocol === "http" && target2.startsWith("http:") ? "http_req" : "tls_client_hello"
+      );
+    });
   if (protocol === "quic")
     return ["auto", "quic"].includes(String(options.udp_mode)) && options.quic_desync !== false;
   return options.mode !== "none" || protocol === "http" && !!options.http_mod;
@@ -20410,7 +20908,7 @@ function probeCandidatePresets(capabilities, protocol, target2, extended = false
       if (["auto", "custom"].includes(entry.name)) continue;
       if (capabilities.unsupported_modes?.[String(entry.options.mode)])
         continue;
-      if (!probeTransportEligible(entry.options, protocol)) continue;
+      if (!probeTransportEligible(entry.options, protocol, target2)) continue;
       if (kind === "http_plain" && (entry.options.mode === "tlsrec" || entry.options.tlsrec_first === true))
         continue;
       if (entry.family !== void 0) {
@@ -20603,7 +21101,7 @@ function renderDesyncTools(section2, read, apply, capabilities, strategyLabels, 
   const candidates = textE("textarea", {
     rows: 4,
     class: "cbi-input-textarea",
-    placeholder: '[{"preset":"split"},{"preset":"fake_split"}]'
+    placeholder: '[{"preset":"split"},{"preset":"flowseal-general"}]'
   });
   const probeMode = textE("select", {}, [
     textE("option", { value: "single" }, _("Fixed strategies")),
@@ -20698,6 +21196,7 @@ function renderDesyncTools(section2, read, apply, capabilities, strategyLabels, 
   const repetitions = numeric("2", "1", String(repetitionLimit));
   const budget = numeric("60", "1", "120");
   const bytes = numeric("65536", "1024", "1048576");
+  const verifyBytes = numeric("0", "0", "1048576");
   const status = textE("p", {
     role: "status",
     "aria-live": "polite",
@@ -20873,6 +21372,7 @@ function renderDesyncTools(section2, read, apply, capabilities, strategyLabels, 
         const name = String(
           item.options.preset && item.options.preset !== "custom" ? item.options.preset : item.options.mode || "custom"
         );
+        const verified = item.verification === "connectivity" ? void 0 : item.verified;
         return textE("li", { class: "fkp-desync__result" }, [
           textE(
             "h5",
@@ -20907,6 +21407,13 @@ function renderDesyncTools(section2, read, apply, capabilities, strategyLabels, 
                 )
               ),
               measurement2(_("Speed"), metric(item.throughput_bps, " B/s")),
+              ...item.verified !== void 0 ? [
+                measurement2(
+                  _("Verified delivery"),
+                  check(verified),
+                  verified === false
+                )
+              ] : [],
               ...item.selected_strategy ? [measurement2(_("Selected strategy"), item.selected_strategy)] : [],
               ...item.error_kind ? [measurement2(_("Error kind"), item.error_kind, !item.success)] : [],
               ...item.stage ? [measurement2(_("Failure stage"), item.stage, !item.success)] : [],
@@ -21008,6 +21515,12 @@ function renderDesyncTools(section2, read, apply, capabilities, strategyLabels, 
               return;
             }
           }
+          if (capabilities.probe_modes?.includes("transfer") && (!verifyBytes.checkValidity() || !verifyBytes.value || +verifyBytes.value > +bytes.value || protocol.value === "quic" && +verifyBytes.value > 0))
+            throw new Error(
+              _(
+                "Transfer verification must fit the download limit and requires TCP."
+              )
+            );
           pending = true;
           start.disabled = true;
           status.setAttribute("class", "");
@@ -21023,6 +21536,7 @@ function renderDesyncTools(section2, read, apply, capabilities, strategyLabels, 
                 repetitions: +repetitions.value,
                 max_duration: +budget.value,
                 max_bytes: +bytes.value,
+                ...+verifyBytes.value > 0 ? { verify_bytes: +verifyBytes.value } : {},
                 ...probeMode.value !== "single" ? { probe_mode: probeMode.value } : {},
                 ...sni.value.trim() ? { sni: sni.value.trim() } : {},
                 ...host ? { http_host: host } : {}
@@ -21101,7 +21615,13 @@ function renderDesyncTools(section2, read, apply, capabilities, strategyLabels, 
         desyncField(_("Timeout per probe (seconds)"), timeout),
         desyncField(_("Repetitions"), repetitions),
         desyncField(_("Total time limit (seconds)"), budget),
-        desyncField(_("Download limit (bytes)"), bytes)
+        desyncField(_("Download limit (bytes)"), bytes),
+        ...capabilities.probe_modes?.includes("transfer") ? [
+          desyncField(
+            _("Verify response body (bytes, 0 checks connectivity)"),
+            verifyBytes
+          )
+        ] : []
       ]),
       textE(
         "p",
@@ -21172,6 +21692,7 @@ function getDesyncEditorRevision(node) {
 }
 function renderDesyncEditor(sourceNode, source, sectionId, capabilities) {
   var _a;
+  const programs = capabilities.editor_version === 2;
   const errorId2 = `desync-error-${sectionId}`;
   const presetDescriptionId = `desync-preset-description-${sectionId}`;
   const presetDescription = textE("small", {
@@ -21226,7 +21747,7 @@ function renderDesyncEditor(sourceNode, source, sectionId, capabilities) {
     const label = entry.title === entry.name ? entry.name : `${entry.name}: ${entry.title}`;
     choiceLabels[_a = entry.name] || (choiceLabels[_a] = label.length > 60 ? `${label.slice(0, 59)}\u2026` : label);
   }
-  const controls = /* @__PURE__ */ new Map();
+  const controls2 = /* @__PURE__ */ new Map();
   const jsonFields = /* @__PURE__ */ new Set();
   const drafts = /* @__PURE__ */ new Map();
   let revision = 0;
@@ -21255,23 +21776,26 @@ function renderDesyncEditor(sourceNode, source, sectionId, capabilities) {
       ...new Set([...drafts.values(), message2].filter(Boolean))
     ].join("\n");
     const key = fieldKey || message2.split(":", 1)[0].replace(/^strategy\./, "").split(/[.[]/, 1)[0];
-    for (const [name, control] of controls) {
+    for (const [name, control] of controls2) {
       control.setAttribute(
         "aria-invalid",
         String(drafts.has(name) || name === key)
       );
     }
   }
+  let programEditor;
   function sync() {
     try {
       const options = importDesync(source.value, capabilities);
-      for (const [key, control] of controls) {
+      for (const [key, control] of controls2) {
         if (drafts.has(key) || key === editedKey) continue;
-        const value = options[key];
-        control.value = value === void 0 ? key === "preset" ? "auto" : "" : jsonFields.has(key) || typeof value === "object" ? JSON.stringify(value) : String(value);
+        const parts = key.split(".");
+        const value = parts.length === 2 ? options[parts[0]]?.[parts[1]] : options[key];
+        control.value = value === void 0 ? key === "preset" ? programs && Array.isArray(options.profiles) ? "custom" : "auto" : "" : jsonFields.has(key) || typeof value === "object" ? JSON.stringify(value) : String(value);
       }
+      programEditor?.sync(options);
       presetDescription.textContent = descriptions.find(
-        (entry) => entry.name === controls.get("preset")?.value
+        (entry) => entry.name === controls2.get("preset")?.value
       )?.title || "";
       presetDescription.hidden = !presetDescription.textContent;
       const valid = validateDesync(options, capabilities);
@@ -21297,9 +21821,12 @@ function renderDesyncEditor(sourceNode, source, sectionId, capabilities) {
   }
   function row2(key, label, kind = "text", choices) {
     const rootSchema = capabilities.schema;
-    const fieldSchema = rootSchema?.properties?.[key];
+    const path = key.split(".");
+    const parentSchema = path.length === 2 && rootSchema?.properties?.[path[0]] && rootSchema ? resolveSchema(rootSchema.properties[path[0]], rootSchema) : rootSchema;
+    const fieldSchema = parentSchema?.properties?.[path[path.length - 1]];
     const definition = fieldSchema && rootSchema ? resolveSchema(fieldSchema, rootSchema) : void 0;
     if (definition?.enum) choices = definition.enum.map(String);
+    if (programs && key === "preset") choices = [...choices || [], "custom"];
     if (definition?.type === "boolean") kind = "boolean";
     if (definition?.type === "integer" || definition?.type === "number")
       kind = "number";
@@ -21308,7 +21835,19 @@ function renderDesyncEditor(sourceNode, source, sectionId, capabilities) {
     if (definition?.anyOf || definition?.oneOf || definition?.allOf)
       kind = "json";
     const control = choices || kind === "boolean" ? textE("select", { class: "cbi-input-select" }, [
-      ...key === "preset" ? [textE("option", { value: "" }, _("Core defaults (empty preset)"))] : [textE("option", { value: "" }, _("Inherit preset"))],
+      ...key === "preset" ? programs ? [] : [
+        textE(
+          "option",
+          { value: "" },
+          _("Core defaults (empty preset)")
+        )
+      ] : [
+        textE(
+          "option",
+          { value: "" },
+          programs ? _("Core defaults") : _("Inherit preset")
+        )
+      ],
       ...(key === "preset" ? (choices || []).filter(
         (value) => !descriptions.find((entry) => entry.name === value)?.family
       ) : choices || ["true", "false"]).map(
@@ -21349,7 +21888,7 @@ function renderDesyncEditor(sourceNode, source, sectionId, capabilities) {
       "aria-describedby",
       key === "preset" ? `${errorId2} ${presetDescriptionId}` : errorId2
     );
-    controls.set(key, control);
+    controls2.set(key, control);
     if (kind === "json" && !choices) jsonFields.add(key);
     const update = async () => {
       const current = ++revision;
@@ -21370,10 +21909,21 @@ function renderDesyncEditor(sourceNode, source, sectionId, capabilities) {
           set(fixed);
           return;
         }
+        const parent = path.length === 2 ? { ...options[path[0]] || {} } : options;
+        const leaf = path[path.length - 1];
         if (!value && !["preset", "udp_out_range"].includes(key))
-          delete options[key];
+          delete parent[leaf];
         else
-          options[key] = kind === "boolean" ? value === "true" : kind === "number" ? Number(value) : kind === "json" ? JSON.parse(value) : value;
+          parent[leaf] = kind === "boolean" ? value === "true" : kind === "number" ? Number(value) : kind === "json" ? JSON.parse(value) : value;
+        if (path.length === 2) {
+          if (Object.keys(parent).length) options[path[0]] = parent;
+          else delete options[path[0]];
+        }
+        if (programs && key === "preset") {
+          delete options.profiles;
+          for (const path2 of drafts.keys())
+            if (path2.startsWith("profiles[")) drafts.delete(path2);
+        }
         if (key === "preset" && value === "auto") options.auto_tune = true;
         drafts.delete(key);
         set(options, key);
@@ -21392,7 +21942,7 @@ function renderDesyncEditor(sourceNode, source, sectionId, capabilities) {
     if (!choices && kind !== "boolean")
       control.addEventListener("input", update);
     control.addEventListener("change", update);
-    const unavailable = capabilities.unsupported?.[key] || (capabilities.parameters && !capabilities.parameters.includes(key) ? _("Unsupported by the installed core") : "");
+    const unavailable = capabilities.unsupported?.[key] || (capabilities.parameters && !capabilities.parameters.includes(path[0]) ? _("Unsupported by the installed core") : "");
     const field2 = desyncField(label, control);
     if (key === "preset") field2.append(presetDescription);
     if (unavailable || capabilities.requirements?.[key]) {
@@ -21408,158 +21958,176 @@ function renderDesyncEditor(sourceNode, source, sectionId, capabilities) {
     { class: "fkp-desync__preset" },
     row2("preset", _("Strategy profile"), "text", capabilities.presets || [])
   );
-  const manual = desyncGroup(_("TCP and TLS"), [
-    textE(
-      "p",
-      {},
-      _(
-        "Empty fields use the selected profile. To keep a fixed strategy, disable automatic selection in Adaptive mode."
-      )
-    ),
-    fields2([
-      row2("mode", _("TCP mode"), "text", capabilities.modes || []),
-      row2("chain", _("Zapret stages (JSON array)"), "json"),
-      row2("split_pos", _("Split positions")),
-      row2("delay", _("Delay (for example 100ms)")),
-      row2("fake_sni", _("Fake SNI")),
-      row2("fake_host", _("Fake HTTP Host")),
-      row2("repeats", _("Fake packet repetitions"), "number"),
-      row2("ttl", _("Fake packet TTL"), "number")
-    ]),
-    textE(
-      "p",
-      {},
-      _(
-        "Split positions accept byte offsets and markers: sni, midsld+1, host+1, endhost-1, sniext+1, extlen."
-      )
-    ),
-    textE(
-      "p",
-      {},
-      _(
-        "Zapret profiles contain ordered TCP stages. To edit a profile, select Custom settings and change the stage JSON. Configure TCP transformations inside each stage; UDP and Adaptive settings remain separate."
-      )
-    )
-  ]);
-  const advancedTcp = desyncGroup(_("Advanced TCP settings"), [
-    textE(
-      "p",
-      {},
-      _(
-        "Unsupported settings are rejected with a reason. Desync requires its own direct socket and cannot connect through another outbound."
-      )
-    ),
-    fields2([
-      row2("fooling", _("Fooling methods")),
-      row2("tlsrec_first", _("Split TLS records first"), "boolean"),
-      row2("tlsrec_pos", _("TLS record split positions")),
-      row2("segment_order", _("TCP segment order")),
-      row2("http_mod", _("HTTP modifications")),
-      row2("fake_placement", _("Fake packet placement"), "text", [
-        "before",
-        "between",
-        "before_between"
-      ]),
-      row2("fake_delay", _("Fake packet delay (for example 100ms)")),
-      row2("fake_tls_random", _("Randomize fake TLS"), "boolean"),
-      row2(
-        "fake_tls_size",
-        _("Fake TLS size (bytes, 0 keeps original)"),
-        "number"
+  function legacyGroups() {
+    const manual = desyncGroup(_("TCP and TLS"), [
+      textE(
+        "p",
+        {},
+        _(
+          "Empty fields use the selected profile. To keep a fixed strategy, disable automatic selection in Adaptive mode."
+        )
       ),
-      row2("fake_tls_template", _("Fake TLS template"), "text", [
-        "original",
-        "compact"
+      fields2([
+        row2("mode", _("TCP mode"), "text", capabilities.modes || []),
+        row2("chain", _("Zapret stages (JSON array)"), "json"),
+        row2("split_pos", _("Split positions")),
+        row2("delay", _("Delay (for example 100ms)")),
+        row2("fake_sni", _("Fake SNI")),
+        row2("fake_host", _("Fake HTTP Host")),
+        row2("repeats", _("Fake packet repetitions"), "number"),
+        row2("ttl", _("Fake packet TTL"), "number")
       ]),
-      row2("hostfake_mode", _("Host fake mode"), "text", ["legacy", "replace"]),
-      row2("seqovl", _("Sequence overlap (bytes)"), "number"),
-      row2("autottl", _("Automatic TTL"), "boolean"),
-      row2("fake_payload", _("Fake TCP payload (base64)")),
-      row2("fake_sni_pool", _("Fake SNI pool (JSON array)"), "json"),
-      row2("ipfrag", _("IP fragment size"), "number"),
-      row2("syndata", _("SYN data (base64)")),
-      row2("wsize", _("TCP window size"), "number"),
-      row2("wscale", _("TCP window scale"), "number")
-    ]),
-    textE(
-      "p",
-      {},
-      _(
-        "TLS record positions require tlsrec or splitting TLS records first. Segment order accepts forward, reverse, sni_last or a permutation such as 2,1,3 and requires Linux raw TCP. HTTP modifications accept unique hcsmix, dcsmix, rmspace tokens separated by commas."
-      )
-    ),
-    textE(
-      "p",
-      {},
-      _(
-        "Fake settings require a fake TCP mode. Interleaving requires segmentation. An explicit fake delay of 0s disables the inherited delay. Host replacement requires hostfakesplit and cannot use a custom payload or fake TLS transformations."
-      )
-    )
-  ]);
-  const udp = desyncGroup(_("UDP and QUIC"), [
-    fields2([
-      row2("udp_mode", _("UDP mode"), "text", ["none", "quic", "stun", "auto"]),
-      row2("udp_repeats", _("UDP fake repetitions"), "number"),
-      row2("udp_ttl", _("UDP fake TTL"), "number"),
-      row2("quic_desync", _("Enable QUIC desync"), "boolean"),
-      row2(
-        "quic_repeats",
-        _("QUIC fake repetitions (0 inherits UDP repetitions)"),
-        "number"
+      textE(
+        "p",
+        {},
+        _(
+          "Split positions accept byte offsets and markers: sni, midsld+1, host+1, endhost-1, sniext+1, extlen."
+        )
       ),
-      row2("udplen", _("UDP padding length"), "number")
-    ]),
-    textE(
-      "p",
-      {},
-      _(
-        "QUIC desync is enabled by default in UDP modes quic and auto. False skips QUIC fake packets and resizing while auto mode still handles STUN. QUIC repetitions 1\u201316 override only QUIC series; 0 uses UDP repetitions."
+      textE(
+        "p",
+        {},
+        _(
+          "Zapret profiles contain ordered TCP stages. To edit a profile, select Custom settings and change the stage JSON. Configure TCP transformations inside each stage; UDP and Adaptive settings remain separate."
+        )
       )
-    )
-  ]);
-  const adaptive = desyncGroup(_("Adaptive mode"), [
-    textE(
-      "p",
-      {},
-      _(
-        "Adaptive chooses strategies for future connections and retries only eligible initial TLS data within configured limits. Learning uses cache.db when available and otherwise stays in memory."
+    ]);
+    const advancedTcp = desyncGroup(_("Advanced TCP settings"), [
+      textE(
+        "p",
+        {},
+        _(
+          "Unsupported settings are rejected with a reason. Desync requires its own direct socket and cannot connect through another outbound."
+        )
+      ),
+      fields2([
+        row2("fooling", _("Fooling methods")),
+        row2("tlsrec_first", _("Split TLS records first"), "boolean"),
+        row2("tlsrec_pos", _("TLS record split positions")),
+        row2("segment_order", _("TCP segment order")),
+        row2("http_mod", _("HTTP modifications")),
+        row2("fake_placement", _("Fake packet placement"), "text", [
+          "before",
+          "between",
+          "before_between"
+        ]),
+        row2("fake_delay", _("Fake packet delay (for example 100ms)")),
+        row2("fake_tls_random", _("Randomize fake TLS"), "boolean"),
+        row2(
+          "fake_tls_size",
+          _("Fake TLS size (bytes, 0 keeps original)"),
+          "number"
+        ),
+        row2("fake_tls_template", _("Fake TLS template"), "text", [
+          "original",
+          "compact"
+        ]),
+        row2("hostfake_mode", _("Host fake mode"), "text", [
+          "legacy",
+          "replace"
+        ]),
+        row2("seqovl", _("Sequence overlap (bytes)"), "number"),
+        row2("autottl", _("Automatic TTL"), "boolean"),
+        row2("fake_payload", _("Fake TCP payload (base64)")),
+        row2("fake_sni_pool", _("Fake SNI pool (JSON array)"), "json"),
+        row2("ipfrag", _("IP fragment size"), "number"),
+        row2("syndata", _("SYN data (base64)")),
+        row2("wsize", _("TCP window size"), "number"),
+        row2("wscale", _("TCP window scale"), "number")
+      ]),
+      textE(
+        "p",
+        {},
+        _(
+          "TLS record positions require tlsrec or splitting TLS records first. Segment order accepts forward, reverse, sni_last or a permutation such as 2,1,3 and requires Linux raw TCP. HTTP modifications accept unique hcsmix, dcsmix, rmspace tokens separated by commas."
+        )
+      ),
+      textE(
+        "p",
+        {},
+        _(
+          "Fake settings require a fake TCP mode. Interleaving requires segmentation. An explicit fake delay of 0s disables the inherited delay. Host replacement requires hostfakesplit and cannot use a custom payload or fake TLS transformations."
+        )
       )
-    ),
-    fields2([row2("auto_tune", _("Automatic strategy selection"), "boolean")])
-  ]);
-  const advancedUdp = desyncGroup(_("Advanced UDP settings"), [
-    fields2([
-      row2("udp_fake_payload", _("Fake UDP payload (base64)")),
-      row2("udp_out_range", _("UDP packet range (inclusive)")),
-      row2("udp_keep_socket", _("Keep UDP socket"), "boolean"),
-      row2("quic_split_pos", _("QUIC CRYPTO split positions")),
-      row2("quic_order", _("QUIC CRYPTO frame order"))
-    ]),
-    textE(
-      "p",
-      {},
-      _(
-        "True sends fake packets through the retained UDP session socket. False opens a temporary raw injector for each fake series on Linux with CAP_NET_RAW. Both preserve the same source address and port; the session socket receives replies."
+    ]);
+    const udp = desyncGroup(_("UDP and QUIC"), [
+      fields2([
+        row2("udp_mode", _("UDP mode"), "text", [
+          "none",
+          "quic",
+          "stun",
+          "auto"
+        ]),
+        row2("udp_repeats", _("UDP fake repetitions"), "number"),
+        row2("udp_ttl", _("UDP fake TTL"), "number"),
+        row2("quic_desync", _("Enable QUIC desync"), "boolean"),
+        row2(
+          "quic_repeats",
+          _("QUIC fake repetitions (0 inherits UDP repetitions)"),
+          "number"
+        ),
+        row2("udplen", _("UDP padding length"), "number")
+      ]),
+      textE(
+        "p",
+        {},
+        _(
+          "QUIC desync is enabled by default in UDP modes quic and auto. False skips QUIC fake packets and resizing while auto mode still handles STUN. QUIC repetitions 1\u201316 override only QUIC series; 0 uses UDP repetitions."
+        )
       )
-    ),
-    textE(
-      "p",
-      {},
-      _(
-        "QUIC CRYPTO transformations require UDP mode quic or auto and enabled QUIC desync. Positions use CRYPTO stream offsets or semantic markers. Order accepts forward, reverse, sni_last or a permutation and requires split positions. Frames are reordered within one Initial packet."
+    ]);
+    const adaptive = desyncGroup(_("Adaptive mode"), [
+      textE(
+        "p",
+        {},
+        _(
+          "Adaptive chooses strategies for future connections and retries only eligible initial TLS data within configured limits. Learning uses cache.db when available and otherwise stays in memory."
+        )
+      ),
+      fields2([row2("auto_tune", _("Automatic strategy selection"), "boolean")])
+    ]);
+    const advancedUdp = desyncGroup(_("Advanced UDP settings"), [
+      fields2([
+        row2("udp_fake_payload", _("Fake UDP payload (base64)")),
+        row2("udp_out_range", _("UDP packet range (inclusive)")),
+        row2("udp_keep_socket", _("Keep UDP socket"), "boolean"),
+        row2("quic_split_pos", _("QUIC CRYPTO split positions")),
+        row2("quic_order", _("QUIC CRYPTO frame order"))
+      ]),
+      textE(
+        "p",
+        {},
+        _(
+          "True sends fake packets through the retained UDP session socket. False opens a temporary raw injector for each fake series on Linux with CAP_NET_RAW. Both preserve the same source address and port; the session socket receives replies."
+        )
+      ),
+      textE(
+        "p",
+        {},
+        _(
+          "QUIC CRYPTO transformations require UDP mode quic or auto and enabled QUIC desync. Positions use CRYPTO stream offsets or semantic markers. Order accepts forward, reverse, sni_last or a permutation and requires split positions. Frames are reordered within one Initial packet."
+        )
       )
-    )
-  ]);
-  const advancedAdaptive = desyncGroup(_("Adaptive mode"), [
-    row2("adaptive", _("Adaptive limits (JSON object)"), "json"),
-    textE(
-      "p",
-      {},
-      _(
-        "Adaptive keys: max_attempts, max_concurrent, max_entries, ttl, timeout, max_buffer, network_id. Durations include a unit, for example 5s or 24h."
+    ]);
+    const advancedAdaptive = desyncGroup(_("Adaptive mode"), [
+      row2("adaptive", _("Adaptive limits (JSON object)"), "json"),
+      textE(
+        "p",
+        {},
+        _(
+          "Adaptive keys: max_attempts, max_concurrent, max_entries, ttl, timeout, max_buffer, network_id. Durations include a unit, for example 5s or 24h."
+        )
       )
-    )
-  ]);
+    ]);
+    return {
+      manual,
+      advancedTcp,
+      udp,
+      adaptive,
+      advancedUdp,
+      advancedAdaptive
+    };
+  }
   const exchange = textE("textarea", {
     rows: 5,
     class: "cbi-input-textarea",
@@ -21652,20 +22220,172 @@ function renderDesyncEditor(sourceNode, source, sectionId, capabilities) {
     () => revision,
     beginStrategy
   );
-  const extra = Object.keys(capabilities.schema?.properties || {}).filter((key) => !controls.has(key) && key !== "strategy").map((key) => row2(key, key));
+  const transferPanel = desyncPanel(_("Import and export"), [transfer]);
+  const recovery = desyncPanel(_("Previous strategy"), [
+    textE(
+      "p",
+      {},
+      _(
+        "This strategy uses fields from an older core. Export the original JSON before selecting a new preset. Your saved configuration changes only after Save and Apply."
+      )
+    ),
+    textE(
+      "button",
+      {
+        type: "button",
+        class: "btn cbi-button",
+        click: () => {
+          exchange.value = source.value;
+          transferPanel.open = true;
+          exchange.focus();
+          exchange.select();
+        }
+      },
+      _("Export original JSON")
+    ),
+    textE(
+      "button",
+      {
+        type: "button",
+        class: "btn cbi-button",
+        click: () => {
+          exchange.value = source.value;
+          set({ preset: "auto" });
+          recovery.hidden = true;
+        }
+      },
+      _("Use automatic selection")
+    )
+  ]);
+  recovery.hidden = true;
+  if (programs) {
+    try {
+      importDesync(source.value, capabilities);
+    } catch {
+      recovery.hidden = false;
+      recovery.open = true;
+    }
+  }
+  let groups;
+  if (programs) {
+    programEditor = createProgramEditor(
+      capabilities,
+      () => importDesync(source.value, capabilities),
+      (options) => set(options, "profiles"),
+      report2,
+      (path, problem) => {
+        if (problem) drafts.set(path, problem);
+        else drafts.delete(path);
+        revision++;
+      }
+    );
+    groups = [
+      desyncGroup(_("Transport profiles"), [
+        textE(
+          "p",
+          {},
+          _(
+            "Profiles match transport, ports and payload types. Stages run in order; the first matching profile handles the connection."
+          )
+        ),
+        programEditor.root
+      ]),
+      desyncGroup(_("Adaptive mode"), [
+        textE(
+          "p",
+          {},
+          _(
+            "TCP and UDP learn independently. Handshakes and verified data delivery are tracked separately."
+          )
+        ),
+        fields2([
+          row2("auto_tune", _("Automatic strategy selection"), "boolean"),
+          row2("adaptive.udp", _("Learn UDP strategies"), "boolean"),
+          row2("adaptive.relearn", _("Background relearning"), "boolean"),
+          row2(
+            "adaptive.quic_fallback",
+            _("Fall back from blocked QUIC"),
+            "boolean"
+          )
+        ]),
+        textE(
+          "p",
+          {},
+          _(
+            "QUIC fallback rejects new blocked QUIC flows so applications can retry over TCP."
+          )
+        )
+      ]),
+      desyncPanel(_("Learning limits"), [
+        fields2([
+          row2("adaptive.max_attempts", _("Maximum attempts"), "number"),
+          row2("adaptive.max_concurrent", _("Concurrent probes"), "number"),
+          row2("adaptive.max_entries", _("Learned destination limit"), "number"),
+          row2("adaptive.ttl", _("Learning lifetime (for example 24h)")),
+          row2("adaptive.timeout", _("Learning timeout (for example 10s)")),
+          row2("adaptive.max_buffer", _("Retry buffer (bytes)"), "number"),
+          row2(
+            "adaptive.verify_bytes",
+            _("Delivery verification (bytes)"),
+            "number"
+          ),
+          row2("adaptive.network_id", _("Network identifier")),
+          row2(
+            "adaptive.candidates",
+            _("Candidate presets (JSON array)"),
+            "json"
+          ),
+          row2(
+            "adaptive.programs",
+            _("Additional programs (JSON array)"),
+            "json"
+          )
+        ])
+      ]),
+      desyncPanel(_("Socket controls"), [
+        textE(
+          "p",
+          {},
+          _(
+            "Socket controls apply before connecting and require Linux. Empty fields use core defaults."
+          )
+        ),
+        fields2([
+          row2("socket.observe_ttl", _("Observe server TTL"), "boolean"),
+          row2("socket.wsize", _("TCP window size"), "number"),
+          row2("socket.wscale", _("TCP window scale"), "number"),
+          row2("socket.syndata", _("SYN payload blob")),
+          row2("socket.syn_ttl", _("SYN TTL"), "number")
+        ])
+      ]),
+      transferPanel
+    ];
+  } else {
+    const legacy = legacyGroups();
+    groups = [
+      legacy.manual,
+      legacy.udp,
+      legacy.adaptive,
+      desyncPanel(_("Advanced settings"), [
+        legacy.advancedTcp,
+        legacy.advancedUdp,
+        legacy.advancedAdaptive,
+        transfer
+      ])
+    ];
+  }
+  const extra = Object.keys(capabilities.schema?.properties || {}).filter(
+    (key) => !controls2.has(key) && ![
+      "strategy",
+      ...programs ? ["profiles", "adaptive", "socket"] : []
+    ].includes(key)
+  ).map((key) => row2(key, key));
   sync();
   const parameters = textE("div", {}, [
+    recovery,
     preset,
-    manual,
-    udp,
-    adaptive,
-    ...extra.length ? [desyncGroup(_("Additional core settings"), extra)] : [],
-    desyncPanel(_("Advanced settings"), [
-      advancedTcp,
-      advancedUdp,
-      advancedAdaptive,
-      transfer
-    ])
+    ...groups,
+    ...extra.length ? [desyncGroup(_("Additional core settings"), extra)] : []
   ]);
   return textE("div", { class: "fkp-desync" }, [
     error,

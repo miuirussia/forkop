@@ -238,6 +238,35 @@ t.test("the check answers what this release would do and writes nothing", () => 
     t.contains(unreadable.verdict.reason, "UCI cannot read");
 });
 
+t.test("the installer refuses legacy Desync before changing packages or saved configuration", () => {
+    for (let options in [ { preset: "custom", mode: "fake_split", split_pos: "1" }, { preset: "GT2" }, { strategy: "mode=split" } ]) {
+        let original = sprintf("%J", options);
+        let sections = [ { ".name": "settings", ".type": "settings", config_version: "2.0.0" },
+            { ".name": "dpi", ".type": "section", action: "desync", desync_options: original } ];
+        let setup = router(RELEASED_CONFIG, sections);
+        let run = migrate(setup, [ "check", setup.config ]);
+        let verdict = json(run.stdout);
+        t.eq([run.status, verdict.result], [1,"fail"]);
+        t.contains(verdict.reason, "Desync v2");
+        t.contains(verdict.reason, "dpi");
+        t.eq(uci.__commits(), []);
+        t.eq(fs.readfile(setup.config), RELEASED_CONFIG);
+        t.eq(uci.__sections("forkop")[1].desync_options, original);
+    }
+});
+t.test("v2 programs, shared presets and disabled legacy sections can upgrade", () => {
+    let presets = json(fs.readfile(repo.path("tests/fixtures/desync_v2_capabilities.json"))).schema.properties.preset.enum;
+    for (let section in [ ...map(presets, (preset) => ({desync_options:sprintf("%J",{preset})})), { desync_options: '{"preset":"split","auto_tune":false}' },
+        { desync_options: '{"profiles":[],"auto_tune":false}' },
+        { desync_options: '{"preset":"custom","mode":"fake_split"}', enabled: "0" } ]) {
+        let setup = router(RELEASED_CONFIG, [ { ".name": "settings", ".type": "settings", config_version: "2.0.0" },
+            { ".name": "dpi", ".type": "section", action: "desync", ...section } ]);
+        let run = migrate(setup, [ "check", setup.config ]);
+        t.eq([run.status,json(run.stdout).result], [0,"current"],run.stderr);
+        t.eq(uci.__commits(), []);
+    }
+});
+
 t.test("the configuration this release installs is already at its own version", () => {
     let sections = [];
     for (let line in split(fs.readfile(DEFAULT_CONFIG), "\n")) {

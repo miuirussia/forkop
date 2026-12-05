@@ -1,3 +1,4 @@
+import { createProgramEditor } from './program';
 import { E } from '../../../../helpers/element';
 import { renderDesyncTools } from './tools';
 import {
@@ -35,6 +36,7 @@ export function renderDesyncEditor(
   sectionId: string,
   capabilities: DesyncCapabilities,
 ) {
+  const programs = capabilities.editor_version === 2;
   const errorId = `desync-error-${sectionId}`;
   const presetDescriptionId = `desync-preset-description-${sectionId}`;
   const presetDescription = E('small', {
@@ -141,21 +143,29 @@ export function renderDesyncEditor(
       );
     }
   }
+  let programEditor: ReturnType<typeof createProgramEditor> | undefined;
   function sync() {
     try {
       const options = importDesync(source.value, capabilities);
       for (const [key, control] of controls) {
         if (drafts.has(key) || key === editedKey) continue;
-        const value = options[key];
+        const parts = key.split('.');
+        const value =
+          parts.length === 2
+            ? (options[parts[0]] as DesyncOptions | undefined)?.[parts[1]]
+            : options[key];
         control.value =
           value === undefined
             ? key === 'preset'
-              ? 'auto'
+              ? programs && Array.isArray(options.profiles)
+                ? 'custom'
+                : 'auto'
               : ''
             : jsonFields.has(key) || typeof value === 'object'
               ? JSON.stringify(value)
               : String(value);
       }
+      programEditor?.sync(options);
       presetDescription.textContent =
         descriptions.find(
           (entry) => entry.name === controls.get('preset')?.value,
@@ -189,12 +199,18 @@ export function renderDesyncEditor(
     choices?: string[],
   ) {
     const rootSchema = capabilities.schema;
-    const fieldSchema = rootSchema?.properties?.[key];
+    const path = key.split('.');
+    const parentSchema =
+      path.length === 2 && rootSchema?.properties?.[path[0]] && rootSchema
+        ? resolveSchema(rootSchema.properties[path[0]], rootSchema)
+        : rootSchema;
+    const fieldSchema = parentSchema?.properties?.[path[path.length - 1]];
     const definition =
       fieldSchema && rootSchema
         ? resolveSchema(fieldSchema, rootSchema)
         : undefined;
     if (definition?.enum) choices = definition.enum.map(String);
+    if (programs && key === 'preset') choices = [...(choices || []), 'custom'];
     if (definition?.type === 'boolean') kind = 'boolean';
     if (definition?.type === 'integer' || definition?.type === 'number')
       kind = 'number';
@@ -206,8 +222,22 @@ export function renderDesyncEditor(
       choices || kind === 'boolean'
         ? E('select', { class: 'cbi-input-select' }, [
             ...(key === 'preset'
-              ? [E('option', { value: '' }, _('Core defaults (empty preset)'))]
-              : [E('option', { value: '' }, _('Inherit preset'))]),
+              ? programs
+                ? []
+                : [
+                    E(
+                      'option',
+                      { value: '' },
+                      _('Core defaults (empty preset)'),
+                    ),
+                  ]
+              : [
+                  E(
+                    'option',
+                    { value: '' },
+                    programs ? _('Core defaults') : _('Inherit preset'),
+                  ),
+                ]),
             ...(key === 'preset'
               ? (choices || []).filter(
                   (value) =>
@@ -290,10 +320,15 @@ export function renderDesyncEditor(
           set(fixed);
           return;
         }
+        const parent: DesyncOptions =
+          path.length === 2
+            ? { ...((options[path[0]] as DesyncOptions | undefined) || {}) }
+            : options;
+        const leaf = path[path.length - 1];
         if (!value && !['preset', 'udp_out_range'].includes(key))
-          delete options[key];
+          delete parent[leaf];
         else
-          options[key] =
+          parent[leaf] =
             kind === 'boolean'
               ? value === 'true'
               : kind === 'number'
@@ -301,6 +336,15 @@ export function renderDesyncEditor(
                 : kind === 'json'
                   ? JSON.parse(value)
                   : value;
+        if (path.length === 2) {
+          if (Object.keys(parent).length) options[path[0]] = parent;
+          else delete options[path[0]];
+        }
+        if (programs && key === 'preset') {
+          delete options.profiles;
+          for (const path of drafts.keys())
+            if (path.startsWith('profiles[')) drafts.delete(path);
+        }
         if (key === 'preset' && value === 'auto') options.auto_tune = true;
         drafts.delete(key);
         set(options, key);
@@ -322,7 +366,7 @@ export function renderDesyncEditor(
     control.addEventListener('change', update);
     const unavailable =
       capabilities.unsupported?.[key] ||
-      (capabilities.parameters && !capabilities.parameters.includes(key)
+      (capabilities.parameters && !capabilities.parameters.includes(path[0])
         ? _('Unsupported by the installed core')
         : '');
     const field = desyncField(label, control);
@@ -341,158 +385,177 @@ export function renderDesyncEditor(
     { class: 'fkp-desync__preset' },
     row('preset', _('Strategy profile'), 'text', capabilities.presets || []),
   );
-  const manual = desyncGroup(_('TCP and TLS'), [
-    E(
-      'p',
-      {},
-      _(
-        'Empty fields use the selected profile. To keep a fixed strategy, disable automatic selection in Adaptive mode.',
+  function legacyGroups() {
+    const manual = desyncGroup(_('TCP and TLS'), [
+      E(
+        'p',
+        {},
+        _(
+          'Empty fields use the selected profile. To keep a fixed strategy, disable automatic selection in Adaptive mode.',
+        ),
       ),
-    ),
-    fields([
-      row('mode', _('TCP mode'), 'text', capabilities.modes || []),
-      row('chain', _('Zapret stages (JSON array)'), 'json'),
-      row('split_pos', _('Split positions')),
-      row('delay', _('Delay (for example 100ms)')),
-      row('fake_sni', _('Fake SNI')),
-      row('fake_host', _('Fake HTTP Host')),
-      row('repeats', _('Fake packet repetitions'), 'number'),
-      row('ttl', _('Fake packet TTL'), 'number'),
-    ]),
-    E(
-      'p',
-      {},
-      _(
-        'Split positions accept byte offsets and markers: sni, midsld+1, host+1, endhost-1, sniext+1, extlen.',
-      ),
-    ),
-    E(
-      'p',
-      {},
-      _(
-        'Zapret profiles contain ordered TCP stages. To edit a profile, select Custom settings and change the stage JSON. Configure TCP transformations inside each stage; UDP and Adaptive settings remain separate.',
-      ),
-    ),
-  ]);
-  const advancedTcp = desyncGroup(_('Advanced TCP settings'), [
-    E(
-      'p',
-      {},
-      _(
-        'Unsupported settings are rejected with a reason. Desync requires its own direct socket and cannot connect through another outbound.',
-      ),
-    ),
-    fields([
-      row('fooling', _('Fooling methods')),
-      row('tlsrec_first', _('Split TLS records first'), 'boolean'),
-      row('tlsrec_pos', _('TLS record split positions')),
-      row('segment_order', _('TCP segment order')),
-      row('http_mod', _('HTTP modifications')),
-      row('fake_placement', _('Fake packet placement'), 'text', [
-        'before',
-        'between',
-        'before_between',
+      fields([
+        row('mode', _('TCP mode'), 'text', capabilities.modes || []),
+        row('chain', _('Zapret stages (JSON array)'), 'json'),
+        row('split_pos', _('Split positions')),
+        row('delay', _('Delay (for example 100ms)')),
+        row('fake_sni', _('Fake SNI')),
+        row('fake_host', _('Fake HTTP Host')),
+        row('repeats', _('Fake packet repetitions'), 'number'),
+        row('ttl', _('Fake packet TTL'), 'number'),
       ]),
-      row('fake_delay', _('Fake packet delay (for example 100ms)')),
-      row('fake_tls_random', _('Randomize fake TLS'), 'boolean'),
-      row(
-        'fake_tls_size',
-        _('Fake TLS size (bytes, 0 keeps original)'),
-        'number',
+      E(
+        'p',
+        {},
+        _(
+          'Split positions accept byte offsets and markers: sni, midsld+1, host+1, endhost-1, sniext+1, extlen.',
+        ),
       ),
-      row('fake_tls_template', _('Fake TLS template'), 'text', [
-        'original',
-        'compact',
+      E(
+        'p',
+        {},
+        _(
+          'Zapret profiles contain ordered TCP stages. To edit a profile, select Custom settings and change the stage JSON. Configure TCP transformations inside each stage; UDP and Adaptive settings remain separate.',
+        ),
+      ),
+    ]);
+    const advancedTcp = desyncGroup(_('Advanced TCP settings'), [
+      E(
+        'p',
+        {},
+        _(
+          'Unsupported settings are rejected with a reason. Desync requires its own direct socket and cannot connect through another outbound.',
+        ),
+      ),
+      fields([
+        row('fooling', _('Fooling methods')),
+        row('tlsrec_first', _('Split TLS records first'), 'boolean'),
+        row('tlsrec_pos', _('TLS record split positions')),
+        row('segment_order', _('TCP segment order')),
+        row('http_mod', _('HTTP modifications')),
+        row('fake_placement', _('Fake packet placement'), 'text', [
+          'before',
+          'between',
+          'before_between',
+        ]),
+        row('fake_delay', _('Fake packet delay (for example 100ms)')),
+        row('fake_tls_random', _('Randomize fake TLS'), 'boolean'),
+        row(
+          'fake_tls_size',
+          _('Fake TLS size (bytes, 0 keeps original)'),
+          'number',
+        ),
+        row('fake_tls_template', _('Fake TLS template'), 'text', [
+          'original',
+          'compact',
+        ]),
+        row('hostfake_mode', _('Host fake mode'), 'text', [
+          'legacy',
+          'replace',
+        ]),
+        row('seqovl', _('Sequence overlap (bytes)'), 'number'),
+        row('autottl', _('Automatic TTL'), 'boolean'),
+        row('fake_payload', _('Fake TCP payload (base64)')),
+        row('fake_sni_pool', _('Fake SNI pool (JSON array)'), 'json'),
+        row('ipfrag', _('IP fragment size'), 'number'),
+        row('syndata', _('SYN data (base64)')),
+        row('wsize', _('TCP window size'), 'number'),
+        row('wscale', _('TCP window scale'), 'number'),
       ]),
-      row('hostfake_mode', _('Host fake mode'), 'text', ['legacy', 'replace']),
-      row('seqovl', _('Sequence overlap (bytes)'), 'number'),
-      row('autottl', _('Automatic TTL'), 'boolean'),
-      row('fake_payload', _('Fake TCP payload (base64)')),
-      row('fake_sni_pool', _('Fake SNI pool (JSON array)'), 'json'),
-      row('ipfrag', _('IP fragment size'), 'number'),
-      row('syndata', _('SYN data (base64)')),
-      row('wsize', _('TCP window size'), 'number'),
-      row('wscale', _('TCP window scale'), 'number'),
-    ]),
-    E(
-      'p',
-      {},
-      _(
-        'TLS record positions require tlsrec or splitting TLS records first. Segment order accepts forward, reverse, sni_last or a permutation such as 2,1,3 and requires Linux raw TCP. HTTP modifications accept unique hcsmix, dcsmix, rmspace tokens separated by commas.',
+      E(
+        'p',
+        {},
+        _(
+          'TLS record positions require tlsrec or splitting TLS records first. Segment order accepts forward, reverse, sni_last or a permutation such as 2,1,3 and requires Linux raw TCP. HTTP modifications accept unique hcsmix, dcsmix, rmspace tokens separated by commas.',
+        ),
       ),
-    ),
-    E(
-      'p',
-      {},
-      _(
-        'Fake settings require a fake TCP mode. Interleaving requires segmentation. An explicit fake delay of 0s disables the inherited delay. Host replacement requires hostfakesplit and cannot use a custom payload or fake TLS transformations.',
+      E(
+        'p',
+        {},
+        _(
+          'Fake settings require a fake TCP mode. Interleaving requires segmentation. An explicit fake delay of 0s disables the inherited delay. Host replacement requires hostfakesplit and cannot use a custom payload or fake TLS transformations.',
+        ),
       ),
-    ),
-  ]);
-  const udp = desyncGroup(_('UDP and QUIC'), [
-    fields([
-      row('udp_mode', _('UDP mode'), 'text', ['none', 'quic', 'stun', 'auto']),
-      row('udp_repeats', _('UDP fake repetitions'), 'number'),
-      row('udp_ttl', _('UDP fake TTL'), 'number'),
-      row('quic_desync', _('Enable QUIC desync'), 'boolean'),
-      row(
-        'quic_repeats',
-        _('QUIC fake repetitions (0 inherits UDP repetitions)'),
-        'number',
+    ]);
+    const udp = desyncGroup(_('UDP and QUIC'), [
+      fields([
+        row('udp_mode', _('UDP mode'), 'text', [
+          'none',
+          'quic',
+          'stun',
+          'auto',
+        ]),
+        row('udp_repeats', _('UDP fake repetitions'), 'number'),
+        row('udp_ttl', _('UDP fake TTL'), 'number'),
+        row('quic_desync', _('Enable QUIC desync'), 'boolean'),
+        row(
+          'quic_repeats',
+          _('QUIC fake repetitions (0 inherits UDP repetitions)'),
+          'number',
+        ),
+        row('udplen', _('UDP padding length'), 'number'),
+      ]),
+      E(
+        'p',
+        {},
+        _(
+          'QUIC desync is enabled by default in UDP modes quic and auto. False skips QUIC fake packets and resizing while auto mode still handles STUN. QUIC repetitions 1–16 override only QUIC series; 0 uses UDP repetitions.',
+        ),
       ),
-      row('udplen', _('UDP padding length'), 'number'),
-    ]),
-    E(
-      'p',
-      {},
-      _(
-        'QUIC desync is enabled by default in UDP modes quic and auto. False skips QUIC fake packets and resizing while auto mode still handles STUN. QUIC repetitions 1–16 override only QUIC series; 0 uses UDP repetitions.',
+    ]);
+    const adaptive = desyncGroup(_('Adaptive mode'), [
+      E(
+        'p',
+        {},
+        _(
+          'Adaptive chooses strategies for future connections and retries only eligible initial TLS data within configured limits. Learning uses cache.db when available and otherwise stays in memory.',
+        ),
       ),
-    ),
-  ]);
-  const adaptive = desyncGroup(_('Adaptive mode'), [
-    E(
-      'p',
-      {},
-      _(
-        'Adaptive chooses strategies for future connections and retries only eligible initial TLS data within configured limits. Learning uses cache.db when available and otherwise stays in memory.',
+      fields([row('auto_tune', _('Automatic strategy selection'), 'boolean')]),
+    ]);
+    const advancedUdp = desyncGroup(_('Advanced UDP settings'), [
+      fields([
+        row('udp_fake_payload', _('Fake UDP payload (base64)')),
+        row('udp_out_range', _('UDP packet range (inclusive)')),
+        row('udp_keep_socket', _('Keep UDP socket'), 'boolean'),
+        row('quic_split_pos', _('QUIC CRYPTO split positions')),
+        row('quic_order', _('QUIC CRYPTO frame order')),
+      ]),
+      E(
+        'p',
+        {},
+        _(
+          'True sends fake packets through the retained UDP session socket. False opens a temporary raw injector for each fake series on Linux with CAP_NET_RAW. Both preserve the same source address and port; the session socket receives replies.',
+        ),
       ),
-    ),
-    fields([row('auto_tune', _('Automatic strategy selection'), 'boolean')]),
-  ]);
-  const advancedUdp = desyncGroup(_('Advanced UDP settings'), [
-    fields([
-      row('udp_fake_payload', _('Fake UDP payload (base64)')),
-      row('udp_out_range', _('UDP packet range (inclusive)')),
-      row('udp_keep_socket', _('Keep UDP socket'), 'boolean'),
-      row('quic_split_pos', _('QUIC CRYPTO split positions')),
-      row('quic_order', _('QUIC CRYPTO frame order')),
-    ]),
-    E(
-      'p',
-      {},
-      _(
-        'True sends fake packets through the retained UDP session socket. False opens a temporary raw injector for each fake series on Linux with CAP_NET_RAW. Both preserve the same source address and port; the session socket receives replies.',
+      E(
+        'p',
+        {},
+        _(
+          'QUIC CRYPTO transformations require UDP mode quic or auto and enabled QUIC desync. Positions use CRYPTO stream offsets or semantic markers. Order accepts forward, reverse, sni_last or a permutation and requires split positions. Frames are reordered within one Initial packet.',
+        ),
       ),
-    ),
-    E(
-      'p',
-      {},
-      _(
-        'QUIC CRYPTO transformations require UDP mode quic or auto and enabled QUIC desync. Positions use CRYPTO stream offsets or semantic markers. Order accepts forward, reverse, sni_last or a permutation and requires split positions. Frames are reordered within one Initial packet.',
+    ]);
+    const advancedAdaptive = desyncGroup(_('Adaptive mode'), [
+      row('adaptive', _('Adaptive limits (JSON object)'), 'json'),
+      E(
+        'p',
+        {},
+        _(
+          'Adaptive keys: max_attempts, max_concurrent, max_entries, ttl, timeout, max_buffer, network_id. Durations include a unit, for example 5s or 24h.',
+        ),
       ),
-    ),
-  ]);
-  const advancedAdaptive = desyncGroup(_('Adaptive mode'), [
-    row('adaptive', _('Adaptive limits (JSON object)'), 'json'),
-    E(
-      'p',
-      {},
-      _(
-        'Adaptive keys: max_attempts, max_concurrent, max_entries, ttl, timeout, max_buffer, network_id. Durations include a unit, for example 5s or 24h.',
-      ),
-    ),
-  ]);
+    ]);
+
+    return {
+      manual,
+      advancedTcp,
+      udp,
+      adaptive,
+      advancedUdp,
+      advancedAdaptive,
+    };
+  }
   const exchange = E('textarea', {
     rows: 5,
     class: 'cbi-input-textarea',
@@ -589,24 +652,178 @@ export function renderDesyncEditor(
     () => revision,
     beginStrategy,
   );
+  const transferPanel = desyncPanel(_('Import and export'), [transfer]);
+  const recovery = desyncPanel(_('Previous strategy'), [
+    E(
+      'p',
+      {},
+      _(
+        'This strategy uses fields from an older core. Export the original JSON before selecting a new preset. Your saved configuration changes only after Save and Apply.',
+      ),
+    ),
+    E(
+      'button',
+      {
+        type: 'button',
+        class: 'btn cbi-button',
+        click: () => {
+          exchange.value = source.value;
+          transferPanel.open = true;
+          exchange.focus();
+          exchange.select();
+        },
+      },
+      _('Export original JSON'),
+    ),
+    E(
+      'button',
+      {
+        type: 'button',
+        class: 'btn cbi-button',
+        click: () => {
+          exchange.value = source.value;
+          set({ preset: 'auto' });
+          recovery.hidden = true;
+        },
+      },
+      _('Use automatic selection'),
+    ),
+  ]);
+  recovery.hidden = true;
+  if (programs) {
+    try {
+      importDesync(source.value, capabilities);
+    } catch {
+      recovery.hidden = false;
+      recovery.open = true;
+    }
+  }
+  let groups: HTMLElement[];
+  if (programs) {
+    programEditor = createProgramEditor(
+      capabilities,
+      () => importDesync(source.value, capabilities),
+      (options) => set(options, 'profiles'),
+      report,
+      (path, problem) => {
+        if (problem) drafts.set(path, problem);
+        else drafts.delete(path);
+        revision++;
+      },
+    );
+    groups = [
+      desyncGroup(_('Transport profiles'), [
+        E(
+          'p',
+          {},
+          _(
+            'Profiles match transport, ports and payload types. Stages run in order; the first matching profile handles the connection.',
+          ),
+        ),
+        programEditor.root,
+      ]),
+      desyncGroup(_('Adaptive mode'), [
+        E(
+          'p',
+          {},
+          _(
+            'TCP and UDP learn independently. Handshakes and verified data delivery are tracked separately.',
+          ),
+        ),
+        fields([
+          row('auto_tune', _('Automatic strategy selection'), 'boolean'),
+          row('adaptive.udp', _('Learn UDP strategies'), 'boolean'),
+          row('adaptive.relearn', _('Background relearning'), 'boolean'),
+          row(
+            'adaptive.quic_fallback',
+            _('Fall back from blocked QUIC'),
+            'boolean',
+          ),
+        ]),
+        E(
+          'p',
+          {},
+          _(
+            'QUIC fallback rejects new blocked QUIC flows so applications can retry over TCP.',
+          ),
+        ),
+      ]),
+      desyncPanel(_('Learning limits'), [
+        fields([
+          row('adaptive.max_attempts', _('Maximum attempts'), 'number'),
+          row('adaptive.max_concurrent', _('Concurrent probes'), 'number'),
+          row('adaptive.max_entries', _('Learned destination limit'), 'number'),
+          row('adaptive.ttl', _('Learning lifetime (for example 24h)')),
+          row('adaptive.timeout', _('Learning timeout (for example 10s)')),
+          row('adaptive.max_buffer', _('Retry buffer (bytes)'), 'number'),
+          row(
+            'adaptive.verify_bytes',
+            _('Delivery verification (bytes)'),
+            'number',
+          ),
+          row('adaptive.network_id', _('Network identifier')),
+          row(
+            'adaptive.candidates',
+            _('Candidate presets (JSON array)'),
+            'json',
+          ),
+          row(
+            'adaptive.programs',
+            _('Additional programs (JSON array)'),
+            'json',
+          ),
+        ]),
+      ]),
+      desyncPanel(_('Socket controls'), [
+        E(
+          'p',
+          {},
+          _(
+            'Socket controls apply before connecting and require Linux. Empty fields use core defaults.',
+          ),
+        ),
+        fields([
+          row('socket.observe_ttl', _('Observe server TTL'), 'boolean'),
+          row('socket.wsize', _('TCP window size'), 'number'),
+          row('socket.wscale', _('TCP window scale'), 'number'),
+          row('socket.syndata', _('SYN payload blob')),
+          row('socket.syn_ttl', _('SYN TTL'), 'number'),
+        ]),
+      ]),
+      transferPanel,
+    ];
+  } else {
+    const legacy = legacyGroups();
+    groups = [
+      legacy.manual,
+      legacy.udp,
+      legacy.adaptive,
+      desyncPanel(_('Advanced settings'), [
+        legacy.advancedTcp,
+        legacy.advancedUdp,
+        legacy.advancedAdaptive,
+        transfer,
+      ]),
+    ];
+  }
   const extra = Object.keys(capabilities.schema?.properties || {})
-    .filter((key) => !controls.has(key) && key !== 'strategy')
+    .filter(
+      (key) =>
+        !controls.has(key) &&
+        ![
+          'strategy',
+          ...(programs ? ['profiles', 'adaptive', 'socket'] : []),
+        ].includes(key),
+    )
     .map((key) => row(key, key));
   sync();
   const parameters = E('div', {}, [
+    recovery,
     preset,
-    manual,
-    udp,
-    adaptive,
+    ...groups,
     ...(extra.length
       ? [desyncGroup(_('Additional core settings'), extra)]
       : []),
-    desyncPanel(_('Advanced settings'), [
-      advancedTcp,
-      advancedUdp,
-      advancedAdaptive,
-      transfer,
-    ]),
   ]);
   return E('div', { class: 'fkp-desync' }, [
     error,

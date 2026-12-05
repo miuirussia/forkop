@@ -1322,6 +1322,11 @@ check_config() { # what the new package does with /etc/config/forkop, from its o
 	esac
 	[ -n "$CONFIG_FROM" ] || CONFIG_FROM=${CONFIG_VERSION:-unknown}
 	if [ "$CONFIG_PLAN" = fail ]; then
+		case "$CONFIG_REASON" in
+		'Desync v2:'*)
+			fail 1 migration "$CONFIG_REASON" "$(t 'In the current interface, export the Desync JSON, then import {"preset":"auto"} or disable that section. Run the update again.' 'В текущем интерфейсе экспортируйте JSON Desync, затем импортируйте {"preset":"auto"} либо отключите эту секцию. Повторите обновление.')"
+			;;
+		esac
 		fail 1 migration "$(t 'Forkop %s cannot migrate this config: %s' 'Forkop %s не сможет перенести этот конфиг: %s' "$F_VERSION" "$CONFIG_REASON")" \
 			"$(t 'Report it in the Forkop chat. To start from a clean config, rename /etc/config/forkop' 'Сообщите об этом в чат Forkop. Чтобы начать с чистого конфига, переименуйте /etc/config/forkop')"
 	fi

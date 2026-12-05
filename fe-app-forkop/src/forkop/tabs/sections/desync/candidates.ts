@@ -7,7 +7,27 @@ export function probeCandidateLimit(capabilities: DesyncCapabilities) {
 export function probeTransportEligible(
   options: DesyncOptions,
   protocol: string,
+  target = '',
 ) {
+  if (Array.isArray(options.profiles))
+    return options.profiles.some((profile) => {
+      if (!profile || typeof profile !== 'object') return false;
+      const p = profile as Record<string, unknown>;
+      if (p.network !== (protocol === 'quic' ? 'udp' : 'tcp')) return false;
+      const payload = p.payload as string[] | undefined;
+      return (
+        !payload?.length ||
+        (protocol === 'http' && !target && payload.includes('http_req')) ||
+        payload.includes('all') ||
+        payload.includes(
+          protocol === 'quic'
+            ? 'quic_initial'
+            : protocol === 'http' && target.startsWith('http:')
+              ? 'http_req'
+              : 'tls_client_hello',
+        )
+      );
+    });
   if (protocol === 'quic')
     return (
       ['auto', 'quic'].includes(String(options.udp_mode)) &&
@@ -31,7 +51,7 @@ export function probeCandidatePresets(
       if (['auto', 'custom'].includes(entry.name)) continue;
       if (capabilities.unsupported_modes?.[String(entry.options.mode)])
         continue;
-      if (!probeTransportEligible(entry.options, protocol)) continue;
+      if (!probeTransportEligible(entry.options, protocol, target)) continue;
       if (
         kind === 'http_plain' &&
         (entry.options.mode === 'tlsrec' || entry.options.tlsrec_first === true)

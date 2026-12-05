@@ -3,7 +3,7 @@ let d = require("config.desync");
 let v = require("validation");
 let fixture = require("fixture");
 
-const CONTEXT = { sing_box_version: "1.14.4-r23" };
+const CONTEXT = { sing_box_version: "1.14.4-r29" };
 function section(options) { return { ".name": "dpi", action: "desync", desync_options: sprintf("%J", options ?? {}) }; }
 
 let fs = require("fs"), repo = require("repo"), stub = require("stub");
@@ -30,11 +30,11 @@ t.test("semantic and parser failures preserve the installed core's reason", () =
     stub.restore();
 });
 
-t.test("Desync requires r23 and respects an authoritative capability refusal", () => {
-    v.refuses({ section: [ section() ] }, "requires sing-box-forkop 1.14.4-r23", { sing_box_version: "1.14.4-r19" });
+t.test("Desync requires r29 and respects an authoritative capability refusal", () => {
+    v.refuses({ section: [ section() ] }, "requires sing-box-forkop 1.14.4-r29", { sing_box_version: "1.14.4-r19" });
     v.accepts({ section: [ section() ] }, CONTEXT);
     v.refuses({ section: [ section() ] }, "does not advertise", { ...CONTEXT, desync_capabilities: { supported: false } });
-    t.eq(d.support_problem("1.14.4-r23", json(require("fs").readfile(require("repo").path("tests/fixtures/desync_capabilities.json")))), "");
+    t.eq(d.support_problem("1.14.4-r29", json(require("fs").readfile(require("repo").path("tests/fixtures/desync_capabilities.json")))), "");
     v.refuses({ section: [ section() ] }, "does not advertise", { ...CONTEXT, desync_capabilities: null });
 });
 

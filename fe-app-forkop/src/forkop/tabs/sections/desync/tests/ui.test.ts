@@ -14,7 +14,10 @@ vi.mock('../api', () => ({
 }));
 vi.mock('../../../../../helpers/showToast', () => ({ showToast: vi.fn() }));
 import { desyncApi } from '../api';
-import { desyncSupport } from '../../../../../../tests/lib/desync.js';
+import {
+  desyncSupport,
+  desyncV2Support,
+} from '../../../../../../tests/lib/desync.js';
 import { customDesync, type DesyncPreset } from '../model';
 import { renderDesyncEditor, validateDesyncEditor } from '../widget';
 import { addDesyncOptions } from '../form';
@@ -2271,4 +2274,363 @@ describe('Desync editor and tuner', () => {
     expect(desyncApi.cancel).toHaveBeenCalledWith('1-2-3');
     expect(desyncApi.progress).not.toHaveBeenCalled();
   });
+});
+
+describe('Desync v2 transport programs', () => {
+  function program(options: Record<string, unknown> = { preset: 'auto' }) {
+    const source = new NodeStub('textarea', { value: JSON.stringify(options) });
+    const root = renderDesyncEditor(
+      source as unknown as Node,
+      source as unknown as HTMLTextAreaElement,
+      'v2',
+      desyncV2Support,
+    ) as unknown as NodeStub;
+    return { root, source };
+  }
+  it('offers only named presets for v2', () => {
+    const { root } = program();
+    const presets = nodes(control(root, 'Strategy profile')).filter(
+      (node) => node.tag === 'option',
+    );
+    expect(presets.map((node) => node.value)).toEqual([
+      ...desyncV2Support.presets,
+      'custom',
+    ]);
+    expect(presets.some((node) => node.value === '')).toBe(false);
+  });
+  it('discards invalid profile drafts when a named preset replaces the profiles', () => {
+    const { root, source } = program({
+      profiles: [
+        { network: 'tcp', stages: [{ kind: 'fake', blob: 'tls_google' }] },
+      ],
+      auto_tune: false,
+      socket: { wscale: 0 },
+    });
+    control(root, 'Fake packet repetitions').change('1.5');
+    control(root, 'TCP window size').change('64');
+    expect(validateDesyncEditor(source as unknown as Node)).toContain(
+      'profiles[0].stages[0].repeats',
+    );
+
+    control(root, 'Strategy profile').change('split');
+    expect(JSON.parse(source.value)).toEqual({
+      preset: 'split',
+      auto_tune: false,
+      socket: { wscale: 0, wsize: 64 },
+    });
+    expect(validateDesyncEditor(source as unknown as Node)).toBe(true);
+    expect(
+      nodes(root).some(
+        (node) => node.attrs['aria-label'] === 'Fake packet repetitions',
+      ),
+    ).toBe(false);
+    expect(
+      nodes(root)
+        .filter((node) => node.attrs.role === 'alert')
+        .every((node) => node.textContent === ''),
+    ).toBe(true);
+    button(root, 'Export JSON').click();
+    expect(
+      JSON.parse(control(root, 'Strategy import or export').value),
+    ).toEqual(JSON.parse(source.value));
+  });
+  it('keeps unrelated invalid drafts when a preset replaces the profiles', () => {
+    const { root, source } = program({
+      profiles: [
+        { network: 'tcp', stages: [{ kind: 'fake', blob: 'tls_google' }] },
+      ],
+      auto_tune: true,
+    });
+    control(root, 'Fake packet repetitions').change('1.5');
+    const programs = control(root, 'Additional programs (JSON array)');
+    programs.change('[');
+    control(root, 'Strategy profile').change('split');
+
+    expect(JSON.parse(source.value)).toEqual({
+      preset: 'split',
+      auto_tune: true,
+    });
+    expect(validateDesyncEditor(source as unknown as Node)).toContain(
+      'adaptive.programs:',
+    );
+    expect(programs.value).toBe('[');
+    expect(programs.attrs['aria-invalid']).toBe('true');
+    button(root, 'Export JSON').click();
+    expect(control(root, 'Strategy import or export').value).toBe('');
+
+    programs.change('[]');
+    expect(validateDesyncEditor(source as unknown as Node)).toBe(true);
+    expect(JSON.parse(source.value)).toEqual({
+      preset: 'split',
+      auto_tune: true,
+      adaptive: { programs: [] },
+    });
+  });
+  it.each([
+    { verification: 'connectivity', verified: false, expected: 'Not tested' },
+    { verification: 'transfer', verified: true, expected: 'Success' },
+    { verification: 'transfer', verified: false, expected: 'Failed' },
+    { verification: undefined, verified: false, expected: 'Failed' },
+  ])(
+    'renders $verification verification ($verified) as $expected',
+    async ({ verification, verified, expected }) => {
+      const { root } = program();
+      vi.mocked(desyncApi.start).mockResolvedValue({
+        id: '1-2-3',
+        state: 'completed',
+        results: [
+          {
+            options: { preset: 'split', auto_tune: false },
+            protocol: 'http',
+            success: expected !== 'Failed',
+            verification,
+            verified,
+          },
+        ],
+      });
+      field(root, 'Protocol').change('http');
+      field(root, 'Test target').value = 'https://example.org/large';
+      field(root, 'Verify response body (bytes, 0 checks connectivity)').change(
+        verification === 'transfer' ? '32768' : '0',
+      );
+      button(root, 'Find a strategy').click();
+      await settle();
+      expect(desyncApi.start).toHaveBeenCalledOnce();
+      const request = vi.mocked(desyncApi.start).mock.calls[0][0];
+      if (verification === 'transfer') expect(request.verify_bytes).toBe(32768);
+      else expect(request).not.toHaveProperty('verify_bytes');
+
+      const measurement = nodes(root).find(
+        (node) =>
+          node.tag === 'div' &&
+          (node.children[0] as NodeStub)?.tag === 'dt' &&
+          (node.children[0] as NodeStub).textContent === 'Verified delivery',
+      )!;
+      expect(measurement).toBeDefined();
+      const value = measurement.children[1] as NodeStub;
+      expect(value.textContent).toBe(expected);
+      expect(value.attrs.class).toBe(
+        expected === 'Failed' ? 'fkp-desync__failure' : '',
+      );
+    },
+  );
+  it('materializes preset profiles without sending a removed custom preset to the core', async () => {
+    vi.mocked(desyncApi.custom).mockResolvedValue({
+      profiles: [
+        { network: 'tcp', stages: [{ kind: 'split', pos: 'midsld' }] },
+      ],
+      auto_tune: false,
+    });
+    const { root, source } = program();
+    control(root, 'Strategy profile').change('custom');
+    await settle();
+    expect(JSON.parse(source.value)).not.toHaveProperty('preset');
+    button(root, 'Add UDP profile').click();
+    const options = JSON.parse(source.value);
+    expect(options.profiles.map((p: { network: string }) => p.network)).toEqual(
+      ['tcp', 'udp'],
+    );
+    expect(options.profiles[1].stages).toEqual([
+      { kind: 'fake', blob: 'quic_initial' },
+    ]);
+    button(root, 'Remove profile').click();
+    expect(JSON.parse(source.value).profiles).toHaveLength(1);
+  });
+  it('preserves independent adaptive fields and explicit socket zeros', () => {
+    const { root, source } = program({
+      preset: 'split',
+      adaptive: { udp: false, verify_bytes: 32768 },
+      socket: { wscale: 0 },
+    });
+    control(root, 'Background relearning').change('false');
+    control(root, 'TCP window size').change('64');
+    expect(JSON.parse(source.value)).toEqual({
+      preset: 'split',
+      adaptive: { udp: false, verify_bytes: 32768, relearn: false },
+      socket: { wscale: 0, wsize: 64 },
+    });
+    control(root, 'TCP window size').change('');
+    expect(JSON.parse(source.value).socket).toEqual({ wscale: 0 });
+  });
+  it('orders stages and keeps an explicitly empty direct program', () => {
+    const { root, source } = program({
+      profiles: [
+        {
+          network: 'tcp',
+          stages: [
+            { kind: 'split', pos: '1' },
+            { kind: 'tlsrec', pos: 'midsld' },
+          ],
+        },
+      ],
+      auto_tune: false,
+    });
+    const moves = nodes(root).filter(
+      (n) => n.tag === 'button' && n.textContent === 'Move stage up',
+    );
+    moves[1].click();
+    expect(
+      JSON.parse(source.value).profiles[0].stages.map(
+        (s: { kind: string }) => s.kind,
+      ),
+    ).toEqual(['tlsrec', 'split']);
+    button(root, 'Remove profile').click();
+    expect(JSON.parse(source.value)).toEqual({
+      profiles: [],
+      auto_tune: false,
+    });
+    button(root, 'Add TCP profile').click();
+    control(root, 'Strategy profile').change('tlsrec');
+    expect(JSON.parse(source.value)).toEqual({
+      preset: 'tlsrec',
+      auto_tune: false,
+    });
+  });
+  it('blocks save for invalid stage drafts and permits correcting the same field', () => {
+    const { root, source } = program({
+      profiles: [
+        { network: 'tcp', stages: [{ kind: 'fake', blob: 'tls_google' }] },
+      ],
+      auto_tune: false,
+    });
+    const repeats = control(root, 'Fake packet repetitions');
+    repeats.change('1.5');
+    expect(validateDesyncEditor(source as unknown as Node)).not.toBe(true);
+    expect(JSON.parse(source.value).profiles[0].stages).toEqual([
+      { kind: 'fake', blob: 'tls_google' },
+    ]);
+    repeats.change('2');
+    expect(validateDesyncEditor(source as unknown as Node)).toBe(true);
+    expect(JSON.parse(source.value).profiles[0].stages[0].repeats).toBe(2);
+  });
+  it.each([
+    {
+      label: 'Split positions',
+      value: 'midsld ',
+      name: 'Original',
+      pos: 'midsld',
+    },
+    { label: 'Profile name', value: 'Updated ', name: 'Updated', pos: '1' },
+  ])('rejects a pending save after $label input without blur', async (edit) => {
+    const options = {
+      profiles: [
+        {
+          name: 'Original',
+          network: 'tcp',
+          stages: [{ kind: 'split', pos: '1' }],
+        },
+      ],
+      auto_tune: false,
+    };
+    const stored = JSON.stringify(options);
+    const writes = vi.fn();
+    vi.stubGlobal('uci', { get: () => stored, set: writes });
+    vi.mocked(desyncApi.capabilities).mockResolvedValue(desyncV2Support);
+    const source = Object.assign(new NodeStub('textarea'), {
+      tagName: 'TEXTAREA',
+    });
+    const option = {
+      renderWidget: () => source,
+      depends: vi.fn(),
+      getUIElement: () => ({ node: source }),
+    } as unknown as CBIOption;
+    addDesyncOptions({ taboption: () => option } as unknown as CBISection);
+    source.value = String(await option.load('v2'));
+    const root = (await option.renderWidget(
+      'v2',
+      '0',
+      source.value,
+    )) as unknown as NodeStub;
+    const pending = pendingStrategy();
+    vi.mocked(desyncApi.validate).mockReturnValueOnce(pending.promise);
+    const map = {
+      save: () => option.write('v2', source.value),
+      parent: { load: vi.fn(), reset: vi.fn() },
+    };
+    const section = {
+      getActiveModalMap: () => ({ querySelector: () => null }),
+      handleModalCancel: vi.fn(),
+    } as unknown as CBISection;
+    vi.stubGlobal('dom', { findClassInstance: () => map });
+    const save = () =>
+      saveSectionModal(section, map as unknown as CBIMap, new Event('click'));
+    const saving = save();
+    expect(desyncApi.validate).toHaveBeenCalledWith(options);
+
+    const input = control(root, edit.label);
+    input.focus();
+    input.value = edit.value;
+    input.dispatchEvent(new Event('input'));
+    pending.resolve(options);
+    expect(await saving).toBe(false);
+    expect(writes).not.toHaveBeenCalled();
+    expect(section.handleModalCancel).not.toHaveBeenCalled();
+    expect(control(root, edit.label)).toBe(input);
+    expect(input.value).toBe(edit.value);
+    const latest = {
+      ...options,
+      profiles: [
+        {
+          name: edit.name,
+          network: 'tcp',
+          stages: [{ kind: 'split', pos: edit.pos }],
+        },
+      ],
+    };
+    expect(JSON.parse(source.value)).toEqual(latest);
+    expect(await save()).toBe(true);
+    expect(writes).toHaveBeenCalledExactlyOnceWith(
+      'forkop',
+      'v2',
+      'desync_options',
+      JSON.stringify(latest),
+    );
+    expect(section.handleModalCancel).toHaveBeenCalledOnce();
+  });
+  it.each(['input', 'change'])(
+    'keeps numeric badInput as an invalid draft on %s until corrected or explicitly cleared',
+    (event) => {
+      const { root, source } = program({
+        profiles: [
+          {
+            network: 'tcp',
+            stages: [{ kind: 'fake', blob: 'tls_google', repeats: 6 }],
+          },
+        ],
+        auto_tune: false,
+      });
+      const original = source.value;
+      const repeats = control(root, 'Fake packet repetitions');
+      repeats.validity.badInput = true;
+      repeats.value = '';
+      repeats.dispatchEvent(new Event(event));
+      expect(source.value).toBe(original);
+      expect(validateDesyncEditor(source as unknown as Node)).toContain(
+        'profiles[0].stages[0].repeats',
+      );
+      expect(repeats.attrs['aria-invalid']).toBe('true');
+      control(root, 'TCP window size').change('64');
+      button(root, 'Add stage').click();
+      expect(control(root, 'Fake packet repetitions')).toBe(repeats);
+      expect(repeats.value).toBe('');
+      expect(JSON.parse(source.value).profiles[0].stages).toHaveLength(1);
+      expect(JSON.parse(source.value).profiles[0].stages[0].repeats).toBe(6);
+      expect(validateDesyncEditor(source as unknown as Node)).not.toBe(true);
+
+      repeats.validity.badInput = false;
+      repeats.value = '2';
+      repeats.dispatchEvent(new Event(event));
+      expect(control(root, 'Fake packet repetitions')).toBe(repeats);
+      expect(JSON.parse(source.value).profiles[0].stages[0].repeats).toBe(2);
+      expect(JSON.parse(source.value).socket.wsize).toBe(64);
+      expect(validateDesyncEditor(source as unknown as Node)).toBe(true);
+      expect(repeats.attrs['aria-invalid']).toBe('false');
+      repeats.value = '';
+      repeats.dispatchEvent(new Event(event));
+      expect(JSON.parse(source.value).profiles[0].stages[0]).not.toHaveProperty(
+        'repeats',
+      );
+      expect(validateDesyncEditor(source as unknown as Node)).toBe(true);
+    },
+  );
 });

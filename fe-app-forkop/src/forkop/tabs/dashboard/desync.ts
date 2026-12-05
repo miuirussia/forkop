@@ -55,7 +55,23 @@ export function showDesyncDetailsModal(section: string, name: string) {
     try {
       if (clearLearning) await desyncApi.clear(section);
       const snapshot = await desyncApi.diagnostics(section);
-      learning.replaceChildren(renderDesyncDiagnostics(snapshot));
+      learning.replaceChildren(
+        renderDesyncDiagnostics(
+          snapshot,
+          snapshot.capability === 'forkop-desync-v2'
+            ? async (action, network, host, strategy) => {
+                await desyncApi.control(
+                  section,
+                  action,
+                  network,
+                  host,
+                  strategy,
+                );
+                void load();
+              }
+            : undefined,
+        ),
+      );
       json.textContent = JSON.stringify(snapshot, null, 2);
       raw.hidden = false;
       status.textContent = clearLearning ? _('Learning results cleared') : '';

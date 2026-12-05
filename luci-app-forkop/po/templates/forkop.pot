@@ -7,8 +7,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: FORKOP\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-01 22:30+0300\n"
-"PO-Revision-Date: 2026-12-01 22:30+0300\n"
+"POT-Creation-Date: 2026-12-05 14:59+0300\n"
+"PO-Revision-Date: 2026-12-05 14:59+0300\n"
 "Last-Translator: Kirill Kuznetsov <kdevlab@yandex.ru>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "Language: \n"
@@ -392,6 +392,18 @@ msgstr ""
 msgid "Add header"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/desync/program.ts
+msgid "Add stage"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/program.ts
+msgid "Add TCP profile"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/program.ts
+msgid "Add UDP profile"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/sections/outboundNames.ts
 msgid "Add URLTest"
 msgstr ""
@@ -406,6 +418,10 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
 msgid "Additional core settings"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
+msgid "Additional programs (JSON array)"
 msgstr ""
 
 #: fe-app-forkop/src/validators/validateSubnet.ts
@@ -597,6 +613,7 @@ msgstr ""
 msgid "Automatic strategy selection"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/desync/program.ts
 #: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
 msgid "Automatic TTL"
 msgstr ""
@@ -616,6 +633,14 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/cbi/modal.ts
 msgid "Back"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
+msgid "Background relearning"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
+msgid "Banned until"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/servers/form/protocol.ts
@@ -701,6 +726,10 @@ msgstr ""
 msgid "Cancelled"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
+msgid "Candidate presets (JSON array)"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
 msgid "Candidates (JSON array; empty uses protocol defaults)"
 msgstr ""
@@ -744,6 +773,10 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/subscriptions/options.ts
 msgid "Change the parameters of the servers this subscription adds"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
+msgid "Changes affect the running core immediately. Forget removes learning for this destination; other destinations are kept."
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/dashboard/partials/renderExitPanel.ts
@@ -850,6 +883,10 @@ msgstr ""
 msgid "Clear selection"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
+msgid "Clear temporary bans"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/dashboard/initController.ts
 msgid "Click a node to pin it, and click it again to unpin it."
 msgstr ""
@@ -926,6 +963,10 @@ msgstr ""
 msgid "Collapse section"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/desync/program.ts
+msgid "Comma-separated values"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/sections/tunnels/openvpnForm.ts
 msgid "Common name (name)"
 msgstr ""
@@ -974,6 +1015,10 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/tunnels/openconnectForm.ts
 msgid "Compression weakens encryption where an attacker can mix data into the traffic"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
+msgid "Concurrent probes"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/form.ts
@@ -1112,8 +1157,17 @@ msgstr ""
 msgid "Core"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/desync/program.ts
+#: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
+msgid "Core defaults"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
 msgid "Core defaults (empty preset)"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/program.ts
+msgid "Correct invalid fields before changing profile structure"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/diagnostic/initController.ts
@@ -1244,6 +1298,7 @@ msgstr ""
 msgid "Default (SHA1)"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/desync/program.ts
 #: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
 msgid "Delay (for example 100ms)"
 msgstr ""
@@ -1256,8 +1311,16 @@ msgstr ""
 msgid "Delete"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
+msgid "Delivery verification (bytes)"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
 msgid "Destination"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/program.ts
+msgid "Destination ports"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/actions.ts
@@ -1346,6 +1409,7 @@ msgstr ""
 msgid "Disable QUIC"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/desync/program.ts
 #: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
 msgid "Disabled"
 msgstr ""
@@ -1551,8 +1615,13 @@ msgstr ""
 msgid "Enable YACD WAN Access"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/desync/program.ts
 #: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
 msgid "Enabled"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
+msgid "Enter a destination host and port"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
@@ -1650,6 +1719,10 @@ msgid "Export JSON"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
+msgid "Export original JSON"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
 msgid "Export string"
 msgstr ""
 
@@ -1743,6 +1816,7 @@ msgstr ""
 msgid "Failure stage"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/desync/program.ts
 #: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
 msgid "Fake HTTP Host"
 msgstr ""
@@ -1759,10 +1833,12 @@ msgstr ""
 msgid "Fake packet placement"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/desync/program.ts
 #: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
 msgid "Fake packet repetitions"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/desync/program.ts
 #: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
 msgid "Fake packet TTL"
 msgstr ""
@@ -1777,6 +1853,10 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
 msgid "Fake packets + segmentation (fake_split)"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/program.ts
+msgid "Fake payload"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
@@ -1805,6 +1885,10 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
 msgid "Fake UDP payload (base64)"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
+msgid "Fall back from blocked QUIC"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/dashboard/partials/renderSections.ts
@@ -1889,6 +1973,10 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/subscriptions/options.ts
 msgid "For example 30m, 12h or 1d"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
+msgid "Forget destination"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/components/initController.ts
@@ -2073,6 +2161,10 @@ msgstr ""
 
 #: fe-app-forkop/src/helpers/wireguard.ts
 msgid "H1-H4 must not overlap"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
+msgid "Handshakes"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/subscriptions/headers.ts
@@ -2471,12 +2563,17 @@ msgstr ""
 msgid "IP address or name of the device. The tunnel is not signed in to its tailnet: check the authorization key"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/desync/program.ts
 #: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
 msgid "IP fragment size"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/settings/form/dns.ts
 msgid "IPv4 only"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/program.ts
+msgid "IPv6 extension"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/settings/form/dns.ts
@@ -2591,12 +2688,36 @@ msgstr ""
 msgid "Latency test URL"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
+msgid "Learn UDP strategies"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
+msgid "Learned destination limit"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
 msgid "Learned destinations"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
+msgid "Learning lifetime (for example 24h)"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
+msgid "Learning limits"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/dashboard/desync.ts
 msgid "Learning results cleared"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
+msgid "Learning timeout (for example 10s)"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
+msgid "Learning updated"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
@@ -2713,6 +2834,10 @@ msgstr ""
 msgid "Main DNS Query Mode"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
+msgid "Manage learned destinations"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/sections/links.ts
 #: fe-app-forkop/src/forkop/tabs/sections/tunnels/dialog.ts
 msgid "Masking type"
@@ -2736,6 +2861,10 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/servers/form/protocol.ts
 msgid "Max speed to a client, Mbps"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
+msgid "Maximum attempts"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/urltest.ts
@@ -2786,6 +2915,14 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/dashboard/partials/renderSections.ts
 msgid "More details"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/program.ts
+msgid "Move profile up"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/program.ts
+msgid "Move stage up"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/autodetect/index.ts
@@ -2863,6 +3000,10 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/settings/form/dns.ts
 msgid "Network default DNS"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
+msgid "Network identifier"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/providers.ts
@@ -2988,6 +3129,10 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/servers/tailscale.ts
 msgid "No other devices in the tailnet"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/program.ts
+msgid "No packet transformations. Add a profile to configure TCP or UDP."
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/diagnostic/checks/servers.ts
@@ -3152,6 +3297,10 @@ msgstr ""
 msgid "Obfuscation password"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
+msgid "Observe server TTL"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/sections/tunnels/openconnectForm.ts
 #: fe-app-forkop/src/forkop/tabs/sections/tunnels/openvpnForm.ts
 #: fe-app-forkop/src/forkop/tabs/servers/form/security.ts
@@ -3262,6 +3411,10 @@ msgstr ""
 msgid "Opens the port in the router's firewall to connections from the internet"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/desync/program.ts
+msgid "Operation"
+msgstr ""
+
 #: fe-app-forkop/src/helpers/withTimeout.ts
 msgid "Operation timed out"
 msgstr ""
@@ -3278,6 +3431,10 @@ msgstr ""
 msgid "Out-of-order segments (disorder)"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/desync/program.ts
+msgid "Outgoing packet range"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/settings/form/network.ts
 msgid "Output Network Interface"
 msgstr ""
@@ -3288,6 +3445,10 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/tunnels/openvpnForm.ts
 msgid "Packet authentication"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/program.ts
+msgid "Packet modifiers"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/servers/form/security.ts
@@ -3337,6 +3498,10 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/monitoring/render.ts
 msgid "Paused while text is selected"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/program.ts
+msgid "Payload types"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/tunnels/openvpnForm.ts
@@ -3391,6 +3556,10 @@ msgstr ""
 msgid "PIN"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
+msgid "Pin strategy"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/sections/tunnels/openconnectForm.ts
 msgid "pin-sha256:… as openconnect prints it. With one, the CA certificate is not needed"
 msgstr ""
@@ -3405,6 +3574,10 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/servers/tailscale.ts
 msgid "Ping the device"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
+msgid "Pinned strategy"
 msgstr ""
 
 #: fe-app-forkop/src/helpers/parseOpenVPNConfig.ts
@@ -3460,6 +3633,10 @@ msgstr ""
 msgid "Previous results"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
+msgid "Previous strategy"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/sections/tunnels/dialog.ts
 #: fe-app-forkop/src/forkop/tabs/sections/tunnels/sshForm.ts
 #: fe-app-forkop/src/forkop/tabs/servers/form/security.ts
@@ -3494,6 +3671,10 @@ msgstr ""
 msgid "Profile"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/desync/program.ts
+msgid "Profile %d"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/sections/desync/catalogue.ts
 msgid "Profile family"
 msgstr ""
@@ -3505,6 +3686,18 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/tunnels/dialog.ts
 msgid "Profile ID"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/program.ts
+msgid "Profile name"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/program.ts
+msgid "Profiles are inherited from the selected preset. Choose Custom settings to edit its TCP and UDP stages."
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
+msgid "Profiles match transport, ports and payload types. Stages run in order; the first matching profile handles the connection."
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
@@ -3563,6 +3756,10 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
 msgid "QUIC fake repetitions (0 inherits UDP repetitions)"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
+msgid "QUIC fallback rejects new blocked QUIC flows so applications can retry over TCP."
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
@@ -3634,6 +3831,10 @@ msgstr ""
 msgid "Reinstall Forkop?"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
+msgid "Relearn destination"
+msgstr ""
+
 #: fe-app-forkop/src/helpers/parseOpenVPNConfig.ts
 msgid "remote: no server"
 msgstr ""
@@ -3650,12 +3851,20 @@ msgstr ""
 msgid "Remove Forkop?"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/desync/program.ts
+msgid "Remove profile"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/sections/serverFilters.ts
 msgid "Remove servers from the selection above"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/serverFilters.ts
 msgid "Remove servers whose names match the regular expression"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/program.ts
+msgid "Remove stage"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/servers/form/identity.ts
@@ -3771,6 +3980,14 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/settings/form/autodetect.ts
 msgid "Result history size"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
+msgid "Resume automatic selection"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
+msgid "Retry buffer (bytes)"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/monitoring/connectionList.ts
@@ -3939,6 +4156,10 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/serverFilters.ts
 msgid "Select a server or set a pattern"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
+msgid "Select a strategy"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/form.ts
@@ -4225,6 +4446,14 @@ msgstr ""
 msgid "SNI"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
+msgid "Socket controls"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
+msgid "Socket controls apply before connecting and require Linux. Empty fields use core defaults."
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/servers/links.ts
 msgid "SOCKS5"
 msgstr ""
@@ -4249,6 +4478,7 @@ msgstr ""
 msgid "Speed"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/desync/program.ts
 #: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
 msgid "Split positions"
 msgstr ""
@@ -4279,6 +4509,10 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
 msgid "Stability measures Adaptive across repetitions. The selected manual recipe comes from one successful repetition."
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/program.ts
+msgid "Stage %d"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/settings/form/autodetect.ts
@@ -4462,6 +4696,10 @@ msgstr ""
 msgid "Supported URIs: %s"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
+msgid "Suspected failures"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
 msgid "Sweep with direct baseline"
 msgstr ""
@@ -4476,6 +4714,14 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
 msgid "SYN data (base64)"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
+msgid "SYN payload blob"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
+msgid "SYN TTL"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/cbi/localDevices.ts
@@ -4515,6 +4761,10 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/servers/form/protocol.ts
 msgid "TCP and UDP"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
+msgid "TCP and UDP learn independently. Handshakes and verified data delivery are tracked separately."
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
@@ -4793,6 +5043,10 @@ msgstr ""
 msgid "This JSON is not an openconnect endpoint"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
+msgid "This strategy uses fields from an older core. Export the original JSON before selecting a new preset. Your saved configuration changes only after Save and Apply."
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/autodetect/index.ts
 msgid "Through section"
 msgstr ""
@@ -4815,6 +5069,10 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/tunnels/openvpnForm.ts
 msgid "TLS ciphers"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/program.ts
+msgid "TLS modifications"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/tunnels/openconnectForm.ts
@@ -4884,6 +5142,11 @@ msgstr ""
 msgid "Transfer stalled"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
+msgid "Transfer verification must fit the download limit and requires TCP."
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/program.ts
 #: fe-app-forkop/src/forkop/tabs/sections/tunnels/openvpnForm.ts
 #: fe-app-forkop/src/forkop/tabs/servers/form/openvpn.ts
 #: fe-app-forkop/src/forkop/tabs/servers/form/protocol.ts
@@ -4897,6 +5160,10 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/servers/form/security.ts
 msgid "Transport path"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
+msgid "Transport profiles"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
@@ -4960,6 +5227,10 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
 msgid "UDP fake TTL"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
+msgid "UDP learning"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
@@ -5086,6 +5357,10 @@ msgstr ""
 msgid "Updated %s"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
+msgid "Updating learning…"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/dashboard/initController.ts
 msgid "Uplink"
 msgstr ""
@@ -5153,6 +5428,10 @@ msgstr ""
 msgid "Use an interval from 5m to 365d, for example 12h or 1d"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
+msgid "Use automatic selection"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/components/initController.ts
 msgid "Use English and remove Russian translation"
 msgstr ""
@@ -5208,7 +5487,20 @@ msgid "Validating"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/model.ts
+#: fe-app-forkop/src/forkop/tabs/sections/desync/program.ts
 msgid "Value is outside the supported range"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
+msgid "Verified deliveries"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
+msgid "Verified delivery"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
+msgid "Verify response body (bytes, 0 checks connectivity)"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/tunnels/openvpnForm.ts

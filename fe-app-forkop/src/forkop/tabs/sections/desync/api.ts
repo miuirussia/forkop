@@ -22,12 +22,12 @@ interface CoreDesyncCapabilities {
   platform: string;
   active_api: string;
   limits: { attempts: number; max_bytes: number; timeout: string };
-  modes: string[];
+  modes?: string[];
   presets: string[];
   protocols: string[];
   probe_modes?: string[];
-  parameters: CapabilityMatrix;
-  mode_support: CapabilityMatrix;
+  parameters?: CapabilityMatrix;
+  mode_support?: CapabilityMatrix;
 }
 
 function names(value: unknown): value is string[] {
@@ -52,6 +52,24 @@ function matrix(value: unknown, expected: string[]) {
   );
 }
 function currentCapabilities(core?: CoreDesyncCapabilities) {
+  if (
+    object(core) &&
+    core.capability === 'forkop-desync-v2' &&
+    core.version === 2 &&
+    core.editor_version === 2 &&
+    core.supported === true &&
+    typeof core.platform === 'string' &&
+    /^[a-z0-9]+$/.test(core.platform) &&
+    core.active_api === '/desync' &&
+    names(core.presets) &&
+    names(core.protocols) &&
+    object(core.schema) &&
+    core.schema.type === 'object' &&
+    object(core.schema.properties) &&
+    core.schema.properties.profiles &&
+    core.schema.additionalProperties === false
+  )
+    return true;
   return (
     object(core) &&
     core.capability === 'forkop-desync-v1' &&
@@ -80,6 +98,8 @@ export interface DesyncResult {
   protocol?: string;
   candidate?: number;
   tls_version?: number;
+  verified?: boolean;
+  verification?: string;
   latency_ms?: number;
   stability?: number;
   throughput_bps?: number;
@@ -120,6 +140,7 @@ export interface TuneRequest {
   repetitions: number;
   max_duration: number;
   max_bytes: number;
+  verify_bytes?: number;
 }
 // Mutations are never retried: a lost answer may already have started or cancelled a job.
 export async function desyncRequest<T>(
@@ -152,14 +173,14 @@ export const desyncApi = {
       !reply.available ||
       !core ||
       !currentCapabilities(core) ||
-      reply.editor?.version !== 1 ||
+      reply.editor?.version !== core.editor_version ||
       !Array.isArray(reply.editor.presets)
     )
       return {
         supported: false,
         reason: reply.reason || _('The installed core does not support Desync'),
       };
-    const matrix = core.parameters;
+    const matrix = core.parameters || {};
     const unsupported = Object.fromEntries(
       Object.entries(matrix)
         .filter(([, value]) => value.supported === false)
@@ -174,7 +195,7 @@ export const desyncApi = {
         .map(([key, value]) => [key, value.requirements!]),
     );
     const unsupportedModes = Object.fromEntries(
-      Object.entries(core.mode_support)
+      Object.entries(core.mode_support || {})
         .filter(([, value]) => value.supported === false)
         .map(([key, value]) => [
           key,
@@ -184,7 +205,7 @@ export const desyncApi = {
     return {
       ...core,
       probe_limits: reply.limits,
-      parameters: Object.keys(matrix),
+      parameters: Object.keys(core.schema.properties || {}),
       preset_descriptions: reply.editor!.presets,
       unsupported,
       requirements,
@@ -216,6 +237,20 @@ export const desyncApi = {
     );
     return response.diagnostics;
   },
+  control: (
+    section: string,
+    action: string,
+    network: string,
+    host: string,
+    strategy = '',
+  ) =>
+    desyncRequest('desync_control', {
+      section,
+      action,
+      network,
+      host,
+      strategy,
+    }),
   clear: (section: string) => desyncRequest('desync_clear_cache', { section }),
   start: (request: TuneRequest) =>
     desyncRequest<DesyncJob>('desync_tune_start', request),

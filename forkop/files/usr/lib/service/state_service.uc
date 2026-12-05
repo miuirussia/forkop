@@ -342,7 +342,7 @@ function log_tick() {
 function object_methods() {
     let desync = {};
     for (let name in [ "desync_capabilities", "desync_validate", "desync_diagnostics", "desync_tune_start", "desync_tune_progress",
-        "desync_tune_cancel", "desync_apply_custom", "desync_clear_cache" ]) {
+        "desync_tune_cancel", "desync_apply_custom", "desync_clear_cache", "desync_control" ]) {
         let method = name;
         desync[method] = {
             call: (request) => require("service.desync").dispatch(method, request.args.payload ?? "{}", request.args.ubus_rpc_session),

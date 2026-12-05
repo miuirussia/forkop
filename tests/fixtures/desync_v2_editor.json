@@ -1,0 +1,721 @@
+{
+  "presets": [
+    {
+      "name": "auto",
+      "title": "auto",
+      "options": {
+        "preset": "auto",
+        "profiles": [
+          {
+            "network": "tcp",
+            "payload": [
+              "tls_client_hello",
+              "http_req"
+            ],
+            "stages": [
+              {
+                "kind": "split",
+                "pos": "1,midsld"
+              }
+            ]
+          }
+        ],
+        "auto_tune": true,
+        "adaptive": {
+          "max_attempts": 3,
+          "max_concurrent": 2,
+          "max_entries": 1024,
+          "ttl": "24h0m0s",
+          "timeout": "10s",
+          "max_buffer": 32768,
+          "verify_bytes": 32768
+        }
+      }
+    },
+    {
+      "name": "none",
+      "title": "none",
+      "options": {
+        "auto_tune": false,
+        "preset": "none",
+        "profiles": []
+      }
+    },
+    {
+      "name": "split",
+      "title": "split",
+      "options": {
+        "preset": "split",
+        "profiles": [
+          {
+            "network": "tcp",
+            "payload": [
+              "tls_client_hello",
+              "http_req"
+            ],
+            "stages": [
+              {
+                "kind": "split",
+                "pos": "1,midsld"
+              }
+            ]
+          }
+        ],
+        "auto_tune": false
+      }
+    },
+    {
+      "name": "tlsrec",
+      "title": "tlsrec",
+      "options": {
+        "preset": "tlsrec",
+        "profiles": [
+          {
+            "network": "tcp",
+            "payload": [
+              "tls_client_hello"
+            ],
+            "stages": [
+              {
+                "kind": "tlsrec",
+                "pos": "midsld"
+              }
+            ]
+          }
+        ],
+        "auto_tune": false
+      }
+    },
+    {
+      "name": "flowseal-general",
+      "title": "flowseal-general",
+      "options": {
+        "preset": "flowseal-general",
+        "profiles": [
+          {
+            "name": "QUIC",
+            "network": "udp",
+            "ports": [
+              "443"
+            ],
+            "payload": [
+              "quic_initial"
+            ],
+            "stages": [
+              {
+                "kind": "fake",
+                "blob": "quic_google",
+                "repeats": 6
+              }
+            ]
+          },
+          {
+            "name": "Discord Voice",
+            "network": "udp",
+            "ports": [
+              "19294-19344",
+              "50000-50100"
+            ],
+            "payload": [
+              "discord_ip_discovery",
+              "stun"
+            ],
+            "stages": [
+              {
+                "kind": "fake",
+                "blob": "discord",
+                "repeats": 6
+              }
+            ]
+          },
+          {
+            "name": "TLS",
+            "network": "tcp",
+            "payload": [
+              "tls_client_hello"
+            ],
+            "stages": [
+              {
+                "kind": "multisplit",
+                "seqovl_pattern": "tls_4pda",
+                "pos": "1",
+                "seqovl": 568
+              }
+            ]
+          },
+          {
+            "name": "HTTP",
+            "network": "tcp",
+            "payload": [
+              "http_req"
+            ],
+            "stages": [
+              {
+                "kind": "multisplit",
+                "seqovl_pattern": "tls_4pda",
+                "pos": "1",
+                "seqovl": 568
+              }
+            ]
+          }
+        ],
+        "auto_tune": false
+      }
+    },
+    {
+      "name": "flowseal-youtube",
+      "title": "flowseal-youtube",
+      "options": {
+        "preset": "flowseal-youtube",
+        "profiles": [
+          {
+            "name": "QUIC",
+            "network": "udp",
+            "ports": [
+              "443"
+            ],
+            "payload": [
+              "quic_initial"
+            ],
+            "stages": [
+              {
+                "kind": "fake",
+                "blob": "quic_google",
+                "repeats": 6
+              }
+            ]
+          },
+          {
+            "name": "Discord Voice",
+            "network": "udp",
+            "ports": [
+              "19294-19344",
+              "50000-50100"
+            ],
+            "payload": [
+              "discord_ip_discovery",
+              "stun"
+            ],
+            "stages": [
+              {
+                "kind": "fake",
+                "blob": "discord",
+                "repeats": 6
+              }
+            ]
+          },
+          {
+            "name": "YouTube TLS",
+            "network": "tcp",
+            "payload": [
+              "tls_client_hello"
+            ],
+            "stages": [
+              {
+                "kind": "multisplit",
+                "seqovl_pattern": "tls_google",
+                "pos": "1",
+                "seqovl": 681,
+                "ip_id": "zero"
+              }
+            ]
+          },
+          {
+            "name": "HTTP",
+            "network": "tcp",
+            "payload": [
+              "http_req"
+            ],
+            "stages": [
+              {
+                "kind": "multisplit",
+                "seqovl_pattern": "tls_4pda",
+                "pos": "1",
+                "seqovl": 568
+              }
+            ]
+          }
+        ],
+        "auto_tune": false
+      }
+    },
+    {
+      "name": "flowseal-simple",
+      "title": "flowseal-simple",
+      "options": {
+        "preset": "flowseal-simple",
+        "profiles": [
+          {
+            "name": "QUIC",
+            "network": "udp",
+            "ports": [
+              "443"
+            ],
+            "payload": [
+              "quic_initial"
+            ],
+            "stages": [
+              {
+                "kind": "fake",
+                "blob": "quic_google",
+                "repeats": 6
+              }
+            ]
+          },
+          {
+            "name": "Discord Voice",
+            "network": "udp",
+            "ports": [
+              "19294-19344",
+              "50000-50100"
+            ],
+            "payload": [
+              "discord_ip_discovery",
+              "stun"
+            ],
+            "stages": [
+              {
+                "kind": "fake",
+                "blob": "discord",
+                "repeats": 6
+              }
+            ]
+          },
+          {
+            "network": "tcp",
+            "payload": [
+              "tls_client_hello",
+              "http_req"
+            ],
+            "stages": [
+              {
+                "kind": "fake",
+                "payload": [
+                  "tls_client_hello"
+                ],
+                "blob": "tls_google",
+                "repeats": 6,
+                "tcp_ts": -600000
+              },
+              {
+                "kind": "fake",
+                "payload": [
+                  "http_req"
+                ],
+                "blob": "tls_sferum",
+                "repeats": 6,
+                "tcp_ts": -600000
+              }
+            ]
+          }
+        ],
+        "auto_tune": false
+      }
+    },
+    {
+      "name": "flowseal-fake-tls-auto",
+      "title": "flowseal-fake-tls-auto",
+      "options": {
+        "preset": "flowseal-fake-tls-auto",
+        "profiles": [
+          {
+            "name": "QUIC",
+            "network": "udp",
+            "ports": [
+              "443"
+            ],
+            "payload": [
+              "quic_initial"
+            ],
+            "stages": [
+              {
+                "kind": "fake",
+                "blob": "quic_google2",
+                "repeats": 2
+              },
+              {
+                "kind": "fake",
+                "blob": "quic_google3"
+              },
+              {
+                "kind": "udplen",
+                "increment": 32,
+                "min": 1200,
+                "max": 1300,
+                "pattern": "zero4"
+              }
+            ]
+          },
+          {
+            "name": "Discord Voice",
+            "network": "udp",
+            "ports": [
+              "19294-19344",
+              "50000-50100"
+            ],
+            "payload": [
+              "discord_ip_discovery",
+              "stun"
+            ],
+            "stages": [
+              {
+                "kind": "fake",
+                "blob": "discord",
+                "repeats": 6
+              },
+              {
+                "kind": "fake",
+                "blob": "quic_google2",
+                "repeats": 3
+              }
+            ]
+          },
+          {
+            "network": "tcp",
+            "payload": [
+              "tls_client_hello",
+              "http_req"
+            ],
+            "stages": [
+              {
+                "kind": "fake",
+                "payload": [
+                  "tls_client_hello"
+                ],
+                "blob": "zero4",
+                "repeats": 11,
+                "tcp_seq": -10000,
+                "tcp_ack": -66000
+              },
+              {
+                "kind": "fake",
+                "payload": [
+                  "tls_client_hello"
+                ],
+                "blob": "fake_default_tls",
+                "tls_mod": "rnd,dupsid,sni=www.google.com",
+                "repeats": 11,
+                "tcp_seq": -10000,
+                "tcp_ack": -66000
+              },
+              {
+                "kind": "fake",
+                "payload": [
+                  "http_req"
+                ],
+                "blob": "tls_sferum",
+                "repeats": 11,
+                "tcp_seq": -10000,
+                "tcp_ack": -66000
+              },
+              {
+                "kind": "multidisorder",
+                "pos": "1,midsld"
+              }
+            ]
+          }
+        ],
+        "auto_tune": false
+      }
+    },
+    {
+      "name": "fake-md5",
+      "title": "fake-md5",
+      "options": {
+        "preset": "fake-md5",
+        "profiles": [
+          {
+            "network": "tcp",
+            "payload": [
+              "tls_client_hello"
+            ],
+            "stages": [
+              {
+                "kind": "fake",
+                "blob": "reasm_data",
+                "tls_mod": "rnd,sni=www.google.com",
+                "tcp_md5": true
+              },
+              {
+                "kind": "multidisorder",
+                "pos": "1,midsld"
+              }
+            ]
+          }
+        ],
+        "auto_tune": false
+      }
+    },
+    {
+      "name": "fake-autottl",
+      "title": "fake-autottl",
+      "options": {
+        "preset": "fake-autottl",
+        "profiles": [
+          {
+            "network": "tcp",
+            "payload": [
+              "tls_client_hello"
+            ],
+            "stages": [
+              {
+                "kind": "fake",
+                "blob": "reasm_data",
+                "tls_mod": "rnd,sni=www.google.com",
+                "ip_ttl": 3,
+                "ip_autottl": "-1,2-10"
+              },
+              {
+                "kind": "multidisorder",
+                "pos": "1,midsld"
+              }
+            ]
+          }
+        ],
+        "auto_tune": false
+      }
+    },
+    {
+      "name": "fake-tlsrec",
+      "title": "fake-tlsrec",
+      "options": {
+        "preset": "fake-tlsrec",
+        "profiles": [
+          {
+            "network": "tcp",
+            "payload": [
+              "tls_client_hello"
+            ],
+            "stages": [
+              {
+                "kind": "tlsrec",
+                "pos": "midsld"
+              },
+              {
+                "kind": "fake",
+                "blob": "reasm_data",
+                "tls_mod": "rnd,sni=www.google.com",
+                "tcp_md5": true
+              },
+              {
+                "kind": "multidisorder",
+                "pos": "1,midsld"
+              }
+            ]
+          }
+        ],
+        "auto_tune": false
+      }
+    },
+    {
+      "name": "seven-disorder",
+      "title": "seven-disorder",
+      "options": {
+        "preset": "seven-disorder",
+        "profiles": [
+          {
+            "network": "tcp",
+            "payload": [
+              "tls_client_hello",
+              "http_req"
+            ],
+            "stages": [
+              {
+                "kind": "multidisorder",
+                "pos": "1,sniext+1,host+1,midsld-2,midsld,midsld+2,endhost-1"
+              }
+            ]
+          }
+        ],
+        "auto_tune": false
+      }
+    },
+    {
+      "name": "hostfake-md5",
+      "title": "hostfake-md5",
+      "options": {
+        "preset": "hostfake-md5",
+        "profiles": [
+          {
+            "network": "tcp",
+            "payload": [
+              "tls_client_hello",
+              "http_req"
+            ],
+            "stages": [
+              {
+                "kind": "hostfakesplit",
+                "host": "www.google.com",
+                "tcp_ack": -66000,
+                "tcp_md5": true
+              }
+            ]
+          }
+        ],
+        "auto_tune": false
+      }
+    },
+    {
+      "name": "sni-delete",
+      "title": "sni-delete",
+      "options": {
+        "preset": "sni-delete",
+        "profiles": [
+          {
+            "network": "tcp",
+            "payload": [
+              "tls_client_hello"
+            ],
+            "stages": [
+              {
+                "kind": "fake",
+                "blob": "reasm_data",
+                "tls_mod": "rnd,sni_del",
+                "tcp_md5": true
+              },
+              {
+                "kind": "multidisorder",
+                "pos": "1,midsld"
+              }
+            ]
+          }
+        ],
+        "auto_tune": false
+      }
+    },
+    {
+      "name": "oob",
+      "title": "oob",
+      "options": {
+        "preset": "oob",
+        "profiles": [
+          {
+            "network": "tcp",
+            "payload": [
+              "tls_client_hello",
+              "http_req"
+            ],
+            "stages": [
+              {
+                "kind": "oob",
+                "pos": "midsld"
+              }
+            ]
+          }
+        ],
+        "auto_tune": false
+      }
+    },
+    {
+      "name": "disoob",
+      "title": "disoob",
+      "options": {
+        "preset": "disoob",
+        "profiles": [
+          {
+            "network": "tcp",
+            "payload": [
+              "tls_client_hello",
+              "http_req"
+            ],
+            "stages": [
+              {
+                "kind": "disoob",
+                "pos": "midsld"
+              }
+            ]
+          }
+        ],
+        "auto_tune": false
+      }
+    },
+    {
+      "name": "ipfrag",
+      "title": "ipfrag",
+      "options": {
+        "preset": "ipfrag",
+        "profiles": [
+          {
+            "network": "tcp",
+            "payload": [
+              "tls_client_hello"
+            ],
+            "stages": [
+              {
+                "kind": "fake",
+                "blob": "reasm_data",
+                "tls_mod": "rnd,sni=www.google.com",
+                "tcp_md5": true,
+                "ip_fragment": 48
+              },
+              {
+                "kind": "multidisorder",
+                "pos": "1,midsld"
+              }
+            ]
+          }
+        ],
+        "auto_tune": false
+      }
+    },
+    {
+      "name": "ipv6-hbh",
+      "title": "ipv6-hbh",
+      "options": {
+        "preset": "ipv6-hbh",
+        "profiles": [
+          {
+            "network": "tcp",
+            "payload": [
+              "tls_client_hello"
+            ],
+            "stages": [
+              {
+                "kind": "fake",
+                "blob": "reasm_data",
+                "tls_mod": "rnd,sni=www.google.com",
+                "tcp_md5": true,
+                "ipv6_ext": "hopbyhop2"
+              },
+              {
+                "kind": "multidisorder",
+                "pos": "1,midsld"
+              }
+            ]
+          }
+        ],
+        "auto_tune": false
+      }
+    },
+    {
+      "name": "ipv6-destopt",
+      "title": "ipv6-destopt",
+      "options": {
+        "preset": "ipv6-destopt",
+        "profiles": [
+          {
+            "network": "tcp",
+            "payload": [
+              "tls_client_hello"
+            ],
+            "stages": [
+              {
+                "kind": "fake",
+                "blob": "reasm_data",
+                "tls_mod": "rnd,sni=www.google.com",
+                "tcp_md5": true,
+                "ipv6_ext": "destopt2"
+              },
+              {
+                "kind": "multidisorder",
+                "pos": "1,midsld"
+              }
+            ]
+          }
+        ],
+        "auto_tune": false
+      }
+    }
+  ],
+  "version": 2
+}

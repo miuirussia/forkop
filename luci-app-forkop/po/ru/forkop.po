@@ -7,8 +7,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: FORKOP\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-01 22:30+0300\n"
-"PO-Revision-Date: 2026-12-01 22:30+0300\n"
+"POT-Creation-Date: 2026-12-05 14:50+0300\n"
+"PO-Revision-Date: 2026-12-05 14:50+0300\n"
 "Last-Translator: Kirill Kuznetsov\n"
 "Language-Team: none\n"
 "Language: ru\n"
@@ -293,6 +293,15 @@ msgstr "Добавить источник DAT"
 msgid "Add header"
 msgstr "Добавить заголовок"
 
+msgid "Add stage"
+msgstr "Добавить стадию"
+
+msgid "Add TCP profile"
+msgstr "Добавить TCP-профиль"
+
+msgid "Add UDP profile"
+msgstr "Добавить UDP-профиль"
+
 msgid "Add URLTest"
 msgstr "Добавить URLTest"
 
@@ -304,6 +313,9 @@ msgstr "Добавляется перед именем каждого серве
 
 msgid "Additional core settings"
 msgstr "Дополнительные настройки ядра"
+
+msgid "Additional programs (JSON array)"
+msgstr "Дополнительные программы (массив JSON)"
 
 msgid "Address %s is not allowed"
 msgstr "Адрес %s недопустим"
@@ -452,6 +464,12 @@ msgstr "Доступны: %s"
 msgid "Back"
 msgstr "Назад"
 
+msgid "Background relearning"
+msgstr "Фоновая перепроверка"
+
+msgid "Banned until"
+msgstr "Запрет до"
+
 msgid "BBR profile"
 msgstr "Профиль BBR"
 
@@ -512,6 +530,9 @@ msgstr "Остановить проверки"
 msgid "Cancelled"
 msgstr "Отменено"
 
+msgid "Candidate presets (JSON array)"
+msgstr "Пресеты для подбора (массив JSON)"
+
 msgid "Candidates (JSON array; empty uses protocol defaults)"
 msgstr "Стратегии (массив JSON; пустое поле использует пресеты для выбранного протокола)"
 
@@ -544,6 +565,9 @@ msgstr "Изменить HTTP-заголовки запроса"
 
 msgid "Change the parameters of the servers this subscription adds"
 msgstr "Изменить параметры серверов, которые добавляются из этой подписки"
+
+msgid "Changes affect the running core immediately. Forget removes learning for this destination; other destinations are kept."
+msgstr "Изменения применяются к работающему ядру сразу. Удаление очищает обучение только для указанного назначения."
 
 msgid "Check again"
 msgstr "Проверить снова"
@@ -617,6 +641,9 @@ msgstr "Очистить результаты обучения"
 msgid "Clear selection"
 msgstr "Снять выделение"
 
+msgid "Clear temporary bans"
+msgstr "Снять временные запреты"
+
 msgid "Click a node to pin it, and click it again to unpin it."
 msgstr "Нажмите на узел, чтобы закрепить его, и ещё раз, чтобы открепить."
 
@@ -665,6 +692,9 @@ msgstr "Закрытые"
 msgid "Collapse section"
 msgstr "Свернуть секцию"
 
+msgid "Comma-separated values"
+msgstr "Значения через запятую"
+
 msgid "Common name (name)"
 msgstr "Имя CN (name)"
 
@@ -700,6 +730,9 @@ msgstr "Сжатие"
 
 msgid "Compression weakens encryption where an attacker can mix data into the traffic"
 msgstr "Сжатие ослабляет шифрование, если злоумышленник может подмешивать данные в трафик"
+
+msgid "Concurrent probes"
+msgstr "Параллельные пробы"
 
 msgid "Conditions"
 msgstr "Условия"
@@ -794,8 +827,14 @@ msgstr "Скопировать профиль"
 msgid "Core"
 msgstr "Ядро"
 
+msgid "Core defaults"
+msgstr "Настройки ядра"
+
 msgid "Core defaults (empty preset)"
 msgstr "Базовые настройки ядра (пустой профиль)"
+
+msgid "Correct invalid fields before changing profile structure"
+msgstr "Исправьте ошибки в полях перед изменением структуры профилей"
 
 msgid "Could not disable autostart"
 msgstr "Не удалось отключить автостарт"
@@ -899,8 +938,14 @@ msgstr "Задержка в миллисекундах перед перезап
 msgid "Delete"
 msgstr "Удалить"
 
+msgid "Delivery verification (bytes)"
+msgstr "Подтверждение передачи (байт)"
+
 msgid "Destination"
 msgstr "Назначение"
+
+msgid "Destination ports"
+msgstr "Порты назначения"
 
 msgid "Desync"
 msgstr "Desync"
@@ -1106,6 +1151,9 @@ msgstr "Включить доступ YACD WAN"
 msgid "Enabled"
 msgstr "Включено"
 
+msgid "Enter a destination host and port"
+msgstr "Укажите хост и порт назначения"
+
 msgid "Enter a test target (host:port or URL)"
 msgstr "Укажите цель проверки (хост:порт или URL)"
 
@@ -1174,6 +1222,9 @@ msgstr "Истекает %s"
 
 msgid "Export JSON"
 msgstr "Экспорт JSON"
+
+msgid "Export original JSON"
+msgstr "Экспортировать исходный JSON"
 
 msgid "Export string"
 msgstr "Экспорт строки"
@@ -1268,6 +1319,9 @@ msgstr "Поддельные пакеты и перестановка (fake_diso
 msgid "Fake packets + segmentation (fake_split)"
 msgstr "Поддельные пакеты и разбиение (fake_split)"
 
+msgid "Fake payload"
+msgstr "Содержимое fake-пакета"
+
 msgid "Fake settings require a fake TCP mode. Interleaving requires segmentation. An explicit fake delay of 0s disables the inherited delay. Host replacement requires hostfakesplit and cannot use a custom payload or fake TLS transformations."
 msgstr "Настройки fake требуют TCP-режима с fake-пакетами. Чередование требует сегментации. Явная задержка fake 0s отключает унаследованную паузу. Подмена имени требует hostfakesplit и несовместима с собственным payload или преобразованиями fake TLS."
 
@@ -1288,6 +1342,9 @@ msgstr "Шаблон fake TLS"
 
 msgid "Fake UDP payload (base64)"
 msgstr "Содержимое подставного UDP-пакета (base64)"
+
+msgid "Fall back from blocked QUIC"
+msgstr "Переходить с заблокированного QUIC на TCP"
 
 msgid "Fallback"
 msgstr "Fallback"
@@ -1348,6 +1405,9 @@ msgstr "Для проверки IP укажите настоящий домен 
 
 msgid "For example 30m, 12h or 1d"
 msgstr "Например: 30m, 12h или 1d"
+
+msgid "Forget destination"
+msgstr "Забыть назначение"
 
 msgid "Forkop and sing-box-forkop will be reinstalled at their current versions. The service may stop briefly."
 msgstr "Forkop и sing-box-forkop будут переустановлены в текущих версиях. Сервис может временно остановиться."
@@ -1483,6 +1543,9 @@ msgstr "gRPC-сервис"
 
 msgid "H1-H4 must not overlap"
 msgstr "H1-H4 не должны пересекаться"
+
+msgid "Handshakes"
+msgstr "Установлено соединений"
 
 msgid "Header name"
 msgstr "Название заголовка"
@@ -1781,6 +1844,9 @@ msgstr "Размер IP-фрагмента"
 msgid "IPv4 only"
 msgstr "Только IPv4"
 
+msgid "IPv6 extension"
+msgstr "Расширение IPv6"
+
 msgid "IPv6 only"
 msgstr "Только IPv6"
 
@@ -1862,11 +1928,29 @@ msgstr "Не удалось проверить задержку: Clash API не 
 msgid "Latency test URL"
 msgstr "URL для тестирования задержки"
 
+msgid "Learn UDP strategies"
+msgstr "Подбирать стратегии UDP"
+
+msgid "Learned destination limit"
+msgstr "Лимит изученных назначений"
+
 msgid "Learned destinations"
 msgstr "Изученные назначения"
 
+msgid "Learning lifetime (for example 24h)"
+msgstr "Срок хранения результатов (например, 24h)"
+
+msgid "Learning limits"
+msgstr "Лимиты обучения"
+
 msgid "Learning results cleared"
 msgstr "Результаты обучения очищены"
+
+msgid "Learning timeout (for example 10s)"
+msgstr "Таймаут обучения (например, 10s)"
+
+msgid "Learning updated"
+msgstr "Результаты обучения обновлены"
 
 msgid "Legacy decoy (legacy)"
 msgstr "Прежний fake-пакет (legacy)"
@@ -1949,6 +2033,9 @@ msgstr "Основной DNS"
 msgid "Main DNS Query Mode"
 msgstr "Режим опроса основного DNS"
 
+msgid "Manage learned destinations"
+msgstr "Управление обученными назначениями"
+
 msgid "Masking type"
 msgstr "Тип маскировки"
 
@@ -1966,6 +2053,9 @@ msgstr "Макс. скорость от клиента, Мбит/с"
 
 msgid "Max speed to a client, Mbps"
 msgstr "Макс. скорость к клиенту, Мбит/с"
+
+msgid "Maximum attempts"
+msgstr "Максимум попыток"
 
 msgid "Maximum simultaneous checks per TCP or UDP sweep"
 msgstr "Максимум одновременных проверок за один прогон TCP или UDP"
@@ -2002,6 +2092,12 @@ msgstr "Мониторинг"
 
 msgid "More details"
 msgstr "Подробнее"
+
+msgid "Move profile up"
+msgstr "Переместить профиль выше"
+
+msgid "Move stage up"
+msgstr "Переместить стадию выше"
 
 msgid "ms"
 msgstr "мс"
@@ -2056,6 +2152,9 @@ msgstr "Сеть"
 
 msgid "Network default DNS"
 msgstr "DNS сети по умолчанию"
+
+msgid "Network identifier"
+msgstr "Идентификатор сети"
 
 msgid "Network interface"
 msgstr "Сетевой интерфейс"
@@ -2146,6 +2245,9 @@ msgstr "Пока нет наблюдений"
 
 msgid "No other devices in the tailnet"
 msgstr "В сети нет других устройств"
+
+msgid "No packet transformations. Add a profile to configure TCP or UDP."
+msgstr "Преобразования пакетов отключены. Добавьте профиль для настройки TCP или UDP."
 
 msgid "no public address"
 msgstr "публичный адрес не указан"
@@ -2261,6 +2363,9 @@ msgstr "Параметры обфускации"
 msgid "Obfuscation password"
 msgstr "Пароль обфускации"
 
+msgid "Observe server TTL"
+msgstr "Наблюдать TTL сервера"
+
 msgid "Off"
 msgstr "Выключено"
 
@@ -2339,6 +2444,9 @@ msgstr "Открыть порт"
 msgid "Opens the port in the router's firewall to connections from the internet"
 msgstr "Открывает порт в файерволе роутера для подключений из интернета"
 
+msgid "Operation"
+msgstr "Операция"
+
 msgid "Operation timed out"
 msgstr "Время ожидания истекло"
 
@@ -2351,6 +2459,9 @@ msgstr "ОС"
 msgid "Out-of-order segments (disorder)"
 msgstr "Перестановка сегментов (disorder)"
 
+msgid "Outgoing packet range"
+msgstr "Диапазон исходящих пакетов"
+
 msgid "Output Network Interface"
 msgstr "Выходной сетевой интерфейс"
 
@@ -2359,6 +2470,9 @@ msgstr "Переопределить маршрутизацию"
 
 msgid "Packet authentication"
 msgstr "Аутентификация пакетов"
+
+msgid "Packet modifiers"
+msgstr "Модификаторы пакетов"
 
 msgid "Padding"
 msgstr "Padding"
@@ -2392,6 +2506,9 @@ msgstr "Путь должен начинаться с /"
 
 msgid "Paused while text is selected"
 msgstr "Пауза, пока выделен текст"
+
+msgid "Payload types"
+msgstr "Типы полезной нагрузки"
 
 msgid "Peer address"
 msgstr "Адрес другой стороны"
@@ -2432,6 +2549,9 @@ msgstr "Выбрать свободный порт"
 msgid "PIN"
 msgstr "PIN"
 
+msgid "Pin strategy"
+msgstr "Закрепить стратегию"
+
 msgid "pin-sha256:… as openconnect prints it. With one, the CA certificate is not needed"
 msgstr "pin-sha256:… в том виде, как его выводит openconnect. С отпечатком сертификат CA не нужен"
 
@@ -2443,6 +2563,9 @@ msgstr "Интервал ping, секунд"
 
 msgid "Ping the device"
 msgstr "Пинговать устройство"
+
+msgid "Pinned strategy"
+msgstr "Закреплённая стратегия"
 
 msgid "PKCS#12 is not supported: export the certificate and the key as PEM"
 msgstr "PKCS#12 не поддерживается: экспортируйте сертификат и ключ в PEM"
@@ -2483,6 +2606,9 @@ msgstr "Назад"
 msgid "Previous results"
 msgstr "Предыдущие результаты"
 
+msgid "Previous strategy"
+msgstr "Предыдущая стратегия"
+
 msgid "Private key"
 msgstr "Приватный ключ"
 
@@ -2507,6 +2633,9 @@ msgstr "Объём пробного ответа, КиБ"
 msgid "Profile"
 msgstr "Профиль"
 
+msgid "Profile %d"
+msgstr "Профиль %d"
+
 msgid "Profile family"
 msgstr "Семейство профилей"
 
@@ -2515,6 +2644,15 @@ msgstr "Семейство профилей %s"
 
 msgid "Profile ID"
 msgstr "Идентификатор профиля"
+
+msgid "Profile name"
+msgstr "Название профиля"
+
+msgid "Profiles are inherited from the selected preset. Choose Custom settings to edit its TCP and UDP stages."
+msgstr "Профили наследуются от выбранного пресета. Выберите «Свои настройки» для изменения стадий TCP и UDP."
+
+msgid "Profiles match transport, ports and payload types. Stages run in order; the first matching profile handles the connection."
+msgstr "Профили выбираются по транспорту, портам и типам полезной нагрузки. Стадии выполняются по порядку. Соединение обрабатывает первый подходящий профиль."
 
 msgid "Protocol"
 msgstr "Протокол"
@@ -2557,6 +2695,9 @@ msgstr "Десинхронизация QUIC включена по умолчан
 
 msgid "QUIC fake repetitions (0 inherits UDP repetitions)"
 msgstr "Повторы подставных QUIC-пакетов (0 наследует повторы UDP)"
+
+msgid "QUIC fallback rejects new blocked QUIC flows so applications can retry over TCP."
+msgstr "При блокировке QUIC новые потоки отклоняются, чтобы приложение могло повторить подключение по TCP."
 
 msgid "QUIC only (quic)"
 msgstr "Только QUIC (quic)"
@@ -2609,6 +2750,9 @@ msgstr "Переустановить"
 msgid "Reinstall Forkop?"
 msgstr "Переустановить Forkop?"
 
+msgid "Relearn destination"
+msgstr "Перепроверить назначение"
+
 msgid "remote: no server"
 msgstr "remote: не указан сервер"
 
@@ -2621,11 +2765,17 @@ msgstr "Удалить Forkop"
 msgid "Remove Forkop?"
 msgstr "Удалить Forkop?"
 
+msgid "Remove profile"
+msgstr "Удалить профиль"
+
 msgid "Remove servers from the selection above"
 msgstr "Убрать серверы из выборки выше"
 
 msgid "Remove servers whose names match the regular expression"
 msgstr "Убрать серверы, чьи имена совпадают с регулярным выражением"
+
+msgid "Remove stage"
+msgstr "Удалить стадию"
 
 msgid "Remove the device from the tailnet once it goes offline"
 msgstr "Удалять устройство из сети после отключения"
@@ -2710,6 +2860,12 @@ msgstr "Результат"
 
 msgid "Result history size"
 msgstr "Размер истории результатов"
+
+msgid "Resume automatic selection"
+msgstr "Вернуть автоматический подбор"
+
+msgid "Retry buffer (bytes)"
+msgstr "Буфер повторной передачи (байт)"
 
 msgid "Route"
 msgstr "Маршрут"
@@ -2827,6 +2983,9 @@ msgstr "Выберите файл .ovpn, .conf, .xml или .nmconnection"
 
 msgid "Select a server or set a pattern"
 msgstr "Выберите сервер или задайте шаблон"
+
+msgid "Select a strategy"
+msgstr "Выберите стратегию"
 
 msgid "Select an interface"
 msgstr "Выберите интерфейс"
@@ -3029,6 +3188,12 @@ msgstr "Пропущено: Forkop не запущен"
 msgid "SNI"
 msgstr "SNI"
 
+msgid "Socket controls"
+msgstr "Параметры сокета"
+
+msgid "Socket controls apply before connecting and require Linux. Empty fields use core defaults."
+msgstr "Параметры сокета применяются до подключения и требуют Linux. Пустые поля используют настройки ядра."
+
 msgid "SOCKS5"
 msgstr "SOCKS5"
 
@@ -3070,6 +3235,9 @@ msgstr "SSO и SAML через панель sing-box: туннель будет 
 
 msgid "Stability measures Adaptive across repetitions. The selected manual recipe comes from one successful repetition."
 msgstr "Стабильность оценивает адаптивный подбор во всех повторах. Выбранный ручной рецепт получен в одной из успешных проверок."
+
+msgid "Stage %d"
+msgstr "Стадия %d"
 
 msgid "Stall threshold (seconds)"
 msgstr "Порог зависания, секунды"
@@ -3203,6 +3371,9 @@ msgstr "Поддержка"
 msgid "Supported URIs: %s"
 msgstr "Поддерживаются URI: %s"
 
+msgid "Suspected failures"
+msgstr "Предполагаемые сбои"
+
 msgid "Sweep with direct baseline"
 msgstr "Sweep с прямым соединением для сравнения"
 
@@ -3214,6 +3385,12 @@ msgstr "Порог переключения в мс, при которой пе�
 
 msgid "SYN data (base64)"
 msgstr "Данные SYN (base64)"
+
+msgid "SYN payload blob"
+msgstr "Шаблон содержимого SYN"
+
+msgid "SYN TTL"
+msgstr "TTL пакета SYN"
 
 msgid "System"
 msgstr "Система"
@@ -3241,6 +3418,9 @@ msgstr "TCP и TLS"
 
 msgid "TCP and UDP"
 msgstr "TCP и UDP"
+
+msgid "TCP and UDP learn independently. Handshakes and verified data delivery are tracked separately."
+msgstr "Подбор TCP и UDP выполняется независимо. Установление соединения и подтверждённая передача данных учитываются отдельно."
 
 msgid "TCP mode"
 msgstr "Режим TCP"
@@ -3446,6 +3626,9 @@ msgstr "Это не профиль OpenVPN"
 msgid "This JSON is not an openconnect endpoint"
 msgstr "Этот JSON — не endpoint openconnect"
 
+msgid "This strategy uses fields from an older core. Export the original JSON before selecting a new preset. Your saved configuration changes only after Save and Apply."
+msgstr "Стратегия содержит поля прежнего ядра. Экспортируйте исходный JSON перед выбором нового пресета. Сохранённая конфигурация изменится только после сохранения и применения."
+
 msgid "Through section"
 msgstr "Через секцию"
 
@@ -3463,6 +3646,9 @@ msgstr "TLS 1.0 и слабые шифры, для старого сервера
 
 msgid "TLS ciphers"
 msgstr "Шифры TLS"
+
+msgid "TLS modifications"
+msgstr "Модификации TLS"
 
 msgid "TLS only"
 msgstr "Только TLS"
@@ -3512,6 +3698,9 @@ msgstr "Всего трафика"
 msgid "Transfer stalled"
 msgstr "Передача данных остановилась"
 
+msgid "Transfer verification must fit the download limit and requires TCP."
+msgstr "Объём подтверждения передачи должен укладываться в лимит загрузки. Требуется TCP."
+
 msgid "Transport"
 msgstr "Транспорт"
 
@@ -3520,6 +3709,9 @@ msgstr "Хост транспорта"
 
 msgid "Transport path"
 msgstr "Путь транспорта"
+
+msgid "Transport profiles"
+msgstr "Профили транспорта"
 
 msgid "True sends fake packets through the retained UDP session socket. False opens a temporary raw injector for each fake series on Linux with CAP_NET_RAW. Both preserve the same source address and port; the session socket receives replies."
 msgstr "True отправляет подставные пакеты через сохранённый UDP-сокет сессии. False открывает временный raw-инъектор для каждой серии пакетов в Linux с CAP_NET_RAW. В обоих случаях сохраняются исходный адрес и порт; ответы принимает сокет сессии."
@@ -3565,6 +3757,9 @@ msgstr "Повторы поддельных UDP-пакетов"
 
 msgid "UDP fake TTL"
 msgstr "TTL поддельных UDP-пакетов"
+
+msgid "UDP learning"
+msgstr "Обучение UDP"
 
 msgid "UDP mode"
 msgstr "Режим UDP"
@@ -3656,6 +3851,9 @@ msgstr "Обновлено"
 msgid "Updated %s"
 msgstr "Обновлено %s"
 
+msgid "Updating learning…"
+msgstr "Обновление результатов обучения…"
+
 msgid "Uplink"
 msgstr "Исходящий"
 
@@ -3704,6 +3902,9 @@ msgstr "Добавить представителей семейств"
 msgid "Use an interval from 5m to 365d, for example 12h or 1d"
 msgstr "Укажите интервал от 5m до 365d, например 12h или 1d"
 
+msgid "Use automatic selection"
+msgstr "Использовать автоматический подбор"
+
 msgid "Use English and remove Russian translation"
 msgstr "Оставить английский и удалить русский перевод"
 
@@ -3745,6 +3946,15 @@ msgstr "Проверка"
 
 msgid "Value is outside the supported range"
 msgstr "Значение вне допустимого диапазона"
+
+msgid "Verified deliveries"
+msgstr "Подтверждённые передачи"
+
+msgid "Verified delivery"
+msgstr "Передача подтверждена"
+
+msgid "Verify response body (bytes, 0 checks connectivity)"
+msgstr "Подтверждение тела ответа (байт; 0 — только доступность)"
 
 msgid "verify-x509-name in the profile"
 msgstr "verify-x509-name в профиле"

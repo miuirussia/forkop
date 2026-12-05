@@ -356,6 +356,28 @@ function start() {
     return true;
 }
 
+// A v1 recipe cannot always be represented by the v2 engine. Refuse the
+// transaction before packages are replaced; never silently reset a working recipe.
+function desync_upgrade_problem(model) {
+    let presets = [ "auto", "none", "split", "tlsrec", "flowseal-general", "flowseal-youtube",
+        "flowseal-simple", "flowseal-fake-tls-auto", "fake-md5", "fake-autottl", "fake-tlsrec",
+        "seven-disorder", "hostfake-md5", "sni-delete", "oob", "disoob", "ipfrag", "ipv6-hbh", "ipv6-destopt" ];
+    for (let section in model.sections) {
+        if (section[".type"] != "section" || section.action != "desync" || section.enabled == "0") continue;
+        let options;
+        try { options = json(common.option(section, "desync_options", "{}")); } catch (e) { options = null; }
+        let problem = type(options) != "object";
+        if (!problem) {
+            for (let key in keys(options))
+                if (index([ "preset", "profiles", "auto_tune", "adaptive", "socket" ], key) < 0) problem = true;
+            if (options.preset != null && index(presets, options.preset) < 0) problem = true;
+        }
+        if (problem) return "Desync v2: section '" + (section.label ?? section[".name"]) +
+            "' uses a legacy strategy. Export its JSON and import a minimal shared-preset JSON or disable this section before upgrading; installed packages and settings are unchanged";
+    }
+    return "";
+}
+
 // The installer's question before it changes anything: what this release would do to the
 // configuration at path. Reads only the file, and writes nothing anywhere.
 function check(path) {
@@ -367,6 +389,10 @@ function check(path) {
         return { result: "fail", from: "unknown", reason: loaded.error };
     let model = loaded.model;
     let decision = decide(model);
+    if (decision.result != "reset") {
+        let problem = desync_upgrade_problem(model);
+        if (problem != "") return { result: "fail", from: decision.from, reason: problem };
+    }
     if (decision.result == "current")
         return { result: "current", to: TARGET_CONFIG_VERSION };
     if (decision.result == "reset")
@@ -374,6 +400,8 @@ function check(path) {
     let migrated = migrate(model, decision.from);
     if (migrated.error != null)
         return { result: "fail", from: decision.from, reason: migrated.error };
+    let problem = desync_upgrade_problem(migrated.model);
+    if (problem != "") return { result: "fail", from: decision.from, reason: problem };
     return { result: "migrate", from: decision.from, to: TARGET_CONFIG_VERSION, warnings: migrated.warnings };
 }
 

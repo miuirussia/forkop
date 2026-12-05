@@ -30,6 +30,11 @@ export interface DesyncPreset {
 export interface DesyncCapabilities {
   supported: boolean;
   reason?: string;
+  editor_version?: number;
+  payloads?: string[];
+  blobs?: string[];
+  control_actions?: string[];
+  stage_parameters?: Record<string, string[]>;
   modes?: string[];
   presets?: string[];
   protocols?: string[];
@@ -183,7 +188,11 @@ function fields(
 ) {
   if (capabilities?.schema)
     checkSchema(
-      options,
+      capabilities.editor_version === 2 && typeof options.strategy === 'string'
+        ? Object.fromEntries(
+            Object.entries(options).filter(([key]) => key !== 'strategy'),
+          )
+        : options,
       capabilities.schema,
       capabilities.schema,
       'strategy',
@@ -228,6 +237,7 @@ export function customDesync(effective: DesyncOptions): DesyncOptions {
   };
   delete fixed.adaptive;
   delete fixed.strategy;
+  if (Array.isArray(fixed.profiles)) delete fixed.preset;
   return fixed;
 }
 export function validateDesync(

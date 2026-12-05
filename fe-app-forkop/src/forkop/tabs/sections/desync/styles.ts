@@ -13,6 +13,33 @@ export const DesyncStyles = `
     display: none !important;
 }
 
+.fkp-desync__program {
+    display: grid;
+    gap: 16px;
+}
+
+.fkp-desync .fkp-desync__stages {
+    margin: 20px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.fkp-desync__stage {
+    margin: 0 0 16px;
+    padding: 16px 0 0;
+    border-top: 1px solid var(--border-color-low, #8886);
+    list-style: none;
+}
+
+.fkp-desync .fkp-desync__field > :is(input, select) {
+    min-height: 44px;
+}
+
+.fkp-desync :is(button, input, select, textarea):focus-visible {
+    outline: 2px solid var(--primary-color-medium, #0075db);
+    outline-offset: 2px;
+}
+
 .fkp-desync__catalogue {
     max-height: 24rem;
     overflow-y: auto;
