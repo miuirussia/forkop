@@ -8,6 +8,8 @@ export default defineConfig({
     outDir: '../luci-app-forkop/htdocs/luci-static/resources/view/forkop',
     outExtension: () => ({ js: '.js' }),
     dts: false,
+    noExternal: ['@tanstack/virtual-core'],
+    define: { 'process.env.NODE_ENV': '"production"' },
     clean: false,
     sourcemap: false,
     banner: {

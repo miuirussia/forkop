@@ -50,6 +50,7 @@ interface FakeNode {
   setAttribute(name: string, value: string): void;
   replaceChildren(...nodes: FakeNode[]): void;
   querySelector(selector: string): FakeNode | null;
+  querySelectorAll(selector: string): FakeNode[];
 }
 
 function findByClass(
@@ -99,6 +100,9 @@ function fakeNode(type: string, attrs: unknown, children?: unknown): FakeNode {
     querySelector(selector) {
       return findByClass(this, selector.replace(/^./, ''));
     },
+    querySelectorAll() {
+      return [];
+    },
   };
 }
 
@@ -112,6 +116,7 @@ const containers: Record<
     children: FakeNode[];
     querySelectorAll(): FakeNode[];
     replaceChildren(...nodes: FakeNode[]): void;
+    replaceChild(node: FakeNode, previous: FakeNode): void;
   }
 > = {};
 let overlayActive = true;
@@ -125,6 +130,9 @@ function container(id: string) {
     querySelectorAll: () => [],
     replaceChildren(...nodes: FakeNode[]) {
       this.children = nodes;
+    },
+    replaceChild(node: FakeNode, previous: FakeNode) {
+      this.children[this.children.indexOf(previous)] = node;
     },
   };
   return containers[id];
@@ -984,6 +992,43 @@ describe('manual latency target ordering', () => {
 });
 
 describe('folded sections', () => {
+  it('updates only the section that is being folded', async () => {
+    await openDashboard([section('first'), section('second')]);
+    const grid = container('dashboard-sections-grid');
+    const second = grid.children[1];
+    const replaceAll = vi.spyOn(grid, 'replaceChildren');
+    const replaceOne = vi.spyOn(grid, 'replaceChild');
+    const button = findByClass(
+      grid.children[0],
+      'fkp_dashboard-page__outbound-section__collapse',
+    )!;
+
+    (button.attrs.click as (event: MouseEvent) => void)({
+      preventDefault() {},
+      stopPropagation() {},
+    } as MouseEvent);
+
+    expect(grid.children[1]).toBe(second);
+    expect(replaceAll).not.toHaveBeenCalled();
+    expect(replaceOne).toHaveBeenCalledOnce();
+  });
+
+  it('keeps cached section nodes in the new order when the data is reordered', async () => {
+    await openDashboard([section('first'), section('second')]);
+    const grid = container('dashboard-sections-grid');
+    const previous = [...grid.children];
+    const replaceAll = vi.spyOn(grid, 'replaceChildren');
+    const { store } = await import('../../../services/store.service');
+    const current = store.get().sectionsWidget;
+
+    store.set({
+      sectionsWidget: { ...current, data: [...current.data].reverse() },
+    });
+
+    expect(grid.children).toEqual(previous.reverse());
+    expect(replaceAll).toHaveBeenCalledOnce();
+  });
+
   function rendered(name: string) {
     return container('dashboard-sections-grid').children.find((root) =>
       textOf(root).includes(name),

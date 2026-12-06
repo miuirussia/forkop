@@ -71,6 +71,58 @@ function findNodes(
   ];
 }
 
+describe('large dashboard subscriptions', () => {
+  it('does not build ten thousand server cards when the section is expanded', async () => {
+    installElementFactory();
+    const { renderSections } = await import('../partials/renderSections');
+    const createElement = vi.fn(
+      (globalThis as unknown as { E: (...args: unknown[]) => unknown }).E,
+    );
+    (globalThis as unknown as { E: unknown }).E = createElement;
+    const root = renderSections({
+      loading: false,
+      failed: false,
+      latencyFetching: false,
+      section: {
+        code: 'main-out',
+        sectionName: 'main',
+        displayName: 'Large subscription',
+        withTagSelect: true,
+        outbounds: Array.from({ length: 10000 }, (_, index) => ({
+          code: `main/${index}`,
+          displayName: `Node ${index}`,
+          type: 'VLESS',
+          latency: 0,
+          selected: index === 0,
+        })),
+      },
+      onTestLatency: vi.fn(),
+      onTestOutboundLatency: vi.fn(),
+      onChooseOutbound: vi.fn(),
+      onCopyOutbound: vi.fn(),
+      onShowUrlTestInfo: vi.fn(),
+      onShowFallbackInfo: vi.fn(),
+      onShowTailscaleInfo: vi.fn(),
+      onShowDesyncInfo: vi.fn(),
+    }) as unknown as FakeNode;
+
+    expect(
+      findNode(
+        root,
+        (node) => node.attrs.class === 'fkp_dashboard-page__virtual-outbounds',
+      ),
+    ).toBeDefined();
+    expect(
+      findNodes(root, (node) =>
+        String(node.attrs.class || '')
+          .split(' ')
+          .includes('fkp_dashboard-page__outbound-grid__item'),
+      ),
+    ).toHaveLength(0);
+    expect(createElement.mock.calls.length).toBeLessThan(50);
+  });
+});
+
 describe('renderSections latency actions', () => {
   it('tests the clicked outbound instead of the selector group', async () => {
     vi.stubGlobal(

@@ -44,6 +44,11 @@ import { resolveOutboundProxyLink } from './resolveOutboundProxyLink';
 import { showTailscaleDetailsModal } from '../servers/tailscale';
 import { showDesyncDetailsModal } from './desync';
 import { E } from '../../../helpers/element';
+import {
+  mountVirtualOutbounds,
+  disposeVirtualOutbounds,
+  reuseVirtualOutbounds,
+} from './partials/virtualOutbounds';
 
 const SECTIONS_REFRESH_INTERVAL_MS = 10000;
 const COLLAPSED_SECTIONS_STORAGE_KEY = 'forkop:dashboard-collapsed-sections:v1';
@@ -100,6 +105,15 @@ const latencySortedSections = readSectionNames(
   LATENCY_SORTED_SECTIONS_STORAGE_KEY,
 );
 const collapsedSections = readSectionNames(COLLAPSED_SECTIONS_STORAGE_KEY);
+const renderedSections = new Map<
+  string,
+  {
+    section: Forkop.OutboundGroup;
+    state: string;
+    node: HTMLElement;
+  }
+>();
+let renderedSectionsContainer: HTMLElement | null = null;
 const selectorRequests = new Set<string>();
 const toolbarActions = new Set<'testAll' | 'subscriptions'>();
 const fallbackPinRequests = new Set<string>();
@@ -1755,9 +1769,18 @@ async function renderSectionsWidget() {
     return;
   }
 
+  if (renderedSectionsContainer !== container) {
+    if (renderedSectionsContainer)
+      disposeVirtualOutbounds(renderedSectionsContainer);
+    renderedSections.clear();
+    renderedSectionsContainer = container;
+  }
+
   const toolbar = document.getElementById('dashboard-sections-toolbar');
 
   if (sectionsWidget.loading || sectionsWidget.failed) {
+    disposeVirtualOutbounds(container);
+    renderedSections.clear();
     const renderedWidget = renderSectionsPlaceholder({
       loading: sectionsWidget.loading,
       failed: sectionsWidget.failed,
@@ -1787,27 +1810,64 @@ async function renderSectionsWidget() {
 
   // A lone section has nothing to be folded out of the way of.
   const collapsible = sectionsWidget.data.length > 1;
-  const renderedWidgets = sectionsWidget.data.map((section) =>
-    renderSections({
+  const sectionNames = new Set(
+    sectionsWidget.data.map((section) => section.sectionName),
+  );
+  for (const name of renderedSections.keys()) {
+    if (!sectionNames.has(name)) {
+      disposeVirtualOutbounds(renderedSections.get(name)!.node);
+      renderedSections.delete(name);
+    }
+  }
+  const previousWidgets = sectionsWidget.data.map(
+    (section) => renderedSections.get(section.sectionName)?.node,
+  );
+  const renderedWidgets = sectionsWidget.data.map((section) => {
+    const collapsed = collapsedSections.has(section.sectionName);
+    const latencyFetching = latencyRequests.has(
+      sectionLatencyRequestKey(section.sectionName),
+    );
+    const latencyFetchingTargets = new Set(
+      latencyRequests.size
+        ? section.outbounds
+            .map((outbound) => outbound.code)
+            .filter((tag) =>
+              latencyRequests.has(
+                outboundLatencyRequestKey(section.sectionName, tag),
+              ),
+            )
+        : [],
+    );
+    const sortByLatency = latencySortedSections.has(section.sectionName);
+    const sectionExitPanel =
+      exitPanel?.sectionName === section.sectionName
+        ? {
+            ...exitPanel,
+            nodeName: exitNodeName(section, exitPanel.report?.outbound),
+          }
+        : undefined;
+    const state = JSON.stringify([
+      collapsible,
+      collapsed,
+      latencyFetching,
+      [...latencyFetchingTargets],
+      sortByLatency,
+      sectionExitPanel,
+    ]);
+    const cached = renderedSections.get(section.sectionName);
+    if (cached?.section === section && cached.state === state) {
+      return cached.node;
+    }
+    const node = renderSections({
       loading: sectionsWidget.loading,
       failed: sectionsWidget.failed,
       section,
       collapsible,
-      collapsed: collapsedSections.has(section.sectionName),
+      collapsed,
       onCollapsedChange: handleCollapsedChange,
-      latencyFetching: latencyRequests.has(
-        sectionLatencyRequestKey(section.sectionName),
-      ),
-      latencyFetchingTargets: new Set(
-        section.outbounds
-          .map((outbound) => outbound.code)
-          .filter((tag) =>
-            latencyRequests.has(
-              outboundLatencyRequestKey(section.sectionName, tag),
-            ),
-          ),
-      ),
-      sortByLatency: latencySortedSections.has(section.sectionName),
+      latencyFetching,
+      latencyFetchingTargets,
+      sortByLatency,
       onSortByLatencyChange: handleSortByLatency,
       onTestLatency: () => {
         void handleTestSectionLatency(section);
@@ -1839,24 +1899,39 @@ async function renderSectionsWidget() {
         closeDetailsModal();
         showDesyncDetailsModal(section.sectionName, outbound.displayName);
       },
-      exitPanel:
-        exitPanel?.sectionName === section.sectionName
-          ? {
-              ...exitPanel,
-              nodeName: exitNodeName(section, exitPanel.report?.outbound),
-            }
-          : undefined,
+      exitPanel: sectionExitPanel,
       onToggleExit: () => handleToggleExit(section),
       onRefreshExit: () => {
         void lookupExit(section);
       },
       onCopyExitAddress: (address) => copyToClipboard(address),
-    }),
-  );
+    });
+    renderedSections.set(section.sectionName, { section, state, node });
+    return node;
+  });
 
   return preserveScrollForPage(() => {
+    renderedWidgets.forEach((node, index) => {
+      const previous = previousWidgets[index];
+      if (previous && previous !== node) {
+        reuseVirtualOutbounds(previous, node);
+        disposeVirtualOutbounds(previous);
+      }
+    });
     toolbar?.replaceChildren(...renderedToolbar);
-    container.replaceChildren(...renderedWidgets);
+    if (
+      container.children.length !== renderedWidgets.length ||
+      previousWidgets.some((node, index) => container.children[index] !== node)
+    ) {
+      container.replaceChildren(...renderedWidgets);
+    } else {
+      renderedWidgets.forEach((node, index) => {
+        if (container.children[index] !== node) {
+          container.replaceChild(node, container.children[index]);
+        }
+      });
+    }
+    mountVirtualOutbounds(container);
   });
 }
 
@@ -2067,6 +2142,10 @@ async function onPageMount() {
 function onPageUnmount() {
   dashboardMounted = false;
   dashboardMountId += 1;
+  if (renderedSectionsContainer)
+    disposeVirtualOutbounds(renderedSectionsContainer);
+  renderedSections.clear();
+  renderedSectionsContainer = null;
 
   stopDashboardDataUpdates();
   sectionsRefreshQueued = false;

@@ -44,6 +44,7 @@ const PROVIDED = [
   'WebSocket',
   'Worker',
   'getComputedStyle',
+  'CSS',
   'matchMedia',
   'atob',
   'btoa',

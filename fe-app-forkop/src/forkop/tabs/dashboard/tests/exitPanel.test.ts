@@ -99,7 +99,10 @@ beforeEach(() => {
   vi.resetModules();
   vi.useFakeTimers();
   mocks.renderSections.mockReset();
-  mocks.renderSections.mockReturnValue({});
+  mocks.renderSections.mockReturnValue({
+    querySelector: () => null,
+    querySelectorAll: () => [],
+  });
   mocks.getClashApiProxyExit.mockReset();
   mocks.copyToClipboard.mockReset();
   for (const type of Object.keys(listeners)) {
@@ -118,7 +121,16 @@ beforeEach(() => {
       observe() {}
     },
   );
-  const container = { replaceChildren() {} };
+  const container = {
+    children: [] as unknown[],
+    querySelectorAll: () => [],
+    replaceChildren(...nodes: unknown[]) {
+      this.children = nodes;
+    },
+    replaceChild(node: unknown, previous: unknown) {
+      this.children[this.children.indexOf(previous)] = node;
+    },
+  };
   vi.stubGlobal('document', {
     visibilityState: 'visible',
     body: { classList: { contains: () => false } },

@@ -31,5 +31,8 @@
     "typescript": "5.9.3",
     "typescript-eslint": "8.45.0",
     "vitest": "3.2.4"
+  },
+  "dependencies": {
+    "@tanstack/virtual-core": "3.19.17"
   }
 }

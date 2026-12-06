@@ -17,6 +17,7 @@ import { Forkop } from '../../../types';
 import { renderFlagEmojis } from './renderFlagEmojis';
 import { ExitPanelState, renderExitPanel } from './renderExitPanel';
 import { E } from '../../../../helpers/element';
+import { renderVirtualOutbounds } from './virtualOutbounds';
 
 interface IRenderSectionsProps {
   loading: boolean;
@@ -522,14 +523,16 @@ function renderDefaultState({
     );
   }
 
-  const metadataNodes = (section.subscriptionMetadata || [])
+  const metadataNodes = (collapsed ? [] : section.subscriptionMetadata || [])
     .map((metadata) => renderSubscriptionMetadata(metadata))
     .filter(Boolean) as HTMLElement[];
-  const outbounds = sortByLatency
-    ? [...section.outbounds].sort(
-        (left, right) => getLatencySortValue(left) - getLatencySortValue(right),
-      )
-    : section.outbounds;
+  const outbounds =
+    sortByLatency && !collapsed
+      ? [...section.outbounds].sort(
+          (left, right) =>
+            getLatencySortValue(left) - getLatencySortValue(right),
+        )
+      : section.outbounds;
   const latencySortAction =
     section.outbounds.length > 1
       ? E(
@@ -723,7 +726,9 @@ function renderDefaultState({
                   ),
                 ]
               : []),
-            ...outbounds.map((outbound) => renderOutbound(outbound)),
+            ...(outbounds.length > 80
+              ? [renderVirtualOutbounds(outbounds, renderOutbound)]
+              : outbounds.map(renderOutbound)),
           ]),
         ]),
   ]);

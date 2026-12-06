@@ -408,6 +408,23 @@ dropdown does; it carries the section's own outline and header band. */
     grid-gap: 8px;
 }
 
+.fkp_dashboard-page__virtual-outbounds {
+    grid-column: 1 / -1;
+    position: relative;
+    min-width: 0;
+    overflow-anchor: none;
+}
+
+.fkp_dashboard-page__virtual-outbounds__row {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(var(--dashboard-grid-columns), minmax(var(--dashboard-grid-min-width), 1fr));
+    gap: 8px;
+}
+
 .fkp_dashboard-page__subscription-meta {
     grid-column: 1 / -1;
     border: 2px var(--background-color-low, lightgray) solid;
