@@ -7,8 +7,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: FORKOP\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-05 23:26+0300\n"
-"PO-Revision-Date: 2026-12-05 23:26+0300\n"
+"POT-Creation-Date: 2026-12-07 14:30+0300\n"
+"PO-Revision-Date: 2026-12-07 14:30+0300\n"
 "Last-Translator: Kirill Kuznetsov <kdevlab@yandex.ru>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "Language: \n"
@@ -296,6 +296,10 @@ msgstr ""
 msgid "Active"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
+msgid "Active checks: %s"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
 msgid "Adaptive"
 msgstr ""
@@ -418,10 +422,6 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
 msgid "Additional programs (JSON array)"
-msgstr ""
-
-#: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
-msgid "Address"
 msgstr ""
 
 #: fe-app-forkop/src/validators/validateSubnet.ts
@@ -605,6 +605,10 @@ msgstr ""
 msgid "Autodetect is unavailable."
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
+msgid "Automatic learning is disabled."
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
 msgid "Automatic selection (auto)"
 msgstr ""
@@ -664,11 +668,7 @@ msgid "behind the provider's NAT (%s), unreachable from the internet"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
-msgid "Best observed result for this address; connection selection also uses protocol and shared learning."
-msgstr ""
-
-#: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
-msgid "Best strategy (success/failure)"
+msgid "Best observed strategy"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
@@ -781,10 +781,6 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/subscriptions/options.ts
 msgid "Change the parameters of the servers this subscription adds"
-msgstr ""
-
-#: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
-msgid "Changes affect the running core immediately. Forget removes learning for this destination; other destinations are kept."
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/dashboard/partials/renderExitPanel.ts
@@ -1235,10 +1231,6 @@ msgstr ""
 msgid "Created in the Tailscale console under Settings → Keys"
 msgstr ""
 
-#: fe-app-forkop/src/forkop/tabs/dashboard/desync.ts
-msgid "Current strategy, switch reason and learning statistics"
-msgstr ""
-
 #: fe-app-forkop/src/forkop/tabs/dashboard/partials/renderWidget.ts
 msgid "Currently unavailable"
 msgstr ""
@@ -1286,6 +1278,10 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
 msgid "Data transfer"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
+msgid "Data transfer confirmed."
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/tunnels/openvpnForm.ts
@@ -1343,6 +1339,10 @@ msgstr ""
 msgid "Destination"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
+msgid "Destination list truncated"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/sections/desync/program.ts
 msgid "Destination ports"
 msgstr ""
@@ -1376,10 +1376,6 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/form.ts
 msgid "Desync support has not been verified"
-msgstr ""
-
-#: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
-msgid "Detailed observations"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/diagnostic/initController.ts
@@ -1529,6 +1525,7 @@ msgstr ""
 msgid "Domain Resolver"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
 #: fe-app-forkop/src/forkop/tabs/sections/form.ts
 msgid "Domains"
 msgstr ""
@@ -1670,6 +1667,10 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
 msgid "Error kind"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
+msgid "Errors"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/serverFilters.ts
@@ -2195,10 +2196,6 @@ msgstr ""
 msgid "H1-H4 must not overlap"
 msgstr ""
 
-#: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
-msgid "Handshakes"
-msgstr ""
-
 #: fe-app-forkop/src/forkop/tabs/sections/subscriptions/headers.ts
 msgid "Header name"
 msgstr ""
@@ -2695,6 +2692,10 @@ msgstr ""
 msgid "Last check"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
+msgid "Last observed strategy"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/servers/tailscale.ts
 msgid "Last online %s"
 msgstr ""
@@ -2724,6 +2725,10 @@ msgstr ""
 msgid "Latency test URL"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
+msgid "Latest observation: %s"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
 msgid "Learn UDP strategies"
 msgstr ""
@@ -2740,7 +2745,12 @@ msgstr ""
 msgid "Learning limits"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
+msgid "Learning records (including shared groups): %s"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/dashboard/desync.ts
+#: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
 msgid "Learning results cleared"
 msgstr ""
 
@@ -3042,6 +3052,10 @@ msgstr ""
 msgid "Network default DNS"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
+msgid "Network details"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
 msgid "Network identifier"
 msgstr ""
@@ -3061,6 +3075,14 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/interfaces.ts
 msgid "Network interface: %s"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
+msgid "Network summary"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
+msgid "Networks"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/geodata/catalog.ts
@@ -3147,6 +3169,10 @@ msgstr ""
 msgid "No host"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
+msgid "No individual destinations"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/sections/tunnels/openconnectForm.ts
 msgid "No IPv6 in the tunnel"
 msgstr ""
@@ -3201,6 +3227,10 @@ msgstr ""
 
 #: fe-app-forkop/src/helpers/parseOpenConnectConfig.ts
 msgid "No server"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
+msgid "No server response within the initial timeout."
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/diagnostic/checks/servers.ts
@@ -3281,6 +3311,10 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
 msgid "Not measured"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
+msgid "Not reported by this core version"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/diagnostic/checks/service.ts
@@ -3445,10 +3479,6 @@ msgstr ""
 msgid "Only letters, digits and . _ -"
 msgstr ""
 
-#: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
-msgid "Only recent destinations are shown. The full history remains in the core cache."
-msgstr ""
-
 #: fe-app-forkop/src/forkop/tabs/sections/fallback.ts
 #: fe-app-forkop/src/forkop/tabs/sections/subscriptions/options.ts
 #: fe-app-forkop/src/forkop/tabs/sections/urltest.ts
@@ -3477,6 +3507,10 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/diagnostic/initController.ts
 msgid "OS"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
+msgid "Other observation"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
@@ -3871,10 +3905,6 @@ msgstr ""
 msgid "Reconnect after silence, seconds"
 msgstr ""
 
-#: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
-msgid "Records: %s, active probes: %s"
-msgstr ""
-
 #: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
 msgid "Redirect URL"
 msgstr ""
@@ -4048,6 +4078,10 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/settings/form/autodetect.ts
 msgid "Result history size"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
+msgid "Results across all strategies"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
@@ -4366,6 +4400,10 @@ msgstr ""
 msgid "Server port"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
+msgid "Server responses"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/sections/links.ts
 msgid "Server settings"
 msgstr ""
@@ -4432,6 +4470,10 @@ msgstr ""
 #: fe-app-forkop/src/forkop/tabs/sections/interfaces.ts
 #: fe-app-forkop/src/forkop/tabs/settings/form/dns.ts
 msgid "Several servers give automatic failover. The protocol is set by a prefix: %s"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
+msgid "Shared record"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/ui.ts
@@ -4678,6 +4720,10 @@ msgstr ""
 msgid "Strategy changed during validation. Save again."
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
+msgid "Strategy details"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/sections/desync/api.ts
 #: fe-app-forkop/src/forkop/tabs/sections/desync/model.ts
 msgid "Strategy exceeds 32 KiB"
@@ -4711,6 +4757,7 @@ msgstr ""
 msgid "STUN only (stun)"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
 #: fe-app-forkop/src/forkop/tabs/servers/tailscale.ts
 msgid "Subnets"
 msgstr ""
@@ -4747,9 +4794,12 @@ msgstr ""
 msgid "Subscriptions updated"
 msgstr ""
 
-#: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
 #: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
 msgid "Success"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
+msgid "Successful checks"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
@@ -4778,10 +4828,6 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
 msgid "Sweep with direct baseline"
-msgstr ""
-
-#: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
-msgid "Switch reason"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/urltest.ts
@@ -4871,6 +4917,10 @@ msgstr ""
 msgid "TCP window size"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
+msgid "Technical reason"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/components/initController.ts
 msgid "Terminal"
 msgstr ""
@@ -4937,6 +4987,18 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/components/configFile.ts
 msgid "The configuration of Forkop %s cannot be brought to %s: %s"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
+msgid "The connection timed out."
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
+msgid "The connection was reset."
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
+msgid "The destination refused the connection."
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/tunnels/exitNodes.ts
@@ -5057,6 +5119,14 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/servers/tailscale.ts
 msgid "The server is not running yet. Apply the settings, or start Forkop."
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
+msgid "The server replied; data transfer is not confirmed yet."
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
+msgid "The server returned a TLS alert."
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/servers/form/tunnel.ts
@@ -5588,16 +5658,16 @@ msgstr ""
 msgid "Verification"
 msgstr ""
 
-#: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
-msgid "Verified deliveries"
-msgstr ""
-
 #: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
 msgid "Verified delivery"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
 msgid "Verified transfer"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
+msgid "Verified transfers"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts

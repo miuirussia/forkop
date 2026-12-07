@@ -372,13 +372,55 @@ export const DesyncStyles = `
 }
 
 .fkp-desync__learning-summary { font-weight: 600; }
-.fkp-desync__learning-reason { opacity: .7; overflow-wrap: anywhere; }
+.fkp-desync__learning-reason { overflow-wrap: anywhere; }
+.fkp-desync__network-summary {
+    margin: 20px 0;
+    padding: 16px 0;
+    border-block: 1px solid var(--border-color-low, #8886);
+}
+.fkp-desync .fkp-desync__observation-metrics {
+    display: grid;
+    gap: 6px;
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+}
+.fkp-desync__observation-metrics > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: 4px 12px;
+}
+.fkp-desync__observation-metrics dt { margin: 0; font-weight: normal; }
+.fkp-desync__observation-metrics dd { margin: 0; font-weight: 600; }
+.fkp-desync__network-summary .fkp-desync__observation-metrics {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+}
+.fkp-desync__network-summary .fkp-desync__observation-metrics > div {
+    grid-template-columns: minmax(0, 1fr);
+}
+.fkp-desync__network-summary dt { font-size: .875em; }
+.fkp-desync__network-summary dd { font-size: 1.125em; }
 .fkp-desync .fkp-desync__learning-table { width: 100%; table-layout: fixed; border-collapse: collapse; margin: 20px 0; }
 .fkp-desync .fkp-desync__learning-table th,
 .fkp-desync .fkp-desync__learning-table td { padding: 10px 8px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--border-color-low, #8886); overflow-wrap: anywhere; }
-.fkp-desync .fkp-desync__learning-table th { font-size: .9em; opacity: .7; }
-.fkp-desync .fkp-desync__learning-table th:first-child { width: 36%; }
+.fkp-desync .fkp-desync__learning-table thead th { font-size: .9em; }
+.fkp-desync .fkp-desync__learning-table th:first-child { width: 42%; }
+.fkp-desync .fkp-desync__learning-table tbody th { font-weight: normal; }
 .fkp-desync .fkp-desync__learning-table code { white-space: normal; font-size: 1em; background: none; padding: 0; }
+.fkp-desync__updated { display: block; margin-top: 8px; font-size: .85em; }
+.fkp-desync .fkp-desync__observed-strategy { margin: 8px 0 0; font-size: .85em; }
+.fkp-desync__destination-details { margin-top: 12px; }
+.fkp-desync__destination-details > summary { cursor: pointer; font-size: .875em; }
+.fkp-desync__destination-details > summary:focus-visible {
+    outline: 2px solid var(--primary-color-medium, #0075db);
+    outline-offset: 3px;
+}
+.fkp-desync__record-key { display: block; margin: 12px 0; overflow-wrap: anywhere; }
+.fkp-desync__record-details { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin-top: 12px; }
+.fkp-desync__record-details .fkp-desync__heading { overflow-wrap: anywhere; }
+.fkp-desync__record-details .fkp-desync__field { min-width: 0; }
+.fkp-desync__record-details select { width: 100%; max-width: 100%; }
 .fkp-desync__strategy-name { font-family: monospace; }
 .fkp-desync__pinned { font-size: .85em; }
 .fkp-desync__score-detail { padding: 12px 0; border-top: 1px solid var(--border-color-low, #8886); }
@@ -471,6 +513,46 @@ export const DesyncStyles = `
 }
 
 @container (max-width: 30rem) {
+    .fkp-desync .fkp-desync__learning-table thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+
+    .fkp-desync .fkp-desync__learning-table,
+    .fkp-desync__learning-table tbody,
+    .fkp-desync__learning-table tr {
+        display: block;
+    }
+
+    .fkp-desync__learning-table tbody tr {
+        border-bottom: 1px solid var(--border-color-low, #8886);
+    }
+
+    .fkp-desync .fkp-desync__learning-table tbody th:first-child,
+    .fkp-desync .fkp-desync__learning-table tbody td {
+        display: block;
+        width: auto;
+        border: 0;
+    }
+
+    .fkp-desync .fkp-desync__learning-table tbody th { padding: 12px 8px 4px; }
+    .fkp-desync .fkp-desync__learning-table tbody td { padding: 4px 8px 12px; }
+
+    .fkp-desync__network-summary .fkp-desync__observation-metrics {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 6px;
+    }
+
+    .fkp-desync__network-summary .fkp-desync__observation-metrics > div {
+        grid-template-columns: minmax(0, 1fr) auto;
+    }
+
+    .fkp-desync__network-summary dd { font-size: 1em; }
+
     .fkp-desync-modal .fkp-desync__overview {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }

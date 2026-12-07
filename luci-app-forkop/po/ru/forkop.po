@@ -7,8 +7,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: FORKOP\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-05 23:26+0300\n"
-"PO-Revision-Date: 2026-12-05 23:26+0300\n"
+"POT-Creation-Date: 2026-12-07 14:30+0300\n"
+"PO-Revision-Date: 2026-12-07 14:30+0300\n"
 "Last-Translator: Kirill Kuznetsov\n"
 "Language-Team: none\n"
 "Language: ru\n"
@@ -224,6 +224,9 @@ msgstr "Действия"
 msgid "Active"
 msgstr "Активные"
 
+msgid "Active checks: %s"
+msgstr "Активных проверок: %s"
+
 msgid "Adaptive"
 msgstr "Адаптивный режим"
 
@@ -313,9 +316,6 @@ msgstr "Дополнительные настройки ядра"
 
 msgid "Additional programs (JSON array)"
 msgstr "Дополнительные программы (массив JSON)"
-
-msgid "Address"
-msgstr "Адрес"
 
 msgid "Address %s is not allowed"
 msgstr "Адрес %s недопустим"
@@ -443,6 +443,9 @@ msgstr "Секция сравнения Autodetect"
 msgid "Autodetect is unavailable."
 msgstr "Autodetect недоступен."
 
+msgid "Automatic learning is disabled."
+msgstr "Автоматическое обучение отключено."
+
 msgid "Automatic selection (auto)"
 msgstr "Автоматический подбор (auto)"
 
@@ -485,11 +488,8 @@ msgstr "Перед настоящими сегментами (before)"
 msgid "behind the provider's NAT (%s), unreachable from the internet"
 msgstr "за NAT провайдера (%s), из интернета недоступен"
 
-msgid "Best observed result for this address; connection selection also uses protocol and shared learning."
-msgstr "Лучший результат наблюдений для этого адреса; при выборе для соединения также учитываются протокол и общая статистика."
-
-msgid "Best strategy (success/failure)"
-msgstr "Лучшая стратегия (успех/отказ)"
+msgid "Best observed strategy"
+msgstr "Лучший наблюдаемый вариант"
 
 msgid "Between real segments (between)"
 msgstr "Между настоящими сегментами (between)"
@@ -571,9 +571,6 @@ msgstr "Изменить HTTP-заголовки запроса"
 
 msgid "Change the parameters of the servers this subscription adds"
 msgstr "Изменить параметры серверов, которые добавляются из этой подписки"
-
-msgid "Changes affect the running core immediately. Forget removes learning for this destination; other destinations are kept."
-msgstr "Изменения применяются к работающему ядру сразу. Удаление очищает обучение только для указанного назначения."
 
 msgid "Check again"
 msgstr "Проверить снова"
@@ -884,9 +881,6 @@ msgstr "Создавать и получать профили Cloudflare WARP ч
 msgid "Created in the Tailscale console under Settings → Keys"
 msgstr "Создаётся в консоли Tailscale: Settings → Keys"
 
-msgid "Current strategy, switch reason and learning statistics"
-msgstr "Текущая стратегия, причина переключения и статистика обучения"
-
 msgid "Currently unavailable"
 msgstr "Временно недоступно"
 
@@ -922,6 +916,9 @@ msgstr "Шифры канала данных"
 
 msgid "Data transfer"
 msgstr "Передача данных"
+
+msgid "Data transfer confirmed."
+msgstr "Передача данных подтверждена."
 
 msgid "data-ciphers in the profile"
 msgstr "data-ciphers в профиле"
@@ -962,6 +959,9 @@ msgstr "Подтверждение передачи (байт)"
 msgid "Destination"
 msgstr "Назначение"
 
+msgid "Destination list truncated"
+msgstr "Список адресов сокращён"
+
 msgid "Destination ports"
 msgstr "Порты назначения"
 
@@ -985,9 +985,6 @@ msgstr "Ошибка запроса Desync"
 
 msgid "Desync support has not been verified"
 msgstr "Поддержка Desync не проверена"
-
-msgid "Detailed observations"
-msgstr "Подробные наблюдения"
 
 msgid "Device"
 msgstr "Устройство"
@@ -1189,6 +1186,9 @@ msgstr "Временный узел"
 
 msgid "Error kind"
 msgstr "Категория ошибки"
+
+msgid "Errors"
+msgstr "Ошибки"
 
 msgid "Exclude by pattern"
 msgstr "Исключить по шаблону"
@@ -1568,9 +1568,6 @@ msgstr "gRPC-сервис"
 msgid "H1-H4 must not overlap"
 msgstr "H1-H4 не должны пересекаться"
 
-msgid "Handshakes"
-msgstr "Установлено соединений"
-
 msgid "Header name"
 msgstr "Название заголовка"
 
@@ -1934,6 +1931,9 @@ msgstr "LAN-подсети, доступные устройствам сети"
 msgid "Last check"
 msgstr "Последняя проверка"
 
+msgid "Last observed strategy"
+msgstr "Стратегия последнего наблюдения"
+
 msgid "Last online %s"
 msgstr "Последний раз в сети %s"
 
@@ -1955,6 +1955,9 @@ msgstr "Не удалось проверить задержку: Clash API не 
 msgid "Latency test URL"
 msgstr "URL для тестирования задержки"
 
+msgid "Latest observation: %s"
+msgstr "Последнее наблюдение: %s"
+
 msgid "Learn UDP strategies"
 msgstr "Подбирать стратегии UDP"
 
@@ -1966,6 +1969,9 @@ msgstr "Срок хранения результатов (например, 24h)
 
 msgid "Learning limits"
 msgstr "Лимиты обучения"
+
+msgid "Learning records (including shared groups): %s"
+msgstr "Записей обучения (включая общие группы): %s"
 
 msgid "Learning results cleared"
 msgstr "Результаты обучения очищены"
@@ -2183,6 +2189,9 @@ msgstr "Сеть"
 msgid "Network default DNS"
 msgstr "DNS сети по умолчанию"
 
+msgid "Network details"
+msgstr "Подробности сети"
+
 msgid "Network identifier"
 msgstr "Идентификатор сети"
 
@@ -2197,6 +2206,12 @@ msgstr "Настройки сетевого интерфейса"
 
 msgid "Network interface: %s"
 msgstr "Сетевой интерфейс: %s"
+
+msgid "Network summary"
+msgstr "Сводка сети"
+
+msgid "Networks"
+msgstr "Сети"
 
 msgid "Next"
 msgstr "Далее"
@@ -2258,6 +2273,9 @@ msgstr "Не указан шлюз"
 msgid "No host"
 msgstr "Не указан хост"
 
+msgid "No individual destinations"
+msgstr "Нет отдельных адресов"
+
 msgid "No IPv6 in the tunnel"
 msgstr "Без IPv6 в туннеле"
 
@@ -2299,6 +2317,9 @@ msgstr "Нет секций с прокси"
 
 msgid "No server"
 msgstr "Не указан сервер"
+
+msgid "No server response within the initial timeout."
+msgstr "Сервер не ответил за время начальной проверки."
 
 msgid "No servers to check"
 msgstr "Нет серверов для проверки"
@@ -2353,6 +2374,9 @@ msgstr "Не установлено"
 
 msgid "Not measured"
 msgstr "Не измерено"
+
+msgid "Not reported by this core version"
+msgstr "Эта версия ядра не сообщает этот показатель"
 
 msgid "not running"
 msgstr "не запущен"
@@ -2471,9 +2495,6 @@ msgstr "Только если сервер тоже его использует 
 msgid "Only letters, digits and . _ -"
 msgstr "Только буквы, цифры и . _ -"
 
-msgid "Only recent destinations are shown. The full history remains in the core cache."
-msgstr "Показаны последние назначения. Полная история остаётся в кеше ядра."
-
 msgid "Only selected"
 msgstr "Только выбранные"
 
@@ -2494,6 +2515,9 @@ msgstr "Исходный ClientHello (original)"
 
 msgid "OS"
 msgstr "ОС"
+
+msgid "Other observation"
+msgstr "Другое наблюдение"
 
 msgid "Out-of-order segments (disorder)"
 msgstr "Перестановка сегментов (disorder)"
@@ -2780,9 +2804,6 @@ msgstr "Повторная проверка, минуты"
 msgid "Reconnect after silence, seconds"
 msgstr "Переподключение после тишины, секунд"
 
-msgid "Records: %s, active probes: %s"
-msgstr "Записей: %s, активных проб: %s"
-
 msgid "Redirect URL"
 msgstr "URL перенаправления"
 
@@ -2911,6 +2932,9 @@ msgstr "Результат"
 
 msgid "Result history size"
 msgstr "Размер истории результатов"
+
+msgid "Results across all strategies"
+msgstr "Результаты всех стратегий"
 
 msgid "Resume automatic selection"
 msgstr "Вернуть автоматический подбор"
@@ -3131,6 +3155,9 @@ msgstr "Параметры серверов"
 msgid "Server port"
 msgstr "Порт сервера"
 
+msgid "Server responses"
+msgstr "Ответы сервера"
+
 msgid "Server settings"
 msgstr "Настройки сервера"
 
@@ -3178,6 +3205,9 @@ msgstr "Настройки не сохранены"
 
 msgid "Several servers give automatic failover. The protocol is set by a prefix: %s"
 msgstr "Несколько серверов дают автоматическое переключение при сбоях. Протокол задаётся префиксом: %s"
+
+msgid "Shared record"
+msgstr "Общая запись"
 
 msgid "Show"
 msgstr "Показать"
@@ -3359,6 +3389,9 @@ msgstr "Стратегия"
 msgid "Strategy changed during validation. Save again."
 msgstr "Стратегия изменилась во время проверки. Сохраните её ещё раз."
 
+msgid "Strategy details"
+msgstr "Подробности стратегии"
+
 msgid "Strategy exceeds 32 KiB"
 msgstr "Размер стратегии превышает 32 КиБ"
 
@@ -3413,6 +3446,9 @@ msgstr "Подписки успешно обновлены"
 msgid "Success"
 msgstr "Успешно"
 
+msgid "Successful checks"
+msgstr "Успешные проверки"
+
 msgid "Successful only"
 msgstr "Только успешные"
 
@@ -3433,9 +3469,6 @@ msgstr "Предполагаемые сбои"
 
 msgid "Sweep with direct baseline"
 msgstr "Sweep с прямым соединением для сравнения"
-
-msgid "Switch reason"
-msgstr "Причина переключения"
 
 msgid "Switching threshold in ms at which to move to a faster server"
 msgstr "Порог переключения в мс, при которой переключаться на более быстрый сервер"
@@ -3500,6 +3533,9 @@ msgstr "Масштаб окна TCP"
 msgid "TCP window size"
 msgstr "Размер окна TCP"
 
+msgid "Technical reason"
+msgstr "Техническая причина"
+
 msgid "Terminal"
 msgstr "Терминал"
 
@@ -3550,6 +3586,15 @@ msgstr "Конфигурация от Forkop %s, он новее установ�
 
 msgid "The configuration of Forkop %s cannot be brought to %s: %s"
 msgstr "Конфигурацию Forkop %s не удаётся перевести на %s: %s"
+
+msgid "The connection timed out."
+msgstr "Время ожидания соединения истекло."
+
+msgid "The connection was reset."
+msgstr "Соединение было сброшено."
+
+msgid "The destination refused the connection."
+msgstr "Сервер отклонил соединение."
 
 msgid "The device internet traffic leaves through. Without one, only tailnet devices and the subnets they share are reachable"
 msgstr "Устройство, через которое трафик выходит в интернет. Без него доступны только устройства сети и подсети, которые они открывают"
@@ -3637,6 +3682,12 @@ msgstr "Сервер выключен."
 
 msgid "The server is not running yet. Apply the settings, or start Forkop."
 msgstr "Сервер ещё не запущен. Примените настройки или запустите Forkop."
+
+msgid "The server replied; data transfer is not confirmed yet."
+msgstr "Сервер ответил; передача данных пока не подтверждена."
+
+msgid "The server returned a TLS alert."
+msgstr "Сервер сообщил об ошибке TLS."
 
 msgid "The server's address in the subnet, such as %s"
 msgstr "Адрес сервера в подсети, например %s"
@@ -4019,14 +4070,14 @@ msgstr "Значение вне допустимого диапазона"
 msgid "Verification"
 msgstr "Проверка"
 
-msgid "Verified deliveries"
-msgstr "Подтверждённые передачи"
-
 msgid "Verified delivery"
 msgstr "Передача подтверждена"
 
 msgid "Verified transfer"
 msgstr "Передача подтверждена"
+
+msgid "Verified transfers"
+msgstr "Подтверждённые передачи"
 
 msgid "Verify response body (bytes, 0 checks connectivity)"
 msgstr "Подтверждение тела ответа (байт; 0 — только доступность)"

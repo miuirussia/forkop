@@ -34,6 +34,7 @@ class NodeStub {
   hidden = false;
   isConnected = true;
   validity = { badInput: false };
+  onchange: (() => void) | null = null;
   listeners = new Map<string, Array<() => void>>();
   constructor(
     readonly tag: string,
@@ -81,6 +82,7 @@ class NodeStub {
   change(value: string) {
     this.value = value;
     this.dispatchEvent(new Event('change'));
+    this.onchange?.();
   }
   focus() {}
   select() {}
@@ -101,6 +103,12 @@ function nodes(root: NodeStub): NodeStub[] {
       typeof child === 'string' ? [] : nodes(child),
     ),
   ];
+}
+function observationValues(root: NodeStub) {
+  return nodes(root)
+    .filter((node) => node.attrs.class === 'fkp-desync__observation-metrics')
+    .flatMap((node) => nodes(node).filter((child) => child.tag === 'dd'))
+    .map((node) => node.textContent);
 }
 function button(root: NodeStub, label: string) {
   const found = nodes(root).find(
@@ -234,8 +242,10 @@ describe('compact learning diagnostics', () => {
       .map((node) => node.textContent)
       .join(' ');
     expect(text).toContain('chain:64b841');
-    expect(text).toContain('169/89');
-    expect(text).not.toContain('Verified deliveries');
+    expect(text).toContain('Server responses');
+    expect(text).toContain('Verified transfers');
+    expect(text).toContain('Errors');
+    expect(text).not.toContain('169/89');
     expect(
       nodes(root).find((node) => node.tag === 'time')?.attrs.title,
     ).toBeTruthy();
@@ -245,11 +255,163 @@ describe('compact learning diagnostics', () => {
       .map((node) => node.textContent)
       .join(' ');
     expect(detailText).toContain(id);
-    expect(detailText).toContain('Handshakes');
-    expect(detailText).toContain('Verified deliveries');
+    expect(detailText).toContain('Server responses');
+    expect(detailText).toContain('Verified transfers');
     expect(detailText).toContain('Timeout');
     expect(detailText).toContain('Unverified response');
     expect(detailText).toContain('STUN');
+  });
+  it('uses the latest network aggregate without adding duplicate destination and group counters', () => {
+    const observations = {
+      strategies: {
+        split: { handshakes: 411, verified: 2, success: 2, failure: 226 },
+      },
+      updated: '2026-12-07T10:59:16Z',
+    };
+    const root = renderDesyncDiagnostics({
+      outbounds: {
+        Desync: {
+          entries_truncated: true,
+          reason: 'initial probe budget exhausted',
+          entries: {
+            'global|route:old': {
+              ...observations,
+              updated: '2026-12-06T10:59:16Z',
+              strategies: { old: { handshakes: 900, verified: 800 } },
+            },
+            'global|route:current': observations,
+            'host:example.org:443|route:current': observations,
+            'parent:example.org:443|route:current': observations,
+            'subnet:192.0.2.0/24:443|route:current': observations,
+          },
+        },
+      },
+    }) as unknown as NodeStub;
+    const summary = nodes(root).find(
+      (node) => node.attrs.class === 'fkp-desync__network-summary',
+    )!;
+    expect(
+      nodes(summary)
+        .filter((node) => node.tag === 'dd')
+        .map((node) => node.textContent),
+    ).toEqual(['411', '2', '226']);
+    const tbody = nodes(root).find((node) => node.tag === 'tbody')!;
+    expect(tbody.children).toHaveLength(1);
+    expect(nodes(tbody).find((node) => node.tag === 'code')?.textContent).toBe(
+      'example.org:443',
+    );
+    const allText = nodes(root)
+      .map((node) => node.textContent)
+      .join(' ');
+    expect(allText).toContain('No server response within the initial timeout.');
+    expect(allText).toContain('Destination list truncated');
+    expect(allText).toContain('parent:example.org:443|route:current');
+    expect(allText).toContain('initial probe budget exhausted');
+  });
+  it('shows first responses and failures across all strategies even when the best strategy has no verified transfers', () => {
+    const root = renderDesyncDiagnostics({
+      outbounds: {
+        Desync: {
+          entries: {
+            'host:example.org:443': {
+              strategies: {
+                first: { handshakes: 7, verified: 0, failure: 0 },
+                second: { handshakes: 2, verified: 1, failure: 10 },
+              },
+            },
+          },
+        },
+      },
+    }) as unknown as NodeStub;
+    const table = nodes(root).find((node) => node.tag === 'table')!;
+    expect(observationValues(table)).toEqual(['9', '1', '10']);
+    expect(nodes(table).some((node) => node.textContent === 'first')).toBe(
+      true,
+    );
+  });
+  it('does not present legacy successes as verified transfers or invent totals from partial destination records', () => {
+    const root = renderDesyncDiagnostics({
+      outbounds: {
+        Legacy: {
+          entries_truncated: true,
+          entries: {
+            'host:example.org:443': {
+              strategies: { split: { success: 5, failure: 2 } },
+            },
+          },
+        },
+      },
+    }) as unknown as NodeStub;
+    expect(
+      nodes(root).some(
+        (node) => node.attrs.class === 'fkp-desync__network-summary',
+      ),
+    ).toBe(false);
+    const table = nodes(root).find((node) => node.tag === 'table')!;
+    expect(
+      nodes(table).filter(
+        (node) => node.attrs.title === 'Not reported by this core version',
+      ),
+    ).toHaveLength(2);
+    const details = nodes(root).find((node) => node.tag === 'details')!;
+    expect(
+      nodes(details).some((node) => node.textContent === 'Successful checks'),
+    ).toBe(true);
+  });
+  it('keeps destination details flat and groups shared records without rendering every strategy at once', () => {
+    const root = renderDesyncDiagnostics({
+      outbounds: {
+        Desync: {
+          entries: {
+            'host:example.org:443|route:1': {
+              strategies: {
+                split: { handshakes: 7, verified: 0 },
+                fake: { failure: 3 },
+              },
+            },
+            'global|route:1': { strategies: { split: { failure: 9 } } },
+            'parent:example.org:443|route:1': {
+              strategies: { fake: { failure: 3 } },
+            },
+            'subnet:192.0.2.0/24:443|route:1': {
+              strategies: { split: { failure: 2 } },
+            },
+          },
+        },
+      },
+    }) as unknown as NodeStub;
+    const details = nodes(root).filter((node) => node.tag === 'details');
+    expect(details).toHaveLength(2);
+    for (const detail of details)
+      expect(
+        nodes(detail).filter((node) => node.tag === 'details'),
+      ).toHaveLength(1);
+    const [destination, network] = details;
+    const headings = () =>
+      nodes(destination)
+        .filter((node) => node.tag === 'h5')
+        .map((node) => node.textContent);
+    expect(headings()).toEqual(['split']);
+    const strategy = field(destination, 'Strategy');
+    strategy.change('fake');
+    expect(headings()).toEqual(['fake']);
+    expect(
+      nodes(network)
+        .filter((node) => node.tag === 'optgroup')
+        .map((node) => node.attrs.label),
+    ).toEqual(['Networks', 'Domains', 'Subnets']);
+    const record = field(network, 'Shared record');
+    record.change('parent:example.org:443|route:1');
+    expect(
+      nodes(network).find(
+        (node) => node.attrs.class === 'fkp-desync__record-key',
+      )?.textContent,
+    ).toBe('parent:example.org:443|route:1');
+    expect(
+      nodes(network)
+        .filter((node) => node.tag === 'h5')
+        .map((node) => node.textContent),
+    ).toEqual(['fake']);
   });
   it('summarizes pins, recent verified results and bans without hiding other observations', () => {
     const root = renderDesyncDiagnostics({

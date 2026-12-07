@@ -13098,13 +13098,6 @@ function controls(value, network2, control) {
     )
   );
   return desyncPanel(_("Manage learned destinations"), [
-    textE(
-      "p",
-      {},
-      _(
-        "Changes affect the running core immediately. Forget removes learning for this destination; other destinations are kept."
-      )
-    ),
     textE("div", { class: "fkp-desync__fields" }, [
       desyncField(_("Destination"), host),
       desyncField(_("Strategy"), strategy)
@@ -13117,6 +13110,43 @@ function controls(value, network2, control) {
 function strategyName(value, id) {
   const short = /^(chain:|v2:)([a-f0-9]{7,})$/i.exec(id);
   return value.candidates?.[id]?.name || (short ? short[1] + short[2].slice(0, 6) : id);
+}
+function observationTotals(entry) {
+  const scores = Object.values(entry.strategies || {});
+  const reportsVerification = scores.some(
+    (score) => score.handshakes !== void 0 || score.verified !== void 0 || score.diagnostics !== void 0
+  );
+  const sum = (field2) => scores.reduce((total, score) => total + (score[field2] || 0), 0);
+  return {
+    responses: reportsVerification ? sum("handshakes") : void 0,
+    verified: reportsVerification ? sum("verified") : void 0,
+    errors: sum("failure")
+  };
+}
+function observationMetrics(entry) {
+  const totals = observationTotals(entry);
+  const count = (value) => value === void 0 ? textE("span", { title: _("Not reported by this core version") }, "\u2014") : String(value);
+  return textE("dl", { class: "fkp-desync__observation-metrics" }, [
+    measurement(_("Server responses"), count(totals.responses)),
+    measurement(_("Verified transfers"), count(totals.verified)),
+    measurement(_("Errors"), count(totals.errors))
+  ]);
+}
+function observationReason(reason) {
+  if (reason === "initial probe budget exhausted")
+    return _("No server response within the initial timeout.");
+  if (reason === "server response; transfer unverified")
+    return _("The server replied; data transfer is not confirmed yet.");
+  if (reason === "verified transfer") return _("Data transfer confirmed.");
+  if (reason === "manual strategy") return _("Automatic learning is disabled.");
+  if (reason === "cleared") return _("Learning results cleared");
+  if (reason === "TLS alert") return _("The server returned a TLS alert.");
+  if (/timeout|deadline exceeded/.test(reason))
+    return _("The connection timed out.");
+  if (/connection reset/.test(reason)) return _("The connection was reset.");
+  if (/connection refused/.test(reason))
+    return _("The destination refused the connection.");
+  return _("Other observation");
 }
 function bestObserved(entry) {
   const scores = Object.entries(entry.strategies || {});
@@ -13168,17 +13198,17 @@ function scoreDetails(id, score) {
   return textE("section", { class: "fkp-desync__score-detail" }, [
     textE("h5", { class: "fkp-desync__heading" }, id),
     textE("dl", { class: "fkp-desync__metrics" }, [
-      measurement(_("Success"), String(score.success ?? 0)),
-      measurement(_("Failed"), String(score.failure ?? 0)),
-      ...score.handshakes !== void 0 ? [measurement(_("Handshakes"), String(score.handshakes))] : [],
-      ...score.verified !== void 0 ? [measurement(_("Verified deliveries"), String(score.verified))] : [],
+      measurement(_("Successful checks"), String(score.success ?? 0)),
+      measurement(_("Errors"), String(score.failure ?? 0)),
+      ...score.handshakes !== void 0 ? [measurement(_("Server responses"), String(score.handshakes))] : [],
+      ...score.verified !== void 0 ? [measurement(_("Verified transfers"), String(score.verified))] : [],
       ...score.suspected !== void 0 ? [measurement(_("Suspected failures"), String(score.suspected))] : [],
       measurement(
         _("Latency"),
         score.latency_ms === void 0 ? "\u2014" : `${Math.round(score.latency_ms * 100) / 100} ms`
       ),
       ...score.banned_until && Date.parse(score.banned_until) > Date.now() ? [measurement(_("Banned until"), updatedTime(score.banned_until))] : [],
-      ...score.last_reason ? [measurement(_("Switch reason"), score.last_reason)] : [],
+      ...score.last_reason ? [measurement(_("Technical reason"), score.last_reason)] : [],
       ...diagnostics ? [
         measurement(
           _("Observation phase"),
@@ -13202,19 +13232,78 @@ function scoreDetails(id, score) {
     )
   ]);
 }
+function strategyDetails(value, entry) {
+  const scores = Object.entries(entry.strategies || {});
+  if (!scores.length) return textE("p", {}, _("No observations yet"));
+  const select = textE(
+    "select",
+    { class: "cbi-input-select" },
+    scores.map(([id]) => textE("option", { value: id }, strategyName(value, id)))
+  );
+  const best = bestObserved(entry)?.[0];
+  select.value = scores.some(([id]) => id === best) ? best : scores[0][0];
+  const result = textE("div");
+  const update = () => result.replaceChildren(
+    scoreDetails(select.value, entry.strategies[select.value])
+  );
+  select.onchange = update;
+  update();
+  return textE("div", { class: "fkp-desync__record-details" }, [
+    desyncField(_("Strategy"), select),
+    result
+  ]);
+}
+function sharedDetails(value, entries) {
+  const select = textE(
+    "select",
+    { class: "cbi-input-select" },
+    [
+      { label: _("Networks"), prefix: "global" },
+      { label: _("Domains"), prefix: "parent:" },
+      { label: _("Subnets"), prefix: "subnet:" }
+    ].flatMap(({ label, prefix }) => {
+      const group = entries.filter(([key]) => key.startsWith(prefix));
+      return group.length ? [
+        textE(
+          "optgroup",
+          { label },
+          group.map(([key]) => textE("option", { value: key }, key))
+        )
+      ] : [];
+    })
+  );
+  select.value = entries[0][0];
+  const result = textE("div");
+  const update = () => {
+    const [key, entry] = entries.find(([key2]) => key2 === select.value);
+    result.replaceChildren(
+      textE("code", { class: "fkp-desync__record-key" }, key),
+      strategyDetails(value, entry)
+    );
+  };
+  select.onchange = update;
+  update();
+  return textE("div", { class: "fkp-desync__record-details" }, [
+    desyncField(_("Shared record"), select),
+    result
+  ]);
+}
 function learningSection(name, value, network2, control) {
   const entries = Object.entries(value.entries || {}).sort(
     (a, b) => (Date.parse(b[1].updated || "") || 0) - (Date.parse(a[1].updated || "") || 0)
   );
+  const overall = entries.find(([key]) => /^global(?:\||$)/.test(key));
+  const isShared = (key) => /^(?:global(?:\||$)|parent:|subnet:)/.test(key);
+  const destinations = entries.filter(([key]) => !isShared(key));
+  const shared = entries.filter(([key]) => isShared(key));
   return textE("section", { class: "fkp-desync__outbound" }, [
     textE("h4", { class: "fkp-desync__heading" }, name),
     textE("p", { class: "fkp-desync__learning-summary" }, [
-      _("Records: %s, active probes: %s").format(
-        String(value.entry_count ?? entries.length),
-        String(value.active ?? 0)
-      ),
+      _("Active checks: %s").format(String(value.active ?? 0)),
       ...value.current ? [
         " \xB7 ",
+        _("Last observed strategy"),
+        ": ",
         textE(
           "span",
           { title: value.current },
@@ -13222,7 +13311,19 @@ function learningSection(name, value, network2, control) {
         )
       ] : []
     ]),
-    ...value.reason ? [textE("p", { class: "fkp-desync__learning-reason" }, value.reason)] : [],
+    ...overall ? [
+      textE("section", { class: "fkp-desync__network-summary" }, [
+        textE("h5", { class: "fkp-desync__heading" }, _("Network summary")),
+        observationMetrics(overall[1])
+      ])
+    ] : [],
+    ...value.reason ? [
+      textE(
+        "p",
+        { class: "fkp-desync__learning-reason" },
+        _("Latest observation: %s").format(observationReason(value.reason))
+      )
+    ] : [],
     ...value.persistence_error ? [
       textE(
         "p",
@@ -13230,87 +13331,92 @@ function learningSection(name, value, network2, control) {
         value.persistence_error
       )
     ] : [],
-    ...value.entries_truncated ? [
-      textE(
-        "p",
-        {},
-        _(
-          "Only recent destinations are shown. The full history remains in the core cache."
-        )
-      )
-    ] : [],
-    ...entries.length ? [
+    ...value.entries_truncated ? [textE("p", {}, _("Destination list truncated"))] : [],
+    ...destinations.length ? [
       textE("table", { class: "fkp-desync__learning-table" }, [
         textE(
           "thead",
           {},
           textE("tr", {}, [
-            textE("th", { scope: "col" }, _("Address")),
-            textE(
-              "th",
-              {
-                scope: "col",
-                title: _(
-                  "Best observed result for this address; connection selection also uses protocol and shared learning."
-                )
-              },
-              _("Best strategy (success/failure)")
-            ),
-            textE("th", { scope: "col" }, _("Updated"))
+            textE("th", { scope: "col" }, _("Destination")),
+            textE("th", { scope: "col" }, _("Results across all strategies"))
           ])
         ),
         textE(
           "tbody",
           {},
-          entries.map(([destination, entry]) => {
+          destinations.map(([destination, entry]) => {
             const best = bestObserved(entry);
             return textE("tr", {}, [
-              textE("td", {}, textE("code", {}, destination)),
-              textE(
-                "td",
-                {},
-                best ? [
-                  textE(
-                    "span",
-                    {
-                      title: best[0],
-                      class: "fkp-desync__strategy-name"
-                    },
-                    strategyName(value, best[0])
-                  ),
-                  ` (${best[1]?.success ?? 0}/${best[1]?.failure ?? 0})`,
-                  ...entry.pinned ? [
+              textE("th", { scope: "row" }, [
+                textE(
+                  "code",
+                  {},
+                  destination.replace(/^host:/, "").split("|route:")[0]
+                ),
+                textE("span", { class: "fkp-desync__updated" }, [
+                  _("Updated"),
+                  ": ",
+                  updatedTime(entry.updated)
+                ])
+              ]),
+              textE("td", {}, [
+                observationMetrics(entry),
+                ...best ? [
+                  textE("p", { class: "fkp-desync__observed-strategy" }, [
+                    _("Best observed strategy"),
+                    ": ",
                     textE(
                       "span",
-                      { class: "fkp-desync__pinned" },
-                      ` \xB7 ${_("Pinned strategy")}`
-                    )
-                  ] : []
-                ] : "\u2014"
-              ),
-              textE("td", {}, updatedTime(entry.updated))
+                      {
+                        title: best[0],
+                        class: "fkp-desync__strategy-name"
+                      },
+                      strategyName(value, best[0])
+                    ),
+                    ...entry.pinned ? [
+                      textE(
+                        "span",
+                        { class: "fkp-desync__pinned" },
+                        ` \xB7 ${_("Pinned strategy")}`
+                      )
+                    ] : []
+                  ])
+                ] : [],
+                textE("details", { class: "fkp-desync__destination-details" }, [
+                  textE("summary", {}, _("Strategy details")),
+                  textE(
+                    "code",
+                    { class: "fkp-desync__record-key" },
+                    destination
+                  ),
+                  strategyDetails(value, entry)
+                ])
+              ])
             ]);
           })
         )
-      ]),
-      desyncPanel(
-        _("Detailed observations"),
-        entries.map(
-          ([destination, entry]) => desyncPanel(destination, [
-            ...entry.pinned ? [textE("p", {}, `${_("Pinned strategy")}: ${entry.pinned}`)] : [],
-            ...Object.entries(entry.strategies || {}).map(
-              ([id, score]) => scoreDetails(id, score)
-            )
-          ])
-        )
-      )
+      ])
     ] : [
       textE(
         "p",
         { class: "fkp-desync__diagnostic-empty" },
-        _("No observations yet")
+        entries.length ? _("No individual destinations") : _("No observations yet")
       )
     ],
+    ...entries.length || value.reason ? [
+      desyncPanel(_("Network details"), [
+        textE(
+          "p",
+          {},
+          _("Learning records (including shared groups): %s").format(
+            String(value.entry_count ?? entries.length)
+          )
+        ),
+        ...value.reason ? [textE("p", {}, value.reason)] : [],
+        ...shared.length ? [sharedDetails(value, shared)] : []
+      ])
+    ] : [],
     ...control ? [controls(value, network2, control)] : [],
     ...value.udp ? [learningSection(_("UDP learning"), value.udp, "udp", control)] : []
   ]);
@@ -13323,13 +13429,11 @@ function renderDesyncDiagnostics(snapshot, control) {
       { class: "fkp-desync__diagnostic-empty" },
       _("No active Desync outbound. Save and apply the section first.")
     );
-  return textE(
-    "div",
-    { class: "fkp-desync__diagnostics" },
-    outbounds.map(
+  return textE("div", { class: "fkp-desync__diagnostics" }, [
+    ...outbounds.map(
       ([name, value]) => learningSection(name, value, "tcp", control)
     )
-  );
+  ]);
 }
 
 // src/forkop/tabs/dashboard/desync.ts
@@ -13415,11 +13519,6 @@ function showDesyncDetailsModal(section2, name) {
       "div",
       { class: "fkp_dashboard-page__urltest-details" },
       textE("div", { class: "fkp-desync" }, [
-        textE(
-          "p",
-          {},
-          _("Current strategy, switch reason and learning statistics")
-        ),
         desyncActions([refresh, clear]),
         results,
         textE("div", { class: "fkp_dashboard-page__urltest-details__footer" }, [
@@ -20923,13 +21022,55 @@ var DesyncStyles = `
 }
 
 .fkp-desync__learning-summary { font-weight: 600; }
-.fkp-desync__learning-reason { opacity: .7; overflow-wrap: anywhere; }
+.fkp-desync__learning-reason { overflow-wrap: anywhere; }
+.fkp-desync__network-summary {
+    margin: 20px 0;
+    padding: 16px 0;
+    border-block: 1px solid var(--border-color-low, #8886);
+}
+.fkp-desync .fkp-desync__observation-metrics {
+    display: grid;
+    gap: 6px;
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+}
+.fkp-desync__observation-metrics > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: 4px 12px;
+}
+.fkp-desync__observation-metrics dt { margin: 0; font-weight: normal; }
+.fkp-desync__observation-metrics dd { margin: 0; font-weight: 600; }
+.fkp-desync__network-summary .fkp-desync__observation-metrics {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+}
+.fkp-desync__network-summary .fkp-desync__observation-metrics > div {
+    grid-template-columns: minmax(0, 1fr);
+}
+.fkp-desync__network-summary dt { font-size: .875em; }
+.fkp-desync__network-summary dd { font-size: 1.125em; }
 .fkp-desync .fkp-desync__learning-table { width: 100%; table-layout: fixed; border-collapse: collapse; margin: 20px 0; }
 .fkp-desync .fkp-desync__learning-table th,
 .fkp-desync .fkp-desync__learning-table td { padding: 10px 8px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--border-color-low, #8886); overflow-wrap: anywhere; }
-.fkp-desync .fkp-desync__learning-table th { font-size: .9em; opacity: .7; }
-.fkp-desync .fkp-desync__learning-table th:first-child { width: 36%; }
+.fkp-desync .fkp-desync__learning-table thead th { font-size: .9em; }
+.fkp-desync .fkp-desync__learning-table th:first-child { width: 42%; }
+.fkp-desync .fkp-desync__learning-table tbody th { font-weight: normal; }
 .fkp-desync .fkp-desync__learning-table code { white-space: normal; font-size: 1em; background: none; padding: 0; }
+.fkp-desync__updated { display: block; margin-top: 8px; font-size: .85em; }
+.fkp-desync .fkp-desync__observed-strategy { margin: 8px 0 0; font-size: .85em; }
+.fkp-desync__destination-details { margin-top: 12px; }
+.fkp-desync__destination-details > summary { cursor: pointer; font-size: .875em; }
+.fkp-desync__destination-details > summary:focus-visible {
+    outline: 2px solid var(--primary-color-medium, #0075db);
+    outline-offset: 3px;
+}
+.fkp-desync__record-key { display: block; margin: 12px 0; overflow-wrap: anywhere; }
+.fkp-desync__record-details { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin-top: 12px; }
+.fkp-desync__record-details .fkp-desync__heading { overflow-wrap: anywhere; }
+.fkp-desync__record-details .fkp-desync__field { min-width: 0; }
+.fkp-desync__record-details select { width: 100%; max-width: 100%; }
 .fkp-desync__strategy-name { font-family: monospace; }
 .fkp-desync__pinned { font-size: .85em; }
 .fkp-desync__score-detail { padding: 12px 0; border-top: 1px solid var(--border-color-low, #8886); }
@@ -21022,6 +21163,46 @@ var DesyncStyles = `
 }
 
 @container (max-width: 30rem) {
+    .fkp-desync .fkp-desync__learning-table thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+
+    .fkp-desync .fkp-desync__learning-table,
+    .fkp-desync__learning-table tbody,
+    .fkp-desync__learning-table tr {
+        display: block;
+    }
+
+    .fkp-desync__learning-table tbody tr {
+        border-bottom: 1px solid var(--border-color-low, #8886);
+    }
+
+    .fkp-desync .fkp-desync__learning-table tbody th:first-child,
+    .fkp-desync .fkp-desync__learning-table tbody td {
+        display: block;
+        width: auto;
+        border: 0;
+    }
+
+    .fkp-desync .fkp-desync__learning-table tbody th { padding: 12px 8px 4px; }
+    .fkp-desync .fkp-desync__learning-table tbody td { padding: 4px 8px 12px; }
+
+    .fkp-desync__network-summary .fkp-desync__observation-metrics {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 6px;
+    }
+
+    .fkp-desync__network-summary .fkp-desync__observation-metrics > div {
+        grid-template-columns: minmax(0, 1fr) auto;
+    }
+
+    .fkp-desync__network-summary dd { font-size: 1em; }
+
     .fkp-desync-modal .fkp-desync__overview {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }

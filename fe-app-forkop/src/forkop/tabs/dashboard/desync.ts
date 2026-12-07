@@ -92,11 +92,6 @@ export function showDesyncDetailsModal(section: string, name: string) {
       'div',
       { class: 'fkp_dashboard-page__urltest-details' },
       E('div', { class: 'fkp-desync' }, [
-        E(
-          'p',
-          {},
-          _('Current strategy, switch reason and learning statistics'),
-        ),
         desyncActions([refresh, clear]),
         results,
         E('div', { class: 'fkp_dashboard-page__urltest-details__footer' }, [
