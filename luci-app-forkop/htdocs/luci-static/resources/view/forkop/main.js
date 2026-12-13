@@ -22633,7 +22633,7 @@ function addWarpOptions(section2) {
 }
 
 // src/forkop/tabs/geodata/catalog.ts
-async function showGeodataCatalog(includeGeoip = true, select, sourceId = "") {
+async function showGeodataCatalog(includeGeoip = true, select, sourceId = "", selected = () => []) {
   const state = await getGeodataState();
   const sources = state.sources.filter(
     (source2) => source2.ready && (includeGeoip || source2.kind === "geosite")
@@ -22698,27 +22698,39 @@ async function showGeodataCatalog(includeGeoip = true, select, sourceId = "") {
         offset
       );
       if (current !== request || !list3.isConnected) return;
+      const selectedRefs = new Set(selected());
       list3.replaceChildren(
-        ...response.tags.map(
-          (tag) => textE("div", { class: "fkp-catalog__row" }, [
+        ...response.tags.map((tag) => {
+          const added = !!select && selectedRefs.has(tag.reference);
+          const button = textE(
+            "button",
+            {
+              type: "button",
+              class: "cbi-button cbi-button-add fkp-catalog__action",
+              disabled: added ? "" : null,
+              "aria-label": added ? _("Selected: %s").format(tag.name) : select ? _("Add %s").format(tag.name) : _("Copy reference"),
+              click: () => {
+                if (select) {
+                  if (selectedRefs.has(tag.reference)) return;
+                  select(tag.reference);
+                  selectedRefs.add(tag.reference);
+                  button.disabled = true;
+                  button.textContent = _("Selected");
+                  button.setAttribute(
+                    "aria-label",
+                    _("Selected: %s").format(tag.name)
+                  );
+                } else void copyToClipboard(tag.reference);
+              }
+            },
+            added ? _("Selected") : select ? _("Add") : _("Copy reference")
+          );
+          return textE("div", { class: "fkp-catalog__row" }, [
             textE("code", { class: "fkp-catalog__name" }, tag.name),
             textE("span", { class: "fkp-catalog__count" }, String(tag.count)),
-            textE(
-              "button",
-              {
-                type: "button",
-                class: "cbi-button cbi-button-add fkp-catalog__action",
-                click: () => {
-                  if (select) {
-                    select(tag.reference);
-                    close();
-                  } else void copyToClipboard(tag.reference);
-                }
-              },
-              select ? _("Add") : _("Copy reference")
-            )
-          ])
-        )
+            button
+          ]);
+        })
       );
       status.textContent = `${response.total ? offset + 1 : 0}\u2013${offset + response.tags.length} / ${response.total}`;
       previous.disabled = offset === 0;
@@ -32498,6 +32510,27 @@ async function showSagerNetCatalog(includeGeoip, select, selected) {
       ...page.map((file) => {
         const reference = url + file;
         const added = selectedRefs.has(reference);
+        const button = textE(
+          "button",
+          {
+            type: "button",
+            class: "cbi-button cbi-button-add fkp-catalog__action",
+            disabled: added ? "" : null,
+            "aria-label": added ? _("Selected: %s").format(file.slice(kind.length + 1, -4)) : _("Add %s").format(file.slice(kind.length + 1, -4)),
+            click: () => {
+              if (selectedRefs.has(reference)) return;
+              select(reference);
+              selectedRefs.add(reference);
+              button.disabled = true;
+              button.textContent = _("Selected");
+              button.setAttribute(
+                "aria-label",
+                _("Selected: %s").format(file.slice(kind.length + 1, -4))
+              );
+            }
+          },
+          added ? _("Selected") : _("Add")
+        );
         return textE("div", { class: "fkp-catalog__row" }, [
           textE(
             "span",
@@ -32507,20 +32540,7 @@ async function showSagerNetCatalog(includeGeoip, select, selected) {
             },
             file.slice(kind.length + 1, -4)
           ),
-          textE(
-            "button",
-            {
-              type: "button",
-              class: "cbi-button cbi-button-add fkp-catalog__action",
-              disabled: added ? "" : null,
-              "aria-label": added ? _("Selected: %s").format(file.slice(kind.length + 1, -4)) : _("Add %s").format(file.slice(kind.length + 1, -4)),
-              click: () => {
-                select(reference);
-                close();
-              }
-            },
-            added ? _("Selected") : _("Add")
-          )
+          button
         ]);
       })
     );
@@ -32647,7 +32667,11 @@ function addDatRulesetPicker(node, option2, sectionId, includeGeoip = true) {
         click: () => {
           void showGeodataCatalog(
             includeGeoip,
-            (reference) => addRulesetReference(node, option2, sectionId, reference)
+            (reference) => addRulesetReference(node, option2, sectionId, reference),
+            "",
+            () => normalizeDynamicListItems(
+              option2.getUIElement(sectionId)?.getValue()
+            )
           ).catch((error) => showToast(error.message, "error"));
         }
       },

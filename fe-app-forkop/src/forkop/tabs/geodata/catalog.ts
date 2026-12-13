@@ -11,6 +11,7 @@ export async function showGeodataCatalog(
   includeGeoip = true,
   select?: (reference: string) => void,
   sourceId = '',
+  selected: () => string[] = () => [],
 ) {
   const state = await getGeodataState();
   const sources = state.sources.filter(
@@ -76,27 +77,43 @@ export async function showGeodataCatalog(
         offset,
       );
       if (current !== request || !list.isConnected) return;
+      const selectedRefs = new Set(selected());
       list.replaceChildren(
-        ...response.tags.map((tag) =>
-          E('div', { class: 'fkp-catalog__row' }, [
+        ...response.tags.map((tag) => {
+          const added = !!select && selectedRefs.has(tag.reference);
+          const button = E(
+            'button',
+            {
+              type: 'button',
+              class: 'cbi-button cbi-button-add fkp-catalog__action',
+              disabled: added ? '' : null,
+              'aria-label': added
+                ? _('Selected: %s').format(tag.name)
+                : select
+                  ? _('Add %s').format(tag.name)
+                  : _('Copy reference'),
+              click: () => {
+                if (select) {
+                  if (selectedRefs.has(tag.reference)) return;
+                  select(tag.reference);
+                  selectedRefs.add(tag.reference);
+                  button.disabled = true;
+                  button.textContent = _('Selected');
+                  button.setAttribute(
+                    'aria-label',
+                    _('Selected: %s').format(tag.name),
+                  );
+                } else void copyToClipboard(tag.reference);
+              },
+            },
+            added ? _('Selected') : select ? _('Add') : _('Copy reference'),
+          ) as HTMLButtonElement;
+          return E('div', { class: 'fkp-catalog__row' }, [
             E('code', { class: 'fkp-catalog__name' }, tag.name),
             E('span', { class: 'fkp-catalog__count' }, String(tag.count)),
-            E(
-              'button',
-              {
-                type: 'button',
-                class: 'cbi-button cbi-button-add fkp-catalog__action',
-                click: () => {
-                  if (select) {
-                    select(tag.reference);
-                    close();
-                  } else void copyToClipboard(tag.reference);
-                },
-              },
-              select ? _('Add') : _('Copy reference'),
-            ),
-          ]),
-        ),
+            button,
+          ]);
+        }),
       );
       status.textContent = `${response.total ? offset + 1 : 0}–${offset + response.tags.length} / ${response.total}`;
       previous.disabled = offset === 0;

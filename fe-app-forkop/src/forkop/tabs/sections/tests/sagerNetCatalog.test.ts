@@ -34,11 +34,17 @@ class Node {
   replaceChildren(...children: Node[]) {
     this.children = children;
   }
+  setAttribute(name: string, value: string) {
+    this.attrs[name] = value;
+  }
   get status() {
     return this.children[2];
   }
   get rows() {
-    return this.children[3].children;
+    return this.list.children;
+  }
+  get list() {
+    return this.children[3];
   }
   get controls() {
     return this.children[4].children;
@@ -92,25 +98,46 @@ function search(query: string) {
 }
 
 describe('SagerNet catalog', () => {
-  it('opens before loading, selects raw URLs and restores focus', async () => {
+  it('opens before loading and allows multiple additions before closing', async () => {
     let resolve!: (files: string[]) => void;
     vi.mocked(loadSingGeositeFiles).mockReturnValue(
       new Promise((done) => {
         resolve = done;
       }),
     );
-    const select = vi.fn();
-    const pending = showSagerNetCatalog(true, select, () => []);
+    const selected: string[] = [];
+    const select = vi.fn((reference: string) => selected.push(reference));
+    const pending = showSagerNetCatalog(true, select, () => selected);
     expect(content.status.children).toEqual(['Loading…']);
     expect(content.rows).toHaveLength(0);
-    resolve(['geosite-reddit.srs']);
+    resolve(['geosite-reddit.srs', 'geosite-telegram.srs']);
     await pending;
     // LuCI stringifies false attributes, so disabled must be omitted with null.
     expect(content.rows[0].children[1].attrs.disabled).toBeNull();
+    content.list.scrollTop = 120;
     click(content.rows[0].children[1]);
     expect(select).toHaveBeenCalledWith(
       SING_GEOSITE_URL + 'geosite-reddit.srs',
     );
+    expect(content.rows[0].children[1].disabled).toBe(true);
+    expect(content.rows[0].children[1].textContent).toBe('Selected');
+    expect(content.rows[0].children[1].attrs['aria-label']).toBe(
+      'Selected: reddit',
+    );
+    expect(content.list.scrollTop).toBe(120);
+    expect(ui.hideModal).not.toHaveBeenCalled();
+    expect(opener.focus).not.toHaveBeenCalled();
+    click(content.rows[0].children[1]);
+    click(content.rows[1].children[1]);
+    expect(select).toHaveBeenCalledTimes(2);
+    expect(selected).toEqual([
+      SING_GEOSITE_URL + 'geosite-reddit.srs',
+      SING_GEOSITE_URL + 'geosite-telegram.srs',
+    ]);
+    search('reddit');
+    expect(content.rows[0].children[1].attrs.disabled).toBe('');
+    expect(content.rows[0].children[1].children).toEqual(['Selected']);
+    click(content.controls[2]);
     expect(ui.hideModal).toHaveBeenCalledOnce();
     expect(opener.focus).toHaveBeenCalledOnce();
   });

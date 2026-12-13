@@ -81,6 +81,29 @@ export async function showSagerNetCatalog(
       ...page.map((file) => {
         const reference = url + file;
         const added = selectedRefs.has(reference);
+        const button = E(
+          'button',
+          {
+            type: 'button',
+            class: 'cbi-button cbi-button-add fkp-catalog__action',
+            disabled: added ? '' : null,
+            'aria-label': added
+              ? _('Selected: %s').format(file.slice(kind.length + 1, -4))
+              : _('Add %s').format(file.slice(kind.length + 1, -4)),
+            click: () => {
+              if (selectedRefs.has(reference)) return;
+              select(reference);
+              selectedRefs.add(reference);
+              button.disabled = true;
+              button.textContent = _('Selected');
+              button.setAttribute(
+                'aria-label',
+                _('Selected: %s').format(file.slice(kind.length + 1, -4)),
+              );
+            },
+          },
+          added ? _('Selected') : _('Add'),
+        ) as HTMLButtonElement;
         return E('div', { class: 'fkp-catalog__row' }, [
           E(
             'span',
@@ -90,22 +113,7 @@ export async function showSagerNetCatalog(
             },
             file.slice(kind.length + 1, -4),
           ),
-          E(
-            'button',
-            {
-              type: 'button',
-              class: 'cbi-button cbi-button-add fkp-catalog__action',
-              disabled: added ? '' : null,
-              'aria-label': added
-                ? _('Selected: %s').format(file.slice(kind.length + 1, -4))
-                : _('Add %s').format(file.slice(kind.length + 1, -4)),
-              click: () => {
-                select(reference);
-                close();
-              },
-            },
-            added ? _('Selected') : _('Add'),
-          ),
+          button,
         ]);
       }),
     );

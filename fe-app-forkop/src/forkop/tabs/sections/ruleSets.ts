@@ -90,8 +90,15 @@ export function addDatRulesetPicker(
         type: 'button',
         class: 'cbi-button fkp-ruleset-picker',
         click: () => {
-          void showGeodataCatalog(includeGeoip, (reference) =>
-            addRulesetReference(node, option, sectionId, reference),
+          void showGeodataCatalog(
+            includeGeoip,
+            (reference) =>
+              addRulesetReference(node, option, sectionId, reference),
+            '',
+            () =>
+              normalizeDynamicListItems(
+                option.getUIElement(sectionId)?.getValue(),
+              ),
           ).catch((error: Error) => showToast(error.message, 'error'));
         },
       },

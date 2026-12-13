@@ -24,14 +24,19 @@ describe('rule set pickers', () => {
   ] as const)(
     '%s preserves existing entries, avoids duplicates and announces the updated list',
     (_name, addPicker, reference) => {
+      const secondReference = reference.replace(/cn(?=\.srs$|$)/, 'ru');
       vi.mocked(showGeodataCatalog).mockImplementation(
-        async (_geoip, select) => {
+        async (_geoip, select, _source, selected) => {
           select?.(reference);
+          select?.(secondReference);
+          expect(selected?.()).toEqual(values);
         },
       );
       vi.mocked(showSagerNetCatalog).mockImplementation(
-        async (_geoip, select) => {
+        async (_geoip, select, selected) => {
           select(reference);
+          select(secondReference);
+          expect(selected()).toEqual(values);
         },
       );
       let values = ['/etc/forkop/custom.srs'];
@@ -59,17 +64,21 @@ describe('rule set pickers', () => {
 
       addPicker(node as unknown as HTMLElement, option, 'route');
       button.click();
-      expect(changes).toEqual([['/etc/forkop/custom.srs', reference]]);
+      expect(changes).toEqual([
+        ['/etc/forkop/custom.srs', reference],
+        ['/etc/forkop/custom.srs', reference, secondReference],
+      ]);
 
       values.push('/etc/forkop/second.srs');
       button.click();
       expect(values).toEqual([
         '/etc/forkop/custom.srs',
         reference,
+        secondReference,
         '/etc/forkop/second.srs',
       ]);
-      expect(changes).toHaveLength(2);
-      expect(changes[1]).toEqual(values);
+      expect(changes).toHaveLength(4);
+      expect(changes[3]).toEqual(values);
     },
   );
 });
