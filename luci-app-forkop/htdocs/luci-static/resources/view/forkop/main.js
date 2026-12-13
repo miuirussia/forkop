@@ -12802,6 +12802,7 @@ function customDesync(effective) {
     auto_tune: false
   };
   delete fixed.adaptive;
+  delete fixed.fallback;
   delete fixed.strategy;
   if (Array.isArray(fixed.profiles)) delete fixed.preset;
   return fixed;
@@ -12816,6 +12817,8 @@ function validateDesync(options, capabilities) {
     if (JSON.stringify(options).length > 32768)
       throw new Error(_("Strategy exceeds 32 KiB"));
     fields(options, capabilities);
+    if (options.fallback && options.auto_tune === false)
+      fail("fallback", _("Fallback requires automatic strategy selection"));
     for (const key of Object.keys(options))
       if (capabilities?.unsupported?.[key])
         fail(key, capabilities.unsupported[key]);
@@ -13361,6 +13364,13 @@ function learningSection(name, value, network2, control) {
                 ])
               ]),
               textE("td", {}, [
+                ...entry.fallback ? [
+                  textE(
+                    "p",
+                    { class: "fkp-desync__fallback" },
+                    _("Using fallback outbound")
+                  )
+                ] : [],
                 observationMetrics(entry),
                 ...best ? [
                   textE("p", { class: "fkp-desync__observed-strategy" }, [
@@ -23181,6 +23191,781 @@ function mountTabOption(section2, key, tab) {
   o.cfgvalue = () => mountTab(key, tab.render, tab.initController);
 }
 
+// src/forkop/cbi/annotations.ts
+function createAnnotationKey(annotation) {
+  return `${annotation.start}:${annotation.end}`;
+}
+function addAnnotationIssue(annotationMap, annotation, message2) {
+  const key = createAnnotationKey(annotation);
+  const existing = annotationMap.get(key);
+  if (existing) {
+    if (!existing.messages.includes(message2)) {
+      existing.messages.push(message2);
+    }
+    return;
+  }
+  annotationMap.set(key, {
+    start: annotation.start,
+    end: annotation.end,
+    messages: [message2]
+  });
+}
+function finalizeAnnotations(annotationMap) {
+  return Array.from(annotationMap.values()).map((annotation) => ({
+    start: annotation.start,
+    end: annotation.end,
+    message: annotation.messages.join("; ")
+  })).sort((left, right) => left.start - right.start || left.end - right.end);
+}
+
+// src/helpers/escapeHtml.ts
+function escapeHtml(value) {
+  return `${value}`.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+
+// src/validators/validateSavedSize.ts
+var MAX_SAVED_KB = 96;
+function validateSavedSize(value) {
+  const bytes = new TextEncoder().encode(JSON.stringify(`${value ?? ""}`));
+  const kilobytes = Math.ceil(bytes.length / 1024);
+  return kilobytes <= MAX_SAVED_KB ? true : _("At most %d KB, this is %d KB").format(MAX_SAVED_KB, kilobytes);
+}
+
+// src/forkop/cbi/annotatedTextarea.ts
+var ANNOTATED_TEXTAREA_STYLE_ID = "fkp-annotated-textarea-styles";
+function ensureAnnotatedTextareaStyles() {
+  if (typeof document === "undefined" || !document.head || document.getElementById(ANNOTATED_TEXTAREA_STYLE_ID)) {
+    return;
+  }
+  document.head.insertAdjacentHTML(
+    "beforeend",
+    `<style id="${ANNOTATED_TEXTAREA_STYLE_ID}">
+      .fkp-annotated-textarea {
+        position: relative;
+      }
+
+      .fkp-annotated-textarea > textarea {
+        position: relative;
+        z-index: 1;
+        background: transparent !important;
+      }
+
+      .fkp-annotated-textarea__overlay {
+        position: absolute;
+        inset: 0;
+        z-index: 0;
+        pointer-events: none;
+        overflow: hidden;
+        box-sizing: border-box;
+        color: transparent;
+        white-space: pre-wrap;
+        word-break: break-word;
+        overflow-wrap: break-word;
+      }
+
+      .fkp-annotated-textarea__invalid {
+        color: transparent;
+        text-decoration-line: underline;
+        text-decoration-style: wavy;
+        text-decoration-color: var(--error-color-medium, #d44);
+        text-decoration-thickness: 1.5px;
+        text-underline-offset: 2px;
+        text-decoration-skip-ink: none;
+      }
+    </style>`
+  );
+}
+function applyTextareaInputAttributes(textarea) {
+  textarea.setAttribute("spellcheck", "false");
+  textarea.setAttribute("autocomplete", "off");
+  textarea.setAttribute("autocorrect", "off");
+  textarea.setAttribute("autocapitalize", "off");
+  textarea.setAttribute("data-gramm", "false");
+  textarea.setAttribute("data-gramm_editor", "false");
+  textarea.setAttribute("data-enable-grammarly", "false");
+  textarea.style.resize = "vertical";
+  textarea.style.maxWidth = "100%";
+  const getRowsMinHeight = () => {
+    const rows = Number.parseInt(textarea.getAttribute("rows") || "0", 10);
+    if (!rows || typeof window === "undefined") {
+      return 0;
+    }
+    const style = window.getComputedStyle(textarea);
+    const fontSize = Number.parseFloat(style.fontSize) || 16;
+    const lineHeight = Number.parseFloat(style.lineHeight) || Math.ceil(fontSize * 1.2);
+    const verticalPadding = (Number.parseFloat(style.paddingTop) || 0) + (Number.parseFloat(style.paddingBottom) || 0);
+    const verticalBorder = (Number.parseFloat(style.borderTopWidth) || 0) + (Number.parseFloat(style.borderBottomWidth) || 0);
+    return Math.ceil(rows * lineHeight + verticalPadding + verticalBorder);
+  };
+  const applyMinHeight = () => {
+    if (textarea.hasAttribute("data-fkp-default-min-height")) {
+      return true;
+    }
+    textarea.style.minHeight = "";
+    const rowsHeight = textarea.style.height ? 0 : textarea.offsetHeight;
+    if (rowsHeight > 0) {
+      textarea.setAttribute("data-fkp-default-min-height", `${rowsHeight}`);
+      textarea.style.minHeight = `${rowsHeight}px`;
+      return true;
+    }
+    const estimate = getRowsMinHeight();
+    if (estimate > 0) {
+      textarea.style.minHeight = `${estimate}px`;
+    }
+    return false;
+  };
+  if (!applyMinHeight() && typeof window !== "undefined" && typeof window.requestAnimationFrame === "function") {
+    window.requestAnimationFrame(() => {
+      if (!applyMinHeight()) {
+        window.setTimeout(applyMinHeight, 0);
+      }
+    });
+  }
+  textarea.addEventListener("focus", applyMinHeight);
+  textarea.addEventListener("pointerdown", applyMinHeight);
+}
+function syncAnnotatedTextareaOverlay(textarea, wrapper, overlay) {
+  if (typeof window === "undefined" || !textarea || !wrapper || !overlay || typeof window.getComputedStyle !== "function") {
+    return;
+  }
+  const style = window.getComputedStyle(textarea);
+  wrapper.style.backgroundColor = style.backgroundColor;
+  wrapper.style.borderRadius = style.borderRadius;
+  overlay.style.font = style.font;
+  overlay.style.lineHeight = style.lineHeight;
+  overlay.style.letterSpacing = style.letterSpacing;
+  overlay.style.paddingTop = style.paddingTop;
+  overlay.style.paddingRight = style.paddingRight;
+  overlay.style.paddingBottom = style.paddingBottom;
+  overlay.style.paddingLeft = style.paddingLeft;
+  overlay.style.borderTopWidth = style.borderTopWidth;
+  overlay.style.borderRightWidth = style.borderRightWidth;
+  overlay.style.borderBottomWidth = style.borderBottomWidth;
+  overlay.style.borderLeftWidth = style.borderLeftWidth;
+  overlay.style.borderStyle = "solid";
+  overlay.style.borderColor = "transparent";
+  overlay.style.textAlign = style.textAlign;
+  overlay.style.direction = style.direction;
+  overlay.style.tabSize = style.tabSize;
+  overlay.style.textIndent = style.textIndent;
+  overlay.style.textTransform = style.textTransform;
+  overlay.style.boxSizing = style.boxSizing;
+  overlay.style.scrollPaddingTop = style.scrollPaddingTop;
+  overlay.scrollTop = textarea.scrollTop;
+  overlay.scrollLeft = textarea.scrollLeft;
+}
+function renderAnnotatedTextareaOverlay(value, annotations) {
+  const text8 = value ? `${value}` : "";
+  const normalizedAnnotations = Array.isArray(annotations) ? annotations : [];
+  if (!text8.length) {
+    return "&#8203;";
+  }
+  if (!normalizedAnnotations.length) {
+    return `${escapeHtml(text8)}${text8.endsWith("\n") ? "\n " : ""}`;
+  }
+  let cursor2 = 0;
+  let html = "";
+  normalizedAnnotations.forEach((annotation) => {
+    if (annotation.start < cursor2 || annotation.start >= annotation.end || annotation.start < 0) {
+      return;
+    }
+    html += escapeHtml(text8.slice(cursor2, annotation.start));
+    html += `<span class="fkp-annotated-textarea__invalid">${escapeHtml(
+      text8.slice(annotation.start, annotation.end)
+    )}</span>`;
+    cursor2 = annotation.end;
+  });
+  html += escapeHtml(text8.slice(cursor2));
+  if (text8.endsWith("\n")) {
+    html += "\n ";
+  }
+  return html;
+}
+function attachAnnotatedTextarea(textarea, analyzer) {
+  if (!textarea || typeof analyzer !== "function") {
+    return;
+  }
+  ensureAnnotatedTextareaStyles();
+  if (textarea.__forkopAnnotatedTextareaController) {
+    textarea.__forkopAnnotatedTextareaController.analyzer = analyzer;
+    textarea.__forkopAnnotatedTextareaController.update();
+    return;
+  }
+  const wrapper = textarea.parentNode;
+  if (!wrapper) {
+    return;
+  }
+  wrapper.classList.add("fkp-annotated-textarea");
+  const overlay = document.createElement("div");
+  overlay.className = "fkp-annotated-textarea__overlay";
+  overlay.setAttribute("aria-hidden", "true");
+  wrapper.insertBefore(overlay, textarea.nextSibling);
+  const controller = {
+    analyzer,
+    textarea,
+    wrapper,
+    overlay,
+    update() {
+      const analysis = this.analyzer(this.textarea.value);
+      this.overlay.innerHTML = renderAnnotatedTextareaOverlay(
+        this.textarea.value,
+        analysis.annotations
+      );
+      syncAnnotatedTextareaOverlay(this.textarea, this.wrapper, this.overlay);
+    }
+  };
+  textarea.__forkopAnnotatedTextareaController = controller;
+  const updateAnnotatedTextarea = () => controller.update();
+  textarea.addEventListener("input", updateAnnotatedTextarea);
+  textarea.addEventListener("change", updateAnnotatedTextarea);
+  textarea.addEventListener("scroll", updateAnnotatedTextarea, {
+    passive: true
+  });
+  textarea.addEventListener("keyup", updateAnnotatedTextarea);
+  if (typeof ResizeObserver === "function") {
+    const resizeObserver = new ResizeObserver(() => controller.update());
+    resizeObserver.observe(textarea);
+    controller.resizeObserver = resizeObserver;
+  }
+  controller.update();
+}
+function parseCommentAwareListTokens(value) {
+  const text8 = value ? `${value}` : "";
+  const tokens = [];
+  const lines3 = text8.split(/\r\n|\r|\n/);
+  const newlines = text8.match(/\r\n|\r|\n/g) || [];
+  let offset = 0;
+  lines3.forEach((line, index) => {
+    const hashIndex = line.indexOf("#");
+    const slashIndex = line.indexOf("//");
+    let commentIndex = -1;
+    if (hashIndex >= 0 && slashIndex >= 0) {
+      commentIndex = Math.min(hashIndex, slashIndex);
+    } else if (hashIndex >= 0) {
+      commentIndex = hashIndex;
+    } else if (slashIndex >= 0) {
+      commentIndex = slashIndex;
+    }
+    const source = commentIndex >= 0 ? line.slice(0, commentIndex) : line;
+    const matcher = /[^,\s]+/g;
+    let match;
+    while ((match = matcher.exec(source)) !== null) {
+      tokens.push({
+        value: match[0],
+        start: offset + match.index,
+        end: offset + match.index + match[0].length
+      });
+    }
+    offset += line.length + (newlines[index] ? newlines[index].length : 0);
+  });
+  return tokens;
+}
+function analyzeTextListValue(value, validateItem, options = {}) {
+  const tokens = parseCommentAwareListTokens(value ? `${value}` : "");
+  const duplicateMessage = options.duplicateMessage || message.duplicate();
+  const annotationMap = /* @__PURE__ */ new Map();
+  const errors = [];
+  const seen = /* @__PURE__ */ new Set();
+  tokens.forEach((token) => {
+    if (typeof validateItem === "function") {
+      const validation = validateItem(token.value);
+      if (validation !== true) {
+        errors.push(`${token.value}: ${validation}`);
+        addAnnotationIssue(annotationMap, token, validation);
+      }
+    }
+    const normalized = options.normalizeDuplicateValue ? options.normalizeDuplicateValue(token.value) : token.value;
+    if (!normalized) {
+      return;
+    }
+    if (seen.has(normalized)) {
+      errors.push(`${token.value}: ${duplicateMessage}`);
+      addAnnotationIssue(annotationMap, token, duplicateMessage);
+      return;
+    }
+    seen.add(normalized);
+  });
+  if (!errors.length) {
+    return { valid: true, message: "", annotations: [] };
+  }
+  return {
+    valid: false,
+    message: errors.join("\n"),
+    annotations: finalizeAnnotations(annotationMap)
+  };
+}
+function configureTextareaOption(option2, analyzer) {
+  const originalRenderWidget = option2.renderWidget;
+  let validate = option2.validate;
+  const validateWithSize = function(section_id, value) {
+    const size = validateSavedSize(value);
+    if (size !== true) return size;
+    return validate ? validate.call(this, section_id, value) : true;
+  };
+  option2.renderWidget = function(section_id, option_index, cfgvalue) {
+    if (this.validate !== validateWithSize) {
+      validate = this.validate;
+      this.validate = validateWithSize;
+    }
+    const node = originalRenderWidget.call(
+      this,
+      section_id,
+      option_index,
+      cfgvalue
+    );
+    const textarea = node && typeof node.querySelector === "function" ? node.querySelector("textarea") : node;
+    if (textarea) {
+      applyTextareaInputAttributes(textarea);
+      textarea.addEventListener("input", () => {
+        node.dispatchEvent(new CustomEvent("widget-change", { bubbles: true }));
+      });
+      if (typeof analyzer === "function") {
+        attachAnnotatedTextarea(textarea, analyzer);
+      }
+    }
+    return node;
+  };
+}
+
+// src/forkop/cbi/validation.ts
+var boundMaps = /* @__PURE__ */ new WeakSet();
+var errorId = 0;
+function renderFieldErrors(field2) {
+  const invalid = Array.from(
+    field2.querySelectorAll(".cbi-input-invalid[data-tooltip]")
+  );
+  const messages = [
+    ...new Set(
+      invalid.map((node) => node.getAttribute("data-tooltip")?.trim()).filter(Boolean)
+    )
+  ];
+  let error = field2.querySelector(".fkp-field-error");
+  if (!error && !messages.length) return;
+  if (!error) {
+    error = document.createElement("div");
+    error.id = `fkp-field-error-${++errorId}`;
+    error.className = "fkp-field-error";
+    error.setAttribute("aria-live", "polite");
+    error.setAttribute("aria-atomic", "true");
+    (field2.querySelector(".cbi-value-field") || field2).appendChild(error);
+  }
+  field2.querySelectorAll(`[aria-errormessage="${error.id}"]`).forEach((node) => {
+    if (!invalid.includes(node)) {
+      node.removeAttribute("aria-invalid");
+      node.removeAttribute("aria-errormessage");
+    }
+  });
+  if (!messages.length) {
+    error.remove();
+    return;
+  }
+  const text8 = messages.join("\n");
+  if (error.textContent !== text8) error.textContent = text8;
+  invalid.forEach((node) => {
+    node.setAttribute("aria-invalid", "true");
+    node.setAttribute("aria-errormessage", error.id);
+  });
+}
+function bindInlineValidation(root, map) {
+  if (boundMaps.has(root)) return;
+  boundMaps.add(root);
+  const update = (event) => {
+    const field2 = event.target.closest(
+      "[data-field]"
+    );
+    if (field2 && root.contains(field2)) renderFieldErrors(field2);
+  };
+  root.addEventListener("validation-failure", update);
+  root.addEventListener("validation-success", update);
+  root.addEventListener("input", (event) => {
+    if (event.target.closest("[data-field]")) map.checkDepends();
+  });
+  root.querySelectorAll("[data-field]").forEach(renderFieldErrors);
+}
+
+// src/forkop/cbi/modal.ts
+function reportRefusedSave(error, dialog) {
+  const invalidField = dialog?.querySelector(".cbi-input-invalid");
+  const message2 = error instanceof Error ? error.message : `${error ?? ""}`;
+  const reason = invalidField?.getAttribute("data-tooltip")?.trim();
+  const field2 = invalidField?.closest("[data-field]");
+  if (field2) renderFieldErrors(field2);
+  invalidField?.focus();
+  showToast(reason || message2.trim() || _("Settings not saved"), "error", 6e3);
+}
+function saveSectionModal(sectionRef, modalMap, ev) {
+  const mapNode = sectionRef.getActiveModalMap();
+  const activeMap = dom.findClassInstance(mapNode);
+  let saved = activeMap.save(void 0, true);
+  for (let map = activeMap.parent; map; map = map.parent) {
+    const parent = map;
+    saved = saved.then(() => parent.load()).then(() => parent.reset());
+  }
+  return saved.then(() => sectionRef.handleModalCancel(modalMap, ev, true)).then(
+    () => true,
+    (error) => {
+      reportRefusedSave(error, mapNode);
+      return false;
+    }
+  );
+}
+function modalOptionFormValue(modalMap, section_id, optionName) {
+  const lookup = modalMap && typeof modalMap.lookupOption === "function" ? modalMap.lookupOption(optionName, section_id) : null;
+  return lookup ? lookup[0].formvalue(lookup[1]) : null;
+}
+var SINGLE_FIELD_MODAL_STYLE_ID = "fkp-single-field-modal-styles";
+function cleanFormSectionData(sectionData) {
+  const result = {};
+  Object.entries(sectionData || {}).forEach(
+    ([key, value]) => {
+      if (!key || key.charAt(0) === ".") {
+        return;
+      }
+      result[key] = Array.isArray(value) ? value.slice() : value;
+    }
+  );
+  return result;
+}
+var SINGLE_FIELD_MODAL_CLASS = "fkp-single-field-modal";
+function ensureSingleFieldModalStyles() {
+  if (typeof document === "undefined" || !document.head || document.getElementById(SINGLE_FIELD_MODAL_STYLE_ID)) {
+    return;
+  }
+  document.head.insertAdjacentHTML(
+    "beforeend",
+    `<style id="${SINGLE_FIELD_MODAL_STYLE_ID}">
+      .${SINGLE_FIELD_MODAL_CLASS} .cbi-value-title {
+        display: none;
+      }
+
+      .${SINGLE_FIELD_MODAL_CLASS} .cbi-value-field {
+        width: 100%;
+        max-width: 100%;
+        flex: 1 1 auto;
+        float: none;
+        padding-left: 0;
+        margin-left: 0;
+      }
+
+      .${SINGLE_FIELD_MODAL_CLASS} .cbi-value {
+        margin-bottom: 0;
+      }
+    </style>`
+  );
+}
+function renderStackedJsonSettingsModal(title, map, onSave, options = {}) {
+  const modal = document.querySelector("#modal_overlay > .modal.cbi-modal");
+  const activeMap = modal ? modal.querySelector(".cbi-map:not(.hidden)") : null;
+  const buttonRow = modal ? modal.querySelector("div.button-row") : null;
+  const heading = modal ? modal.querySelector("h4") : null;
+  if (!modal || !activeMap || !buttonRow || !heading) {
+    return Promise.resolve();
+  }
+  return map.render().then((nodes) => {
+    if (options.singleField) {
+      ensureSingleFieldModalStyles();
+      nodes.classList.add(SINGLE_FIELD_MODAL_CLASS);
+    }
+    const titleNode = textE("span", {}, title ? ` \xBB ${title}` : "");
+    const originalButtonClass = buttonRow.getAttribute("class") || "";
+    const originalButtonNodes = Array.from(buttonRow.childNodes);
+    let closed = false;
+    let saveButton;
+    const restoreButtonRow = () => {
+      buttonRow.textContent = "";
+      originalButtonNodes.forEach((node) => buttonRow.appendChild(node));
+      buttonRow.setAttribute("class", originalButtonClass);
+    };
+    const close = () => {
+      if (closed) {
+        return;
+      }
+      closed = true;
+      if (nodes.parentNode) {
+        nodes.parentNode.removeChild(nodes);
+      }
+      if (titleNode.parentNode) {
+        titleNode.parentNode.removeChild(titleNode);
+      }
+      activeMap.classList.remove("hidden");
+      restoreButtonRow();
+      const parentMap = dom.findClassInstance(activeMap);
+      parentMap?.checkDepends();
+    };
+    const save = () => {
+      if (saveButton) {
+        saveButton.disabled = true;
+      }
+      map.checkDepends();
+      return map.parse().then(
+        () => Promise.resolve(
+          onSave(cleanFormSectionData(map.data.get(map.config, "settings")))
+        )
+      ).then(close).catch((error) => {
+        reportRefusedSave(error, nodes);
+        if (saveButton) {
+          saveButton.disabled = false;
+        }
+      });
+    };
+    buttonRow.textContent = "";
+    buttonRow.append(
+      // Leaving a stacked dialog puts the parent back rather than closing anything.
+      textE(
+        "button",
+        {
+          class: "btn cbi-button",
+          click: close
+        },
+        _("Back")
+      ),
+      " ",
+      ...(() => {
+        saveButton = textE(
+          "button",
+          {
+            class: "btn cbi-button cbi-button-positive important",
+            click: save
+          },
+          options.saveLabel || _("Save")
+        );
+        const action = options.secondaryAction;
+        return action ? [
+          textE(
+            "span",
+            {
+              style: "display: inline-flex; align-items: center; gap: 4px"
+            },
+            [
+              renderButton({
+                classNames: ["cbi-button", "cbi-button-neutral"],
+                icon: action.icon,
+                text: action.label,
+                onClick: () => action.run(save)
+              }),
+              saveButton
+            ]
+          )
+        ] : [saveButton];
+      })()
+    );
+    heading.appendChild(titleNode);
+    activeMap.classList.add("hidden");
+    activeMap.parentNode.insertBefore(nodes, activeMap.nextElementSibling);
+    bindInlineValidation(nodes, map);
+  });
+}
+function showChildItemSettingsModal(section_id, itemValue, option2, settings) {
+  const value = `${itemValue || ""}`.trim();
+  const existing = isExistingChildItem(
+    section_id,
+    value,
+    settings.typeName,
+    settings.ownerOption
+  );
+  const inputValue = childItemInputValue(
+    section_id,
+    value,
+    settings.typeName,
+    settings.valueOption,
+    settings.ownerOption
+  );
+  const defaults = typeof settings.defaults === "function" ? settings.defaults(inputValue, existing) : Object.assign({}, settings.defaults || {});
+  const initialSettings = existing ? readChildSettings(value, settings.keys, defaults) : Object.assign(
+    {},
+    // An item still being added has nothing to restore and takes fresh defaults.
+    inputValue ? pendingChildSettings(option2, section_id, inputValue, defaults) : defaults
+  );
+  const data = {
+    settings: Object.assign({}, initialSettings)
+  };
+  const map = new form.JSONMap(data);
+  const itemSection = map.section(form.NamedSection, "settings");
+  itemSection.anonymous = true;
+  itemSection.addremove = false;
+  settings.addOptions(itemSection, {
+    parentSectionId: () => section_id,
+    ownerId: () => value || section_id,
+    itemValue: () => inputValue,
+    listOption: option2,
+    validateName: settings.validateName
+  });
+  return renderStackedJsonSettingsModal(
+    settings.title(inputValue),
+    map,
+    (nextSettings) => {
+      if (existing) {
+        const diff = changedSettings(
+          initialSettings,
+          nextSettings,
+          settings.keys
+        );
+        if (hasChangedSettings(diff)) {
+          applyChildItemSettings(value, diff);
+        }
+        if (typeof settings.afterSave === "function") {
+          settings.afterSave(value, inputValue, nextSettings, existing);
+        }
+        return;
+      }
+      const nextInputValue = `${nextSettings[settings.valueOption ?? ""] || inputValue || ""}`.trim();
+      const store2 = childPendingSettingsStore(option2, section_id);
+      if (nextInputValue !== inputValue) {
+        delete store2[inputValue];
+        setDynamicListItemValue(settings.itemNode, nextInputValue);
+      }
+      store2[nextInputValue] = nextSettings;
+      if (typeof settings.afterSave === "function") {
+        settings.afterSave(value, nextInputValue, nextSettings, existing);
+      }
+    }
+  );
+}
+function setModalOptionValue(map, option2, value) {
+  map.data.set(map.config, "settings", option2.option, value);
+  const element3 = typeof option2.getUIElement === "function" ? option2.getUIElement("settings") : null;
+  if (element3 && typeof element3.setValue === "function") {
+    element3.setValue(value);
+    element3.triggerValidation();
+  }
+}
+
+// src/forkop/tabs/sections/constants.ts
+var RULE_SET_ITEM_SETTINGS_KEY = "rule_set_settings";
+var ROUTING_ACTIONS = ["connection", "bypass", "block", "desync"];
+var JSON_ENDPOINT_PLACEHOLDER = [
+  "{",
+  '  "type": "wireguard",',
+  '  "tag": "my-endpoint",',
+  '  "address": ["10.0.0.2/32"],',
+  '  "private_key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="',
+  "}"
+].join("\n");
+var CONNECTION_OUTBOUND_SOURCES = [
+  "connection_link",
+  "subscription_url",
+  "interfaces",
+  "tunnels",
+  "outbound_jsons"
+];
+
+// src/forkop/tabs/sections/references.ts
+function missingConnectionOutbound(modalMap, section_id) {
+  const action = modalOptionFormValue(modalMap, section_id, "action");
+  if (action !== "connection") {
+    return false;
+  }
+  return !CONNECTION_OUTBOUND_SOURCES.some(
+    (optionName) => normalizeDynamicListItems(
+      modalOptionFormValue(modalMap, section_id, optionName)
+    ).length > 0
+  );
+}
+function missingDnsMatcher(modalMap, section_id) {
+  if (modalOptionFormValue(modalMap, section_id, "action") !== "dns") {
+    return false;
+  }
+  const value = (name) => modalOptionFormValue(modalMap, section_id, name);
+  return !parseCommentAwareListTokens(value("_dns_destinations")).length && !["community_lists", "_dns_rule_set", "fully_routed_ips"].some(
+    (name) => normalizeDynamicListItems(value(name)).length > 0
+  );
+}
+function isDetourTargetSection(section2, currentSectionId) {
+  const sectionName = getUciSectionName(section2);
+  const action = section2 && section2.action || "";
+  return !!sectionName && sectionName !== currentSectionId && section2.enabled !== "0" && DETOUR_TARGET_ACTIONS.includes(action);
+}
+function getOutboundDetourTargetSections(currentSectionId) {
+  return (uci.sections(FORKOP_UCI_PACKAGE, "section") || []).filter(
+    (section2) => isDetourTargetSection(section2, currentSectionId)
+  );
+}
+function refreshOutboundDetourSectionOptionValues(option2, sectionId) {
+  option2.keylist = [];
+  option2.vallist = [];
+  getOutboundDetourTargetSections(sectionId).forEach((targetSection) => {
+    option2.value(
+      getUciSectionName(targetSection),
+      getUciSectionLabel(targetSection)
+    );
+  });
+}
+function tailscaleDetourSectionValue(detour, currentSectionId) {
+  const wanted = `${detour || ""}`.trim();
+  if (!wanted) {
+    return "";
+  }
+  const target2 = getOutboundDetourTargetSections(currentSectionId).find(
+    (section2) => getUciSectionLabel(section2) === wanted
+  );
+  return target2 ? getUciSectionName(target2) : wanted;
+}
+function tailscaleDetourTag(sectionId) {
+  sectionId = `${sectionId || ""}`.trim();
+  if (!sectionId) {
+    return "";
+  }
+  const target2 = (uci.sections(FORKOP_UCI_PACKAGE, "section") || []).find(
+    (section2) => getUciSectionName(section2) === sectionId
+  );
+  return target2 ? getUciSectionLabel(target2) : sectionId;
+}
+function refreshDnsDetourSectionOptionValues(option2, sectionId) {
+  option2.keylist = [];
+  option2.vallist = [];
+  (uci.sections(FORKOP_UCI_PACKAGE, "section") || []).filter((section2) => isDetourTargetSection(section2, sectionId)).forEach((targetSection) => {
+    option2.value(
+      getUciSectionName(targetSection),
+      getUciSectionLabel(targetSection)
+    );
+  });
+}
+function dependsOnRoutingAction(option2) {
+  ROUTING_ACTIONS.forEach((action) => option2.depends("action", action));
+  return option2;
+}
+function dependsOnRuleConditions(option2) {
+  const routingConditions = [
+    "destinations",
+    "community_lists",
+    "rule_set",
+    "ports"
+  ];
+  ROUTING_ACTIONS.forEach(
+    (action) => routingConditions.forEach(
+      (condition) => option2.depends({ action, [condition]: /\S/ })
+    )
+  );
+  ["_dns_destinations", "community_lists", "rule_set", "_dns_rule_set"].forEach(
+    (condition) => option2.depends({ action: "dns", [condition]: /\S/ })
+  );
+  return option2;
+}
+function subscriptionDownloadTargetChoices(section_id) {
+  return (uci.sections(FORKOP_UCI_PACKAGE, "section") || []).filter((section2) => isDetourTargetSection(section2, section_id)).map((section2) => ({
+    value: getUciSectionName(section2),
+    label: getUciSectionLabel(section2)
+  }));
+}
+function desyncSectionProblem(map, sectionId) {
+  if (modalOptionFormValue(map, sectionId, "action") !== "desync") return true;
+  const hasSources = [
+    ...CONNECTION_OUTBOUND_SOURCES,
+    "urltest",
+    "fallback_group"
+  ].some(
+    (name) => normalizeDynamicListItems(
+      modalOptionFormValue(map, sectionId, name) ?? uci.get(FORKOP_UCI_PACKAGE, sectionId, name)
+    ).length > 0
+  );
+  const cascade = ["detour", "detour_section"].some(
+    (name) => uci.get(FORKOP_UCI_PACKAGE, sectionId, name)
+  );
+  return hasSources || cascade ? _(
+    "Desync needs a direct socket. Remove connection sources and cascades before changing this section to Desync, or create a new section."
+  ) : true;
+}
+
 // src/forkop/tabs/sections/desync/program.ts
 var nextSuggestionId = 0;
 function createProgramEditor(capabilities, read, write2, report2, draft2) {
@@ -23842,6 +24627,7 @@ function renderDesyncTools(section2, read, apply, capabilities, strategyLabels, 
         );
         try {
           const fixed = mode === "adaptive" ? { ...await desyncApi.validate(read()), auto_tune: true } : await desyncApi.custom(read());
+          delete fixed.fallback;
           if (!operation.current() || !root.isConnected) return;
           candidates.value = JSON.stringify([fixed], null, 2);
           error.textContent = "";
@@ -24159,6 +24945,10 @@ function renderDesyncTools(section2, read, apply, capabilities, strategyLabels, 
           if (probeMode.value === "adaptive" && strategies.length !== 1)
             throw new Error(_("Adaptive probes require one strategy"));
           for (const options of strategies) {
+            if (options.fallback)
+              throw new Error(
+                _("Probe candidates cannot use a fallback outbound")
+              );
             const preset = capabilities.preset_descriptions?.find(
               (entry) => entry.name === options.preset && !["auto", "custom"].includes(entry.name)
             );
@@ -24356,9 +25146,10 @@ function validateDesyncEditor(node) {
 function getDesyncEditorRevision(node) {
   return node ? editorRevisions.get(node)?.() : void 0;
 }
-function renderDesyncEditor(sourceNode, source, sectionId, capabilities) {
+function renderDesyncEditor(sourceNode, source, sectionId, capabilities, sectionChoices = []) {
   var _a;
   const programs = capabilities.editor_version === 2;
+  const fallbackChoices = capabilities.schema?.properties?.fallback ? sectionChoices : void 0;
   const errorId2 = `desync-error-${sectionId}`;
   const presetDescriptionId = `desync-preset-description-${sectionId}`;
   const presetDescription = textE("small", {
@@ -24457,6 +25248,16 @@ function renderDesyncEditor(sourceNode, source, sectionId, capabilities) {
         if (drafts.has(key) || key === editedKey) continue;
         const parts = key.split(".");
         const value = parts.length === 2 ? options[parts[0]]?.[parts[1]] : options[key];
+        if (key === "fallback" && typeof value === "string" && value && !fallbackChoices?.includes(value) && !Array.from(control.querySelectorAll("option")).some(
+          (option2) => option2.value === value
+        ))
+          control.append(
+            textE(
+              "option",
+              { value },
+              _("%s (section is unavailable)").format(value)
+            )
+          );
         control.value = value === void 0 ? key === "preset" ? programs && Array.isArray(options.profiles) ? "custom" : "auto" : "" : jsonFields.has(key) || typeof value === "object" ? JSON.stringify(value) : String(value);
       }
       programEditor?.sync(options);
@@ -24513,7 +25314,7 @@ function renderDesyncEditor(sourceNode, source, sectionId, capabilities) {
         textE(
           "option",
           { value: "" },
-          programs ? _("Core defaults") : _("Inherit preset")
+          key === "fallback" ? _("Disabled") : programs ? _("Core defaults") : _("Inherit preset")
         )
       ],
       ...(key === "preset" ? (choices || []).filter(
@@ -24525,7 +25326,7 @@ function renderDesyncEditor(sourceNode, source, sectionId, capabilities) {
             value,
             title: key === "preset" ? descriptions.find((entry) => entry.name === value)?.title : void 0
           },
-          key === "udp_mode" && value === "auto" ? _("QUIC and STUN (auto)") : choiceLabels[value] || value
+          key === "fallback" ? value : key === "udp_mode" && value === "auto" ? _("QUIC and STUN (auto)") : choiceLabels[value] || value
         )
       ),
       ...key === "preset" ? families.map(
@@ -24968,6 +25769,7 @@ function renderDesyncEditor(sourceNode, source, sectionId, capabilities) {
         ),
         fields2([
           row2("auto_tune", _("Automatic strategy selection"), "boolean"),
+          ...fallbackChoices ? [row2("fallback", _("Fallback section"), "text", fallbackChoices)] : [],
           row2("adaptive.udp", _("Learn UDP strategies"), "boolean"),
           row2("adaptive.relearn", _("Background relearning"), "boolean"),
           row2(
@@ -24982,7 +25784,16 @@ function renderDesyncEditor(sourceNode, source, sectionId, capabilities) {
           _(
             "QUIC fallback rejects new blocked QUIC flows so applications can retry over TCP."
           )
-        )
+        ),
+        ...fallbackChoices ? [
+          textE(
+            "p",
+            {},
+            _(
+              "When Adaptive cannot reach a destination, future connections to that host and port use the fallback section. Other destinations keep using Desync. Requires automatic strategy selection."
+            )
+          )
+        ] : []
       ]),
       desyncPanel(_("Learning limits"), [
         fields2([
@@ -25066,6 +25877,14 @@ function renderDesyncEditor(sourceNode, source, sectionId, capabilities) {
 }
 
 // src/forkop/tabs/sections/desync/form.ts
+function fallbackSectionTags(sectionId) {
+  return subscriptionDownloadTargetChoices(sectionId).map(
+    (choice) => choice.label.trim() || choice.value
+  );
+}
+function fallbackProblem(options, sectionId) {
+  return !options.fallback || fallbackSectionTags(sectionId).some((tag) => tag === options.fallback) ? true : _("Select an enabled fallback section other than this section");
+}
 function addDesyncOptions(section2) {
   let capabilities;
   const support = /* @__PURE__ */ new Map();
@@ -25115,13 +25934,15 @@ function addDesyncOptions(section2) {
     try {
       const draft2 = validateDesyncEditor(this.getUIElement?.(sectionId)?.node);
       if (draft2 !== true) return draft2;
-      return validateDesync(
-        importDesync(value, support.get(sectionId)),
+      const options = importDesync(value, support.get(sectionId));
+      const valid = validateDesync(
+        options,
         support.get(sectionId) || {
           supported: false,
           reason: _("Desync support has not been verified")
         }
       );
+      return valid === true ? fallbackProblem(options, sectionId) : valid;
     } catch (reason) {
       return reason instanceof Error ? reason.message : String(reason);
     }
@@ -25134,6 +25955,8 @@ function addDesyncOptions(section2) {
     const options = importDesync(String(value || "{}"), support.get(sectionId));
     const valid = validateDesync(options, support.get(sectionId));
     if (valid !== true) throw new Error(valid);
+    const fallback = fallbackProblem(options, sectionId);
+    if (fallback !== true) throw new Error(fallback);
     await desyncApi.validate(options);
     if (this.getUIElement?.(sectionId)?.node !== node || getDesyncEditorRevision(node) !== revision)
       throw new Error(_("Strategy changed during validation. Save again."));
@@ -25155,7 +25978,8 @@ function addDesyncOptions(section2) {
       sourceNode,
       source,
       sectionId,
-      support.get(sectionId) || { supported: false }
+      support.get(sectionId) || { supported: false },
+      support.get(sectionId)?.schema?.properties?.fallback ? fallbackSectionTags(sectionId) : []
     );
   };
 }
@@ -25740,645 +26564,6 @@ var ButtonAddSettingsDynamicList = SettingsDynamicList.extend({
   buttonAdd: true
 });
 
-// src/helpers/escapeHtml.ts
-function escapeHtml(value) {
-  return `${value}`.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
-}
-
-// src/forkop/cbi/annotations.ts
-function createAnnotationKey(annotation) {
-  return `${annotation.start}:${annotation.end}`;
-}
-function addAnnotationIssue(annotationMap, annotation, message2) {
-  const key = createAnnotationKey(annotation);
-  const existing = annotationMap.get(key);
-  if (existing) {
-    if (!existing.messages.includes(message2)) {
-      existing.messages.push(message2);
-    }
-    return;
-  }
-  annotationMap.set(key, {
-    start: annotation.start,
-    end: annotation.end,
-    messages: [message2]
-  });
-}
-function finalizeAnnotations(annotationMap) {
-  return Array.from(annotationMap.values()).map((annotation) => ({
-    start: annotation.start,
-    end: annotation.end,
-    message: annotation.messages.join("; ")
-  })).sort((left, right) => left.start - right.start || left.end - right.end);
-}
-
-// src/validators/validateSavedSize.ts
-var MAX_SAVED_KB = 96;
-function validateSavedSize(value) {
-  const bytes = new TextEncoder().encode(JSON.stringify(`${value ?? ""}`));
-  const kilobytes = Math.ceil(bytes.length / 1024);
-  return kilobytes <= MAX_SAVED_KB ? true : _("At most %d KB, this is %d KB").format(MAX_SAVED_KB, kilobytes);
-}
-
-// src/forkop/cbi/annotatedTextarea.ts
-var ANNOTATED_TEXTAREA_STYLE_ID = "fkp-annotated-textarea-styles";
-function ensureAnnotatedTextareaStyles() {
-  if (typeof document === "undefined" || !document.head || document.getElementById(ANNOTATED_TEXTAREA_STYLE_ID)) {
-    return;
-  }
-  document.head.insertAdjacentHTML(
-    "beforeend",
-    `<style id="${ANNOTATED_TEXTAREA_STYLE_ID}">
-      .fkp-annotated-textarea {
-        position: relative;
-      }
-
-      .fkp-annotated-textarea > textarea {
-        position: relative;
-        z-index: 1;
-        background: transparent !important;
-      }
-
-      .fkp-annotated-textarea__overlay {
-        position: absolute;
-        inset: 0;
-        z-index: 0;
-        pointer-events: none;
-        overflow: hidden;
-        box-sizing: border-box;
-        color: transparent;
-        white-space: pre-wrap;
-        word-break: break-word;
-        overflow-wrap: break-word;
-      }
-
-      .fkp-annotated-textarea__invalid {
-        color: transparent;
-        text-decoration-line: underline;
-        text-decoration-style: wavy;
-        text-decoration-color: var(--error-color-medium, #d44);
-        text-decoration-thickness: 1.5px;
-        text-underline-offset: 2px;
-        text-decoration-skip-ink: none;
-      }
-    </style>`
-  );
-}
-function applyTextareaInputAttributes(textarea) {
-  textarea.setAttribute("spellcheck", "false");
-  textarea.setAttribute("autocomplete", "off");
-  textarea.setAttribute("autocorrect", "off");
-  textarea.setAttribute("autocapitalize", "off");
-  textarea.setAttribute("data-gramm", "false");
-  textarea.setAttribute("data-gramm_editor", "false");
-  textarea.setAttribute("data-enable-grammarly", "false");
-  textarea.style.resize = "vertical";
-  textarea.style.maxWidth = "100%";
-  const getRowsMinHeight = () => {
-    const rows = Number.parseInt(textarea.getAttribute("rows") || "0", 10);
-    if (!rows || typeof window === "undefined") {
-      return 0;
-    }
-    const style = window.getComputedStyle(textarea);
-    const fontSize = Number.parseFloat(style.fontSize) || 16;
-    const lineHeight = Number.parseFloat(style.lineHeight) || Math.ceil(fontSize * 1.2);
-    const verticalPadding = (Number.parseFloat(style.paddingTop) || 0) + (Number.parseFloat(style.paddingBottom) || 0);
-    const verticalBorder = (Number.parseFloat(style.borderTopWidth) || 0) + (Number.parseFloat(style.borderBottomWidth) || 0);
-    return Math.ceil(rows * lineHeight + verticalPadding + verticalBorder);
-  };
-  const applyMinHeight = () => {
-    if (textarea.hasAttribute("data-fkp-default-min-height")) {
-      return true;
-    }
-    textarea.style.minHeight = "";
-    const rowsHeight = textarea.style.height ? 0 : textarea.offsetHeight;
-    if (rowsHeight > 0) {
-      textarea.setAttribute("data-fkp-default-min-height", `${rowsHeight}`);
-      textarea.style.minHeight = `${rowsHeight}px`;
-      return true;
-    }
-    const estimate = getRowsMinHeight();
-    if (estimate > 0) {
-      textarea.style.minHeight = `${estimate}px`;
-    }
-    return false;
-  };
-  if (!applyMinHeight() && typeof window !== "undefined" && typeof window.requestAnimationFrame === "function") {
-    window.requestAnimationFrame(() => {
-      if (!applyMinHeight()) {
-        window.setTimeout(applyMinHeight, 0);
-      }
-    });
-  }
-  textarea.addEventListener("focus", applyMinHeight);
-  textarea.addEventListener("pointerdown", applyMinHeight);
-}
-function syncAnnotatedTextareaOverlay(textarea, wrapper, overlay) {
-  if (typeof window === "undefined" || !textarea || !wrapper || !overlay || typeof window.getComputedStyle !== "function") {
-    return;
-  }
-  const style = window.getComputedStyle(textarea);
-  wrapper.style.backgroundColor = style.backgroundColor;
-  wrapper.style.borderRadius = style.borderRadius;
-  overlay.style.font = style.font;
-  overlay.style.lineHeight = style.lineHeight;
-  overlay.style.letterSpacing = style.letterSpacing;
-  overlay.style.paddingTop = style.paddingTop;
-  overlay.style.paddingRight = style.paddingRight;
-  overlay.style.paddingBottom = style.paddingBottom;
-  overlay.style.paddingLeft = style.paddingLeft;
-  overlay.style.borderTopWidth = style.borderTopWidth;
-  overlay.style.borderRightWidth = style.borderRightWidth;
-  overlay.style.borderBottomWidth = style.borderBottomWidth;
-  overlay.style.borderLeftWidth = style.borderLeftWidth;
-  overlay.style.borderStyle = "solid";
-  overlay.style.borderColor = "transparent";
-  overlay.style.textAlign = style.textAlign;
-  overlay.style.direction = style.direction;
-  overlay.style.tabSize = style.tabSize;
-  overlay.style.textIndent = style.textIndent;
-  overlay.style.textTransform = style.textTransform;
-  overlay.style.boxSizing = style.boxSizing;
-  overlay.style.scrollPaddingTop = style.scrollPaddingTop;
-  overlay.scrollTop = textarea.scrollTop;
-  overlay.scrollLeft = textarea.scrollLeft;
-}
-function renderAnnotatedTextareaOverlay(value, annotations) {
-  const text8 = value ? `${value}` : "";
-  const normalizedAnnotations = Array.isArray(annotations) ? annotations : [];
-  if (!text8.length) {
-    return "&#8203;";
-  }
-  if (!normalizedAnnotations.length) {
-    return `${escapeHtml(text8)}${text8.endsWith("\n") ? "\n " : ""}`;
-  }
-  let cursor2 = 0;
-  let html = "";
-  normalizedAnnotations.forEach((annotation) => {
-    if (annotation.start < cursor2 || annotation.start >= annotation.end || annotation.start < 0) {
-      return;
-    }
-    html += escapeHtml(text8.slice(cursor2, annotation.start));
-    html += `<span class="fkp-annotated-textarea__invalid">${escapeHtml(
-      text8.slice(annotation.start, annotation.end)
-    )}</span>`;
-    cursor2 = annotation.end;
-  });
-  html += escapeHtml(text8.slice(cursor2));
-  if (text8.endsWith("\n")) {
-    html += "\n ";
-  }
-  return html;
-}
-function attachAnnotatedTextarea(textarea, analyzer) {
-  if (!textarea || typeof analyzer !== "function") {
-    return;
-  }
-  ensureAnnotatedTextareaStyles();
-  if (textarea.__forkopAnnotatedTextareaController) {
-    textarea.__forkopAnnotatedTextareaController.analyzer = analyzer;
-    textarea.__forkopAnnotatedTextareaController.update();
-    return;
-  }
-  const wrapper = textarea.parentNode;
-  if (!wrapper) {
-    return;
-  }
-  wrapper.classList.add("fkp-annotated-textarea");
-  const overlay = document.createElement("div");
-  overlay.className = "fkp-annotated-textarea__overlay";
-  overlay.setAttribute("aria-hidden", "true");
-  wrapper.insertBefore(overlay, textarea.nextSibling);
-  const controller = {
-    analyzer,
-    textarea,
-    wrapper,
-    overlay,
-    update() {
-      const analysis = this.analyzer(this.textarea.value);
-      this.overlay.innerHTML = renderAnnotatedTextareaOverlay(
-        this.textarea.value,
-        analysis.annotations
-      );
-      syncAnnotatedTextareaOverlay(this.textarea, this.wrapper, this.overlay);
-    }
-  };
-  textarea.__forkopAnnotatedTextareaController = controller;
-  const updateAnnotatedTextarea = () => controller.update();
-  textarea.addEventListener("input", updateAnnotatedTextarea);
-  textarea.addEventListener("change", updateAnnotatedTextarea);
-  textarea.addEventListener("scroll", updateAnnotatedTextarea, {
-    passive: true
-  });
-  textarea.addEventListener("keyup", updateAnnotatedTextarea);
-  if (typeof ResizeObserver === "function") {
-    const resizeObserver = new ResizeObserver(() => controller.update());
-    resizeObserver.observe(textarea);
-    controller.resizeObserver = resizeObserver;
-  }
-  controller.update();
-}
-function parseCommentAwareListTokens(value) {
-  const text8 = value ? `${value}` : "";
-  const tokens = [];
-  const lines3 = text8.split(/\r\n|\r|\n/);
-  const newlines = text8.match(/\r\n|\r|\n/g) || [];
-  let offset = 0;
-  lines3.forEach((line, index) => {
-    const hashIndex = line.indexOf("#");
-    const slashIndex = line.indexOf("//");
-    let commentIndex = -1;
-    if (hashIndex >= 0 && slashIndex >= 0) {
-      commentIndex = Math.min(hashIndex, slashIndex);
-    } else if (hashIndex >= 0) {
-      commentIndex = hashIndex;
-    } else if (slashIndex >= 0) {
-      commentIndex = slashIndex;
-    }
-    const source = commentIndex >= 0 ? line.slice(0, commentIndex) : line;
-    const matcher = /[^,\s]+/g;
-    let match;
-    while ((match = matcher.exec(source)) !== null) {
-      tokens.push({
-        value: match[0],
-        start: offset + match.index,
-        end: offset + match.index + match[0].length
-      });
-    }
-    offset += line.length + (newlines[index] ? newlines[index].length : 0);
-  });
-  return tokens;
-}
-function analyzeTextListValue(value, validateItem, options = {}) {
-  const tokens = parseCommentAwareListTokens(value ? `${value}` : "");
-  const duplicateMessage = options.duplicateMessage || message.duplicate();
-  const annotationMap = /* @__PURE__ */ new Map();
-  const errors = [];
-  const seen = /* @__PURE__ */ new Set();
-  tokens.forEach((token) => {
-    if (typeof validateItem === "function") {
-      const validation = validateItem(token.value);
-      if (validation !== true) {
-        errors.push(`${token.value}: ${validation}`);
-        addAnnotationIssue(annotationMap, token, validation);
-      }
-    }
-    const normalized = options.normalizeDuplicateValue ? options.normalizeDuplicateValue(token.value) : token.value;
-    if (!normalized) {
-      return;
-    }
-    if (seen.has(normalized)) {
-      errors.push(`${token.value}: ${duplicateMessage}`);
-      addAnnotationIssue(annotationMap, token, duplicateMessage);
-      return;
-    }
-    seen.add(normalized);
-  });
-  if (!errors.length) {
-    return { valid: true, message: "", annotations: [] };
-  }
-  return {
-    valid: false,
-    message: errors.join("\n"),
-    annotations: finalizeAnnotations(annotationMap)
-  };
-}
-function configureTextareaOption(option2, analyzer) {
-  const originalRenderWidget = option2.renderWidget;
-  let validate = option2.validate;
-  const validateWithSize = function(section_id, value) {
-    const size = validateSavedSize(value);
-    if (size !== true) return size;
-    return validate ? validate.call(this, section_id, value) : true;
-  };
-  option2.renderWidget = function(section_id, option_index, cfgvalue) {
-    if (this.validate !== validateWithSize) {
-      validate = this.validate;
-      this.validate = validateWithSize;
-    }
-    const node = originalRenderWidget.call(
-      this,
-      section_id,
-      option_index,
-      cfgvalue
-    );
-    const textarea = node && typeof node.querySelector === "function" ? node.querySelector("textarea") : node;
-    if (textarea) {
-      applyTextareaInputAttributes(textarea);
-      textarea.addEventListener("input", () => {
-        node.dispatchEvent(new CustomEvent("widget-change", { bubbles: true }));
-      });
-      if (typeof analyzer === "function") {
-        attachAnnotatedTextarea(textarea, analyzer);
-      }
-    }
-    return node;
-  };
-}
-
-// src/forkop/cbi/validation.ts
-var boundMaps = /* @__PURE__ */ new WeakSet();
-var errorId = 0;
-function renderFieldErrors(field2) {
-  const invalid = Array.from(
-    field2.querySelectorAll(".cbi-input-invalid[data-tooltip]")
-  );
-  const messages = [
-    ...new Set(
-      invalid.map((node) => node.getAttribute("data-tooltip")?.trim()).filter(Boolean)
-    )
-  ];
-  let error = field2.querySelector(".fkp-field-error");
-  if (!error && !messages.length) return;
-  if (!error) {
-    error = document.createElement("div");
-    error.id = `fkp-field-error-${++errorId}`;
-    error.className = "fkp-field-error";
-    error.setAttribute("aria-live", "polite");
-    error.setAttribute("aria-atomic", "true");
-    (field2.querySelector(".cbi-value-field") || field2).appendChild(error);
-  }
-  field2.querySelectorAll(`[aria-errormessage="${error.id}"]`).forEach((node) => {
-    if (!invalid.includes(node)) {
-      node.removeAttribute("aria-invalid");
-      node.removeAttribute("aria-errormessage");
-    }
-  });
-  if (!messages.length) {
-    error.remove();
-    return;
-  }
-  const text8 = messages.join("\n");
-  if (error.textContent !== text8) error.textContent = text8;
-  invalid.forEach((node) => {
-    node.setAttribute("aria-invalid", "true");
-    node.setAttribute("aria-errormessage", error.id);
-  });
-}
-function bindInlineValidation(root, map) {
-  if (boundMaps.has(root)) return;
-  boundMaps.add(root);
-  const update = (event) => {
-    const field2 = event.target.closest(
-      "[data-field]"
-    );
-    if (field2 && root.contains(field2)) renderFieldErrors(field2);
-  };
-  root.addEventListener("validation-failure", update);
-  root.addEventListener("validation-success", update);
-  root.addEventListener("input", (event) => {
-    if (event.target.closest("[data-field]")) map.checkDepends();
-  });
-  root.querySelectorAll("[data-field]").forEach(renderFieldErrors);
-}
-
-// src/forkop/cbi/modal.ts
-function reportRefusedSave(error, dialog) {
-  const invalidField = dialog?.querySelector(".cbi-input-invalid");
-  const message2 = error instanceof Error ? error.message : `${error ?? ""}`;
-  const reason = invalidField?.getAttribute("data-tooltip")?.trim();
-  const field2 = invalidField?.closest("[data-field]");
-  if (field2) renderFieldErrors(field2);
-  invalidField?.focus();
-  showToast(reason || message2.trim() || _("Settings not saved"), "error", 6e3);
-}
-function saveSectionModal(sectionRef, modalMap, ev) {
-  const mapNode = sectionRef.getActiveModalMap();
-  const activeMap = dom.findClassInstance(mapNode);
-  let saved = activeMap.save(void 0, true);
-  for (let map = activeMap.parent; map; map = map.parent) {
-    const parent = map;
-    saved = saved.then(() => parent.load()).then(() => parent.reset());
-  }
-  return saved.then(() => sectionRef.handleModalCancel(modalMap, ev, true)).then(
-    () => true,
-    (error) => {
-      reportRefusedSave(error, mapNode);
-      return false;
-    }
-  );
-}
-function modalOptionFormValue(modalMap, section_id, optionName) {
-  const lookup = modalMap && typeof modalMap.lookupOption === "function" ? modalMap.lookupOption(optionName, section_id) : null;
-  return lookup ? lookup[0].formvalue(lookup[1]) : null;
-}
-var SINGLE_FIELD_MODAL_STYLE_ID = "fkp-single-field-modal-styles";
-function cleanFormSectionData(sectionData) {
-  const result = {};
-  Object.entries(sectionData || {}).forEach(
-    ([key, value]) => {
-      if (!key || key.charAt(0) === ".") {
-        return;
-      }
-      result[key] = Array.isArray(value) ? value.slice() : value;
-    }
-  );
-  return result;
-}
-var SINGLE_FIELD_MODAL_CLASS = "fkp-single-field-modal";
-function ensureSingleFieldModalStyles() {
-  if (typeof document === "undefined" || !document.head || document.getElementById(SINGLE_FIELD_MODAL_STYLE_ID)) {
-    return;
-  }
-  document.head.insertAdjacentHTML(
-    "beforeend",
-    `<style id="${SINGLE_FIELD_MODAL_STYLE_ID}">
-      .${SINGLE_FIELD_MODAL_CLASS} .cbi-value-title {
-        display: none;
-      }
-
-      .${SINGLE_FIELD_MODAL_CLASS} .cbi-value-field {
-        width: 100%;
-        max-width: 100%;
-        flex: 1 1 auto;
-        float: none;
-        padding-left: 0;
-        margin-left: 0;
-      }
-
-      .${SINGLE_FIELD_MODAL_CLASS} .cbi-value {
-        margin-bottom: 0;
-      }
-    </style>`
-  );
-}
-function renderStackedJsonSettingsModal(title, map, onSave, options = {}) {
-  const modal = document.querySelector("#modal_overlay > .modal.cbi-modal");
-  const activeMap = modal ? modal.querySelector(".cbi-map:not(.hidden)") : null;
-  const buttonRow = modal ? modal.querySelector("div.button-row") : null;
-  const heading = modal ? modal.querySelector("h4") : null;
-  if (!modal || !activeMap || !buttonRow || !heading) {
-    return Promise.resolve();
-  }
-  return map.render().then((nodes) => {
-    if (options.singleField) {
-      ensureSingleFieldModalStyles();
-      nodes.classList.add(SINGLE_FIELD_MODAL_CLASS);
-    }
-    const titleNode = textE("span", {}, title ? ` \xBB ${title}` : "");
-    const originalButtonClass = buttonRow.getAttribute("class") || "";
-    const originalButtonNodes = Array.from(buttonRow.childNodes);
-    let closed = false;
-    let saveButton;
-    const restoreButtonRow = () => {
-      buttonRow.textContent = "";
-      originalButtonNodes.forEach((node) => buttonRow.appendChild(node));
-      buttonRow.setAttribute("class", originalButtonClass);
-    };
-    const close = () => {
-      if (closed) {
-        return;
-      }
-      closed = true;
-      if (nodes.parentNode) {
-        nodes.parentNode.removeChild(nodes);
-      }
-      if (titleNode.parentNode) {
-        titleNode.parentNode.removeChild(titleNode);
-      }
-      activeMap.classList.remove("hidden");
-      restoreButtonRow();
-      const parentMap = dom.findClassInstance(activeMap);
-      parentMap?.checkDepends();
-    };
-    const save = () => {
-      if (saveButton) {
-        saveButton.disabled = true;
-      }
-      map.checkDepends();
-      return map.parse().then(
-        () => Promise.resolve(
-          onSave(cleanFormSectionData(map.data.get(map.config, "settings")))
-        )
-      ).then(close).catch((error) => {
-        reportRefusedSave(error, nodes);
-        if (saveButton) {
-          saveButton.disabled = false;
-        }
-      });
-    };
-    buttonRow.textContent = "";
-    buttonRow.append(
-      // Leaving a stacked dialog puts the parent back rather than closing anything.
-      textE(
-        "button",
-        {
-          class: "btn cbi-button",
-          click: close
-        },
-        _("Back")
-      ),
-      " ",
-      ...(() => {
-        saveButton = textE(
-          "button",
-          {
-            class: "btn cbi-button cbi-button-positive important",
-            click: save
-          },
-          options.saveLabel || _("Save")
-        );
-        const action = options.secondaryAction;
-        return action ? [
-          textE(
-            "span",
-            {
-              style: "display: inline-flex; align-items: center; gap: 4px"
-            },
-            [
-              renderButton({
-                classNames: ["cbi-button", "cbi-button-neutral"],
-                icon: action.icon,
-                text: action.label,
-                onClick: () => action.run(save)
-              }),
-              saveButton
-            ]
-          )
-        ] : [saveButton];
-      })()
-    );
-    heading.appendChild(titleNode);
-    activeMap.classList.add("hidden");
-    activeMap.parentNode.insertBefore(nodes, activeMap.nextElementSibling);
-    bindInlineValidation(nodes, map);
-  });
-}
-function showChildItemSettingsModal(section_id, itemValue, option2, settings) {
-  const value = `${itemValue || ""}`.trim();
-  const existing = isExistingChildItem(
-    section_id,
-    value,
-    settings.typeName,
-    settings.ownerOption
-  );
-  const inputValue = childItemInputValue(
-    section_id,
-    value,
-    settings.typeName,
-    settings.valueOption,
-    settings.ownerOption
-  );
-  const defaults = typeof settings.defaults === "function" ? settings.defaults(inputValue, existing) : Object.assign({}, settings.defaults || {});
-  const initialSettings = existing ? readChildSettings(value, settings.keys, defaults) : Object.assign(
-    {},
-    // An item still being added has nothing to restore and takes fresh defaults.
-    inputValue ? pendingChildSettings(option2, section_id, inputValue, defaults) : defaults
-  );
-  const data = {
-    settings: Object.assign({}, initialSettings)
-  };
-  const map = new form.JSONMap(data);
-  const itemSection = map.section(form.NamedSection, "settings");
-  itemSection.anonymous = true;
-  itemSection.addremove = false;
-  settings.addOptions(itemSection, {
-    parentSectionId: () => section_id,
-    ownerId: () => value || section_id,
-    itemValue: () => inputValue,
-    listOption: option2,
-    validateName: settings.validateName
-  });
-  return renderStackedJsonSettingsModal(
-    settings.title(inputValue),
-    map,
-    (nextSettings) => {
-      if (existing) {
-        const diff = changedSettings(
-          initialSettings,
-          nextSettings,
-          settings.keys
-        );
-        if (hasChangedSettings(diff)) {
-          applyChildItemSettings(value, diff);
-        }
-        if (typeof settings.afterSave === "function") {
-          settings.afterSave(value, inputValue, nextSettings, existing);
-        }
-        return;
-      }
-      const nextInputValue = `${nextSettings[settings.valueOption ?? ""] || inputValue || ""}`.trim();
-      const store2 = childPendingSettingsStore(option2, section_id);
-      if (nextInputValue !== inputValue) {
-        delete store2[inputValue];
-        setDynamicListItemValue(settings.itemNode, nextInputValue);
-      }
-      store2[nextInputValue] = nextSettings;
-      if (typeof settings.afterSave === "function") {
-        settings.afterSave(value, nextInputValue, nextSettings, existing);
-      }
-    }
-  );
-}
-function setModalOptionValue(map, option2, value) {
-  map.data.set(map.config, "settings", option2.option, value);
-  const element3 = typeof option2.getUIElement === "function" ? option2.getUIElement("settings") : null;
-  if (element3 && typeof element3.setValue === "function") {
-    element3.setValue(value);
-    element3.triggerValidation();
-  }
-}
-
 // src/helpers/getProxyUrlName.ts
 function getProxyUrlName(url) {
   const link = `${url ?? ""}`;
@@ -26763,142 +26948,6 @@ function validateSubscriptionUrlEntry(_section_id, value) {
   }
   const validation = isRemoteSubscriptionSource(parsed.url) ? validateUrl(`${parsed.url}`) : validatePath(`${parsed.url}`);
   return validation === true ? true : message.urlOrPath();
-}
-
-// src/forkop/tabs/sections/constants.ts
-var RULE_SET_ITEM_SETTINGS_KEY = "rule_set_settings";
-var ROUTING_ACTIONS = ["connection", "bypass", "block", "desync"];
-var JSON_ENDPOINT_PLACEHOLDER = [
-  "{",
-  '  "type": "wireguard",',
-  '  "tag": "my-endpoint",',
-  '  "address": ["10.0.0.2/32"],',
-  '  "private_key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="',
-  "}"
-].join("\n");
-var CONNECTION_OUTBOUND_SOURCES = [
-  "connection_link",
-  "subscription_url",
-  "interfaces",
-  "tunnels",
-  "outbound_jsons"
-];
-
-// src/forkop/tabs/sections/references.ts
-function missingConnectionOutbound(modalMap, section_id) {
-  const action = modalOptionFormValue(modalMap, section_id, "action");
-  if (action !== "connection") {
-    return false;
-  }
-  return !CONNECTION_OUTBOUND_SOURCES.some(
-    (optionName) => normalizeDynamicListItems(
-      modalOptionFormValue(modalMap, section_id, optionName)
-    ).length > 0
-  );
-}
-function missingDnsMatcher(modalMap, section_id) {
-  if (modalOptionFormValue(modalMap, section_id, "action") !== "dns") {
-    return false;
-  }
-  const value = (name) => modalOptionFormValue(modalMap, section_id, name);
-  return !parseCommentAwareListTokens(value("_dns_destinations")).length && !["community_lists", "_dns_rule_set", "fully_routed_ips"].some(
-    (name) => normalizeDynamicListItems(value(name)).length > 0
-  );
-}
-function isDetourTargetSection(section2, currentSectionId) {
-  const sectionName = getUciSectionName(section2);
-  const action = section2 && section2.action || "";
-  return !!sectionName && sectionName !== currentSectionId && section2.enabled !== "0" && DETOUR_TARGET_ACTIONS.includes(action);
-}
-function getOutboundDetourTargetSections(currentSectionId) {
-  return (uci.sections(FORKOP_UCI_PACKAGE, "section") || []).filter(
-    (section2) => isDetourTargetSection(section2, currentSectionId)
-  );
-}
-function refreshOutboundDetourSectionOptionValues(option2, sectionId) {
-  option2.keylist = [];
-  option2.vallist = [];
-  getOutboundDetourTargetSections(sectionId).forEach((targetSection) => {
-    option2.value(
-      getUciSectionName(targetSection),
-      getUciSectionLabel(targetSection)
-    );
-  });
-}
-function tailscaleDetourSectionValue(detour, currentSectionId) {
-  const wanted = `${detour || ""}`.trim();
-  if (!wanted) {
-    return "";
-  }
-  const target2 = getOutboundDetourTargetSections(currentSectionId).find(
-    (section2) => getUciSectionLabel(section2) === wanted
-  );
-  return target2 ? getUciSectionName(target2) : wanted;
-}
-function tailscaleDetourTag(sectionId) {
-  sectionId = `${sectionId || ""}`.trim();
-  if (!sectionId) {
-    return "";
-  }
-  const target2 = (uci.sections(FORKOP_UCI_PACKAGE, "section") || []).find(
-    (section2) => getUciSectionName(section2) === sectionId
-  );
-  return target2 ? getUciSectionLabel(target2) : sectionId;
-}
-function refreshDnsDetourSectionOptionValues(option2, sectionId) {
-  option2.keylist = [];
-  option2.vallist = [];
-  (uci.sections(FORKOP_UCI_PACKAGE, "section") || []).filter((section2) => isDetourTargetSection(section2, sectionId)).forEach((targetSection) => {
-    option2.value(
-      getUciSectionName(targetSection),
-      getUciSectionLabel(targetSection)
-    );
-  });
-}
-function dependsOnRoutingAction(option2) {
-  ROUTING_ACTIONS.forEach((action) => option2.depends("action", action));
-  return option2;
-}
-function dependsOnRuleConditions(option2) {
-  const routingConditions = [
-    "destinations",
-    "community_lists",
-    "rule_set",
-    "ports"
-  ];
-  ROUTING_ACTIONS.forEach(
-    (action) => routingConditions.forEach(
-      (condition) => option2.depends({ action, [condition]: /\S/ })
-    )
-  );
-  ["_dns_destinations", "community_lists", "rule_set", "_dns_rule_set"].forEach(
-    (condition) => option2.depends({ action: "dns", [condition]: /\S/ })
-  );
-  return option2;
-}
-function subscriptionDownloadTargetChoices(section_id) {
-  return (uci.sections(FORKOP_UCI_PACKAGE, "section") || []).filter((section2) => isDetourTargetSection(section2, section_id)).map((section2) => ({
-    value: getUciSectionName(section2),
-    label: getUciSectionLabel(section2)
-  }));
-}
-function desyncSectionProblem(map, sectionId) {
-  if (modalOptionFormValue(map, sectionId, "action") !== "desync") return true;
-  const hasSources = [
-    ...CONNECTION_OUTBOUND_SOURCES,
-    "urltest",
-    "fallback_group"
-  ].some(
-    (name) => normalizeDynamicListItems(
-      modalOptionFormValue(map, sectionId, name) ?? uci.get(FORKOP_UCI_PACKAGE, sectionId, name)
-    ).length > 0
-  );
-  const cascade = ["detour", "detour_section"].some(
-    (name) => uci.get(FORKOP_UCI_PACKAGE, sectionId, name)
-  );
-  return hasSources || cascade ? _(
-    "Desync needs a direct socket. Remove connection sources and cascades before changing this section to Desync, or create a new section."
-  ) : true;
 }
 
 // src/validators/fields.ts

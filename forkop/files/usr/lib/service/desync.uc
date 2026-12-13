@@ -171,6 +171,7 @@ function probe_request(request) {
         }
         if (length(sprintf("%J", value)) > 4096) die("Tuner candidate exceeds 4 KiB");
         strategy.validate(value);
+        if (value.fallback != null && value.fallback != "") die("Probe candidates cannot use a fallback outbound");
         // Fixed comparisons measure the named strategy without Adaptive retries.
         if (mode != "adaptive" && (value.auto_tune === true || value.preset == "auto" || value.adaptive != null)) die("Tuner candidates must be fixed manual strategies");
         return { ...value, auto_tune: mode == "adaptive" };
@@ -198,6 +199,7 @@ function probe_result(result, options, candidate, repetition, status, timed_out,
         else effective.preset = "custom";
         effective.auto_tune = false;
         delete effective.adaptive;
+        delete effective.fallback;
         delete effective.strategy;
         strategy.validate(effective);
     }
@@ -344,6 +346,7 @@ function apply_custom(request, session) {
     strategy.validate(request.options, true);
     let options = { ...strategy.options({ desync_options: sprintf("%J", request.options) }), auto_tune: false };
     delete options.adaptive;
+    delete options.fallback;
     delete options.strategy;
     options = { ...strategy.check_core(options), auto_tune: false };
     if (type(options.profiles) == "array") delete options.preset;

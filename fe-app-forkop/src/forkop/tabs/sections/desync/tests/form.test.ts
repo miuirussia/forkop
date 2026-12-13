@@ -4,7 +4,10 @@ vi.mock('../api', () => ({
 }));
 import { desyncApi } from '../api';
 import { addDesyncOptions } from '../form';
-import { desyncSupport } from '../../../../../../tests/lib/desync.js';
+import {
+  desyncSupport,
+  desyncV2Support,
+} from '../../../../../../tests/lib/desync.js';
 
 const data: Record<string, string> = {};
 const writes = vi.fn((_: string, _id: string, key: string, value: string) => {
@@ -29,6 +32,12 @@ beforeEach(() => {
     get: (_: string, _id: string, key: string) => data[key],
     set: writes,
     unset: removes,
+    sections: () => [
+      { '.name': 's1', action: 'desync', label: 'Own' },
+      { '.name': 'backup', action: 'connection', label: '  Backup  ' },
+      { '.name': 'off', action: 'connection', label: 'Disabled', enabled: '0' },
+      { '.name': 'dns', action: 'dns', label: 'DNS' },
+    ],
   });
   option = { renderWidget: vi.fn(), depends: vi.fn() } as unknown as CBIOption;
   addDesyncOptions({
@@ -39,6 +48,33 @@ beforeEach(() => {
   } as unknown as CBISection);
 });
 describe('section desync form storage', () => {
+  it('saves fallback by the selected section label used by the core', async () => {
+    vi.mocked(desyncApi.capabilities).mockResolvedValue(desyncV2Support);
+    data.desync_options = '{"preset":"auto","fallback":"Backup"}';
+    const value = await option.load('s1');
+    expect(option.validate('s1', String(value))).toBe(true);
+    await option.write('s1', value);
+    expect(JSON.parse(data.desync_options)).toEqual({
+      preset: 'auto',
+      fallback: 'Backup',
+    });
+  });
+  it.each(['Own', 'Disabled', 'DNS', 'Deleted'])(
+    'rejects unavailable fallback %s without changing UCI',
+    async (fallback) => {
+      vi.mocked(desyncApi.capabilities).mockResolvedValue(desyncV2Support);
+      data.desync_options = JSON.stringify({ preset: 'auto', fallback });
+      const value = await option.load('s1');
+      expect(option.validate('s1', String(value))).toContain(
+        'enabled fallback section',
+      );
+      await expect(option.write('s1', value)).rejects.toThrow(
+        'enabled fallback section',
+      );
+      expect(writes).not.toHaveBeenCalled();
+      expect(desyncApi.validate).not.toHaveBeenCalled();
+    },
+  );
   it('keeps an omitted preset valid through local validation and core RPC save', async () => {
     const options = { mode: 'split', adaptive: { max_attempts: 2 } };
     data.desync_options = JSON.stringify(options);

@@ -394,6 +394,9 @@
       "auto_tune": {
         "type": "boolean"
       },
+      "fallback": {
+        "type": "string"
+      },
       "preset": {
         "type": "string",
         "enum": [

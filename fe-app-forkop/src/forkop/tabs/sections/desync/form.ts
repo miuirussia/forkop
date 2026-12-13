@@ -2,12 +2,26 @@ import { required } from '../../../cbi/required';
 import { FORKOP_UCI_PACKAGE } from '../../../../constants';
 import { desyncApi } from './api';
 import { importDesync, loadDesync, validateDesync } from './model';
-import type { DesyncCapabilities } from './model';
+import type { DesyncCapabilities, DesyncOptions } from './model';
+import { subscriptionDownloadTargetChoices } from '../references';
 import {
   getDesyncEditorRevision,
   renderDesyncEditor,
   validateDesyncEditor,
 } from './widget';
+
+function fallbackSectionTags(sectionId: string) {
+  return subscriptionDownloadTargetChoices(sectionId).map(
+    (choice) => choice.label.trim() || choice.value,
+  );
+}
+
+function fallbackProblem(options: DesyncOptions, sectionId: string) {
+  return !options.fallback ||
+    fallbackSectionTags(sectionId).some((tag) => tag === options.fallback)
+    ? true
+    : _('Select an enabled fallback section other than this section');
+}
 
 export function addDesyncOptions(section: CBISection) {
   let capabilities: Promise<DesyncCapabilities> | undefined;
@@ -59,13 +73,15 @@ export function addDesyncOptions(section: CBISection) {
     try {
       const draft = validateDesyncEditor(this.getUIElement?.(sectionId)?.node);
       if (draft !== true) return draft;
-      return validateDesync(
-        importDesync(value, support.get(sectionId)),
+      const options = importDesync(value, support.get(sectionId));
+      const valid = validateDesync(
+        options,
         support.get(sectionId) || {
           supported: false,
           reason: _('Desync support has not been verified'),
         },
       );
+      return valid === true ? fallbackProblem(options, sectionId) : valid;
     } catch (reason) {
       return reason instanceof Error ? reason.message : String(reason);
     }
@@ -78,6 +94,8 @@ export function addDesyncOptions(section: CBISection) {
     const options = importDesync(String(value || '{}'), support.get(sectionId));
     const valid = validateDesync(options, support.get(sectionId));
     if (valid !== true) throw new Error(valid);
+    const fallback = fallbackProblem(options, sectionId);
+    if (fallback !== true) throw new Error(fallback);
     await desyncApi.validate(options);
     // Reject stale saves so LuCI keeps the newer draft open and UCI unchanged.
     if (
@@ -107,6 +125,9 @@ export function addDesyncOptions(section: CBISection) {
       source,
       sectionId,
       support.get(sectionId) || { supported: false },
+      support.get(sectionId)?.schema?.properties?.fallback
+        ? fallbackSectionTags(sectionId)
+        : [],
     );
   };
 }

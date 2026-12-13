@@ -7,8 +7,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: FORKOP\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-07 14:30+0300\n"
-"PO-Revision-Date: 2026-12-07 14:30+0300\n"
+"POT-Creation-Date: 2026-12-13 16:10+0300\n"
+"PO-Revision-Date: 2026-12-13 16:10+0300\n"
 "Last-Translator: Kirill Kuznetsov\n"
 "Language-Team: none\n"
 "Language: ru\n"
@@ -1382,6 +1382,12 @@ msgstr "Детали Fallback"
 msgid "Fallback details are unavailable"
 msgstr "Детали Fallback недоступны"
 
+msgid "Fallback requires automatic strategy selection"
+msgstr "Для резервного выхода нужен автоматический выбор стратегии"
+
+msgid "Fallback section"
+msgstr "Резервная секция"
+
 msgid "Fallback settings"
 msgstr "Настройки Fallback"
 
@@ -2693,6 +2699,9 @@ msgstr "Путь к приватному ключу на роутере"
 msgid "Probably a subscription URL: paste it into Subscription"
 msgstr "Возможно, это URL подписки: вставьте его в поле «Подписка»"
 
+msgid "Probe candidates cannot use a fallback outbound"
+msgstr "Проверяемые стратегии не могут использовать резервный выход"
+
 msgid "Probe details"
 msgstr "Подробности проверки"
 
@@ -3061,6 +3070,9 @@ msgstr "Выберите сервер или задайте шаблон"
 
 msgid "Select a strategy"
 msgstr "Выберите стратегию"
+
+msgid "Select an enabled fallback section other than this section"
+msgstr "Выберите другую включённую секцию для резервного выхода"
 
 msgid "Select an interface"
 msgstr "Выберите интерфейс"
@@ -4058,6 +4070,9 @@ msgstr "Имя пользователя"
 msgid "Username and password"
 msgstr "Имя пользователя и пароль"
 
+msgid "Using fallback outbound"
+msgstr "Используется резервный выход"
+
 msgid "UUID"
 msgstr "UUID"
 
@@ -4129,6 +4144,9 @@ msgstr "Что изменится при переводе:"
 
 msgid "What to do when this section's conditions match"
 msgstr "Что делать при совпадении условий этой секции"
+
+msgid "When Adaptive cannot reach a destination, future connections to that host and port use the fallback section. Other destinations keep using Desync. Requires automatic strategy selection."
+msgstr "Если Adaptive не удаётся подключиться, следующие подключения к этому хосту и порту пойдут через резервную секцию. Для остальных адресов сохранится Desync. Требуется автоматический выбор стратегии."
 
 msgid "Where to send the traffic of this server's connections"
 msgstr "Куда направлять трафик подключений этого сервера"

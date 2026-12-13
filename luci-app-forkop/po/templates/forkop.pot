@@ -7,8 +7,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: FORKOP\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-07 14:30+0300\n"
-"PO-Revision-Date: 2026-12-07 14:30+0300\n"
+"POT-Creation-Date: 2026-12-13 16:10+0300\n"
+"PO-Revision-Date: 2026-12-13 16:10+0300\n"
 "Last-Translator: Kirill Kuznetsov <kdevlab@yandex.ru>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "Language: \n"
@@ -66,6 +66,7 @@ msgid "%d selected of %d; %d matching profiles"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/cbi/choices.ts
+#: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
 msgid "%s (section is unavailable)"
 msgstr ""
 
@@ -338,6 +339,7 @@ msgstr ""
 msgid "Add"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/geodata/catalog.ts
 #: fe-app-forkop/src/forkop/tabs/sections/sagerNetCatalog.ts
 msgid "Add %s"
 msgstr ""
@@ -1941,6 +1943,14 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/dashboard/initController.ts
 msgid "Fallback details are unavailable"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/model.ts
+msgid "Fallback requires automatic strategy selection"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
+msgid "Fallback section"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/fallback.ts
@@ -3754,6 +3764,10 @@ msgid "Probably a subscription URL: paste it into Subscription"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
+msgid "Probe candidates cannot use a fallback outbound"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
 msgid "Probe details"
 msgstr ""
 
@@ -4264,6 +4278,10 @@ msgstr ""
 msgid "Select a strategy"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/desync/form.ts
+msgid "Select an enabled fallback section other than this section"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/sections/form.ts
 msgid "Select an interface"
 msgstr ""
@@ -4273,6 +4291,7 @@ msgid "Select the WAN interfaces to be monitored"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/dashboard/initController.ts
+#: fe-app-forkop/src/forkop/tabs/geodata/catalog.ts
 #: fe-app-forkop/src/forkop/tabs/sections/sagerNetCatalog.ts
 msgid "Selected"
 msgstr ""
@@ -4289,6 +4308,7 @@ msgstr ""
 msgid "Selected strategy"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/geodata/catalog.ts
 #: fe-app-forkop/src/forkop/tabs/sections/sagerNetCatalog.ts
 msgid "Selected: %s"
 msgstr ""
@@ -5641,6 +5661,10 @@ msgstr ""
 msgid "Username and password"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
+msgid "Using fallback outbound"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/servers/clients.ts
 msgid "UUID"
 msgstr ""
@@ -5737,6 +5761,10 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/form.ts
 msgid "What to do when this section's conditions match"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
+msgid "When Adaptive cannot reach a destination, future connections to that host and port use the fallback section. Other destinations keep using Desync. Requires automatic strategy selection."
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/servers/routing.ts

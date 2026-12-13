@@ -195,6 +195,27 @@ describe('compact learning diagnostics', () => {
   beforeEach(() =>
     vi.stubGlobal('document', { documentElement: { lang: 'en' } }),
   );
+  it('shows fallback state for TCP and UDP even without strategy scores', () => {
+    const root = renderDesyncDiagnostics({
+      outbounds: {
+        Desync: {
+          entries: { 'host:tcp.example:443': { fallback: true } },
+          udp: {
+            entries: { 'host:udp.example:443': { fallback: true } },
+          },
+        },
+      },
+    }) as unknown as NodeStub;
+    expect(
+      nodes(root).filter((node) => node.attrs.class === 'fkp-desync__fallback'),
+    ).toHaveLength(2);
+    expect(
+      nodes(root).some((node) => node.textContent === 'tcp.example:443'),
+    ).toBe(true);
+    expect(
+      nodes(root).some((node) => node.textContent === 'udp.example:443'),
+    ).toBe(true);
+  });
   it('keeps new diagnostics and protocol evidence in collapsed details with full IDs', () => {
     const id = 'chain:64b841123456';
     const root = renderDesyncDiagnostics({
@@ -2596,16 +2617,52 @@ describe('Desync editor and tuner', () => {
 });
 
 describe('Desync v2 transport programs', () => {
-  function program(options: Record<string, unknown> = { preset: 'auto' }) {
+  function program(
+    options: Record<string, unknown> = { preset: 'auto' },
+    choices: string[] = [],
+  ) {
     const source = new NodeStub('textarea', { value: JSON.stringify(options) });
     const root = renderDesyncEditor(
       source as unknown as Node,
       source as unknown as HTMLTextAreaElement,
       'v2',
       desyncV2Support,
+      choices,
     ) as unknown as NodeStub;
     return { root, source };
   }
+  it('selects and clears a fallback section using its outbound tag', () => {
+    const { root, source } = program({ preset: 'auto' }, ['Backup', 'Other']);
+    const fallback = control(root, 'Fallback section');
+    expect(
+      nodes(fallback)
+        .filter((node) => node.tag === 'option')
+        .map((node) => node.value),
+    ).toEqual(['', 'Backup', 'Other']);
+    fallback.change('Backup');
+    expect(JSON.parse(source.value)).toEqual({
+      preset: 'auto',
+      fallback: 'Backup',
+    });
+    fallback.change('');
+    expect(JSON.parse(source.value)).toEqual({ preset: 'auto' });
+  });
+  it('preserves an unavailable fallback during unrelated edits and lets the user replace it', () => {
+    const { root, source } = program({ preset: 'auto', fallback: 'Removed' }, [
+      'Backup',
+    ]);
+    const fallback = control(root, 'Fallback section');
+    expect(fallback.value).toBe('Removed');
+    expect(
+      nodes(fallback).some(
+        (node) => node.textContent === 'Removed (section is unavailable)',
+      ),
+    ).toBe(true);
+    control(root, 'Background relearning').change('false');
+    expect(JSON.parse(source.value).fallback).toBe('Removed');
+    fallback.change('Backup');
+    expect(JSON.parse(source.value).fallback).toBe('Backup');
+  });
   it('offers only named presets for v2', () => {
     const { root } = program();
     const presets = nodes(control(root, 'Strategy profile')).filter(
@@ -2887,7 +2944,11 @@ describe('Desync v2 transport programs', () => {
     };
     const stored = JSON.stringify(options);
     const writes = vi.fn();
-    vi.stubGlobal('uci', { get: () => stored, set: writes });
+    vi.stubGlobal('uci', {
+      get: () => stored,
+      set: writes,
+      sections: () => [],
+    });
     vi.mocked(desyncApi.capabilities).mockResolvedValue(desyncV2Support);
     const source = Object.assign(new NodeStub('textarea'), {
       tagName: 'TEXTAREA',

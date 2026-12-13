@@ -236,6 +236,7 @@ export function customDesync(effective: DesyncOptions): DesyncOptions {
     auto_tune: false,
   };
   delete fixed.adaptive;
+  delete fixed.fallback;
   delete fixed.strategy;
   if (Array.isArray(fixed.profiles)) delete fixed.preset;
   return fixed;
@@ -253,6 +254,8 @@ export function validateDesync(
     if (JSON.stringify(options).length > 32768)
       throw new Error(_('Strategy exceeds 32 KiB'));
     fields(options, capabilities);
+    if (options.fallback && options.auto_tune === false)
+      fail('fallback', _('Fallback requires automatic strategy selection'));
     for (const key of Object.keys(options))
       if (capabilities?.unsupported?.[key])
         fail(key, capabilities.unsupported[key]);

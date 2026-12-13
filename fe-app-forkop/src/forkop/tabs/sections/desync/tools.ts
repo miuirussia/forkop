@@ -148,6 +148,7 @@ export function renderDesyncTools(
             mode === 'adaptive'
               ? { ...(await desyncApi.validate(read())), auto_tune: true }
               : await desyncApi.custom(read());
+          delete fixed.fallback;
           if (!operation.current() || !root.isConnected) return;
           candidates.value = JSON.stringify([fixed], null, 2);
           error.textContent = '';
@@ -519,6 +520,10 @@ export function renderDesyncTools(
           if (probeMode.value === 'adaptive' && strategies.length !== 1)
             throw new Error(_('Adaptive probes require one strategy'));
           for (const options of strategies) {
+            if (options.fallback)
+              throw new Error(
+                _('Probe candidates cannot use a fallback outbound'),
+              );
             const preset = capabilities.preset_descriptions?.find(
               (entry) =>
                 entry.name === options.preset &&

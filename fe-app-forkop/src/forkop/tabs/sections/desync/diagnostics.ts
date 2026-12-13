@@ -26,6 +26,7 @@ interface LearningEntry {
   strategies?: Record<string, LearningScore>;
   updated?: string;
   pinned?: string;
+  fallback?: boolean;
 }
 interface OutboundLearning {
   udp?: OutboundLearning;
@@ -483,6 +484,15 @@ function learningSection(
                     ]),
                   ]),
                   E('td', {}, [
+                    ...(entry.fallback
+                      ? [
+                          E(
+                            'p',
+                            { class: 'fkp-desync__fallback' },
+                            _('Using fallback outbound'),
+                          ),
+                        ]
+                      : []),
                     observationMetrics(entry),
                     ...(best
                       ? [

@@ -35,8 +35,12 @@ export function renderDesyncEditor(
   source: HTMLTextAreaElement,
   sectionId: string,
   capabilities: DesyncCapabilities,
+  sectionChoices: string[] = [],
 ) {
   const programs = capabilities.editor_version === 2;
+  const fallbackChoices = capabilities.schema?.properties?.fallback
+    ? sectionChoices
+    : undefined;
   const errorId = `desync-error-${sectionId}`;
   const presetDescriptionId = `desync-preset-description-${sectionId}`;
   const presetDescription = E('small', {
@@ -154,6 +158,22 @@ export function renderDesyncEditor(
           parts.length === 2
             ? (options[parts[0]] as DesyncOptions | undefined)?.[parts[1]]
             : options[key];
+        if (
+          key === 'fallback' &&
+          typeof value === 'string' &&
+          value &&
+          !fallbackChoices?.includes(value) &&
+          !Array.from(control.querySelectorAll('option')).some(
+            (option) => option.value === value,
+          )
+        )
+          control.append(
+            E(
+              'option',
+              { value },
+              _('%s (section is unavailable)').format(value),
+            ),
+          );
         control.value =
           value === undefined
             ? key === 'preset'
@@ -239,7 +259,11 @@ export function renderDesyncEditor(
                   E(
                     'option',
                     { value: '' },
-                    programs ? _('Core defaults') : _('Inherit preset'),
+                    key === 'fallback'
+                      ? _('Disabled')
+                      : programs
+                        ? _('Core defaults')
+                        : _('Inherit preset'),
                   ),
                 ]),
             ...(key === 'preset'
@@ -259,9 +283,11 @@ export function renderDesyncEditor(
                           ?.title
                       : undefined,
                 },
-                key === 'udp_mode' && value === 'auto'
-                  ? _('QUIC and STUN (auto)')
-                  : choiceLabels[value] || value,
+                key === 'fallback'
+                  ? value
+                  : key === 'udp_mode' && value === 'auto'
+                    ? _('QUIC and STUN (auto)')
+                    : choiceLabels[value] || value,
               ),
             ),
             ...(key === 'preset'
@@ -736,6 +762,9 @@ export function renderDesyncEditor(
         ),
         fields([
           row('auto_tune', _('Automatic strategy selection'), 'boolean'),
+          ...(fallbackChoices
+            ? [row('fallback', _('Fallback section'), 'text', fallbackChoices)]
+            : []),
           row('adaptive.udp', _('Learn UDP strategies'), 'boolean'),
           row('adaptive.relearn', _('Background relearning'), 'boolean'),
           row(
@@ -751,6 +780,17 @@ export function renderDesyncEditor(
             'QUIC fallback rejects new blocked QUIC flows so applications can retry over TCP.',
           ),
         ),
+        ...(fallbackChoices
+          ? [
+              E(
+                'p',
+                {},
+                _(
+                  'When Adaptive cannot reach a destination, future connections to that host and port use the fallback section. Other destinations keep using Desync. Requires automatic strategy selection.',
+                ),
+              ),
+            ]
+          : []),
       ]),
       desyncPanel(_('Learning limits'), [
         fields([

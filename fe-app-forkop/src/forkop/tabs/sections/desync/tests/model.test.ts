@@ -27,6 +27,16 @@ describe('runtime strategy schema and interchange', () => {
       auto_tune: false,
     });
   });
+  it('removes adaptive routing when freezing a fixed transport program', () => {
+    expect(
+      customDesync({
+        profiles: [],
+        auto_tune: true,
+        adaptive: { udp: true },
+        fallback: 'Backup',
+      }),
+    ).toEqual({ profiles: [], auto_tune: false });
+  });
   it.each([
     'fake_sni_pool="a.example,b.example"',
     'fake_sni_pool=a.example,b.example',

@@ -284,6 +284,15 @@ function tunnel_kind(tunnel) {
     return lc(trim(as_string(option(tunnel, "kind", "wireguard"))));
 }
 
+function desync_fallback_section(section) {
+    let fallback = require("config.desync").options(section).fallback;
+    if (fallback == null || fallback == "") return "";
+    for (let target in sections_by_type("section"))
+        if (singbox_constants.outbound_tag(section_label(target)) == fallback)
+            return section_name(target);
+    fail_validation("The Desync fallback in section '" + section_label(section) + "' points to an unavailable outbound '" + fallback + "'");
+}
+
 function section_cascades(section) {
     let owner = " in section '" + section_label(section) + "'";
     let result = [];
@@ -291,6 +300,8 @@ function section_cascades(section) {
         if (target != "")
             push(result, { label, target, desync_exit: desync_exit ?? false });
     };
+    if (rule_action(section) == "desync")
+        add("The Desync fallback" + owner, desync_fallback_section(section), true);
     for (let link in connections.connection_link_items(section))
         add("The cascade of link '" + option(link, "name", "") + "'" + owner, connections.cascade_section(link), true);
     for (let subscription in connections.subscription_items(section))

@@ -79,6 +79,11 @@ def main():
             {"profiles": [{"network": "udp", "payload": ["quic_initial"], "stages": [{"kind": "fake", "blob": "quic_initial_v2", "repeats": 2}]}], "auto_tune": False},
         ]:
             accepted(options)
+        if "fallback" in capabilities["schema"]["properties"]:
+            accepted({"preset": "auto", "fallback": "Backup"})
+            invalid = {"preset": "split", "auto_tune": False, "fallback": "Backup"}
+            assert cli("check", invalid).returncode != 0, invalid
+            assert uci_roundtrip(invalid).returncode != 0, invalid
         for options in [{"mode": "split"}, {"preset": "custom"}, {"profiles": [{"network": "tcp", "stages": []}]}, {"socket": {"wscale": 15}}, {"adaptive": {"verify_bytes": 1}}, {"routing_mark": 1}]:
             assert cli("check", options).returncode != 0, options
             assert uci_roundtrip(options).returncode != 0, options
