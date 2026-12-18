@@ -56,7 +56,7 @@ const ENDPOINT_TYPES = {
     openconnect: "openconnect"
 };
 
-let known = { signature: null, tags: null, version: "" };
+let known = { signature: null, tags: null, version: "", capabilities: [] };
 let desync_known = { signature: null, value: null };
 
 function signature(stat) {
@@ -71,6 +71,15 @@ function parse_tags(text) {
     }
     return [];
 }
+
+function parse_capabilities(text) {
+    for (let line in split(text ?? "", "\n")) {
+        let matched = match(trim(line), /^Capabilities:[ \t]*(.*)$/);
+        if (matched) return filter(split(matched[1], " "), (value) => value != "");
+    }
+    return [];
+}
+
 
 function parse_version(text) {
     for (let line in split(text ?? "", "\n")) {
@@ -92,9 +101,15 @@ function report_of_binary() {
     let text = exec.output([ paths.binary, "version" ]);
     if (text == null || index(text, "sing-box version") < 0)
         return null;
-    known = { signature: signature(stat), tags: parse_tags(text), version: parse_version(text) };
+    known = { signature: signature(stat), tags: parse_tags(text), version: parse_version(text), capabilities: parse_capabilities(text) };
     return known;
 }
+
+function speedtest_supported() {
+    let report = report_of_binary();
+    return report != null && index(report.capabilities ?? [], "speedtest-v1") >= 0;
+}
+
 
 // The tags of the installed core, or null when there is no core to ask.
 function tags() {
@@ -361,6 +376,7 @@ function report(present) {
 }
 
 return {
+    speedtest_supported,
     paths, REQUIRED, FEATURES, OUTBOUND_TYPES, INBOUND_TYPES, ENDPOINT_TYPES,
     DESYNC_REQUIRED_VERSION, desync_version_supported, desync_capabilities, desync_capabilities_supported, desync_description,
     parse_tags, tags, version, available, missing_tags, unavailable_reason, core_problem, type_feature, link_features,

@@ -1,3 +1,4 @@
+import { runClashApiSpeedTest } from '../../methods/custom/clashApi';
 import { latencyClassName } from '../../helpers/latencyClassName';
 import {
   canUseDirectClashApi,
@@ -1307,6 +1308,130 @@ function handleShowUrlTestInfo(outbound: Forkop.Outbound) {
   );
 }
 
+function speedLabel(value?: number) {
+  return value && Number.isFinite(value)
+    ? `${((value * 8) / 1e6).toFixed(2)} ${_('Mbps')}`
+    : _('N/A');
+}
+
+function renderSpeedTestInfoModal(info?: Forkop.SpeedTestInfo) {
+  if (!info) return [E('div', {}, _('SpeedTest details are unavailable'))];
+  const selected = info.outbounds.find((member) => member.selected);
+  const fields: Array<[string, string | HTMLElement]> = [
+    [_('Selected'), selected?.displayName || _('N/A')],
+    [_('Download URL'), renderDetailsUrl(info.url)],
+    [_('Check interval'), info.interval || '15m'],
+    [_('Check timeout'), info.timeout || '10s'],
+    [_('Download size (bytes)'), `${info.maxBytes || 4194304}`],
+    [
+      _('Maximum traffic per round'),
+      `${(((info.maxBytes || 4194304) * info.outbounds.length) / 1048576).toFixed(2)} MiB`,
+    ],
+    [_('Speed difference (%)'), `${info.tolerancePercent ?? 20}%`],
+    [_('Idle timeout'), info.idleTimeout || '30m'],
+    [
+      _('Interrupt connections'),
+      formatUrlTestModalValue(info.interruptExistConnections),
+    ],
+  ];
+  return [
+    E(
+      'dl',
+      { class: 'fkp_dashboard-page__urltest-details__params' },
+      fields.map(([label, value]) =>
+        E('div', { class: 'fkp_dashboard-page__urltest-details__param' }, [
+          E('dt', {}, label),
+          E('dd', {}, [value]),
+        ]),
+      ),
+    ),
+    E(
+      'button',
+      {
+        type: 'button',
+        class: 'btn cbi-button',
+        disabled: info.running || speedTestRequests.has(info.code),
+        click: () => {
+          void handleTestSpeed(info.code);
+        },
+      },
+      info.running ? _('Testing download speed…') : _('Test download speed'),
+    ),
+    E(
+      'div',
+      { class: 'fkp_dashboard-page__urltest-details__table' },
+      info.outbounds.map((member) =>
+        E(
+          'div',
+          {
+            class: `fkp_dashboard-page__urltest-details__row${member.selected ? ' fkp_dashboard-page__urltest-details__row--active' : ''}`,
+          },
+          [
+            E(
+              'div',
+              { class: 'fkp_dashboard-page__urltest-details__row-name' },
+              [
+                E('b', {}, renderDetailsMemberName(member)),
+                E('span', {}, member.type),
+              ],
+            ),
+            E(
+              'div',
+              { class: 'fkp_dashboard-page__urltest-details__row-meta' },
+              [
+                E(
+                  'span',
+                  { title: member.speedError || '' },
+                  member.speedError
+                    ? _('Failed')
+                    : speedLabel(member.bytesPerSecond),
+                ),
+                E(
+                  'span',
+                  {},
+                  member.measuredAt
+                    ? new Date(member.measuredAt).toLocaleTimeString()
+                    : _('Not tested'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    ),
+    renderDetailsFooter(),
+  ];
+}
+
+const speedTestRequests = new Set<string>();
+async function handleTestSpeed(code: string) {
+  if (speedTestRequests.has(code)) return;
+  speedTestRequests.add(code);
+  refreshDetailsModal();
+  try {
+    const response = await runClashApiSpeedTest(code);
+    if (!response.success)
+      throw new Error(response.error || _('Speed test failed'));
+    await fetchDashboardSections({ force: true });
+  } catch (error) {
+    ui.addNotification(
+      null,
+      E('p', {}, error instanceof Error ? error.message : `${error}`),
+    );
+  } finally {
+    speedTestRequests.delete(code);
+    refreshDetailsModal();
+  }
+}
+
+function handleShowSpeedTestInfo(outbound: Forkop.Outbound) {
+  const info = outbound.speedTestInfo;
+  if (!info) return;
+  showDetailsModal(`${_('SpeedTest details')}: ${info.displayName}`, () =>
+    renderSpeedTestInfoModal(findGroupInfo('speedTestInfo', info.code)),
+  );
+}
+
 // With a single level every node would carry the same chip.
 function hasSeveralLevels(info: Forkop.FallbackInfo) {
   return (
@@ -1395,10 +1520,9 @@ function renderFallbackMemberName(
 }
 
 // Looked up by code on every redraw, so a dialog shows the latest refresh.
-function findGroupInfo<K extends 'urlTestInfo' | 'fallbackInfo'>(
-  kind: K,
-  code: string,
-): Forkop.Outbound[K] {
+function findGroupInfo<
+  K extends 'urlTestInfo' | 'fallbackInfo' | 'speedTestInfo',
+>(kind: K, code: string): Forkop.Outbound[K] {
   for (const section of store.get().sectionsWidget.data) {
     for (const outbound of section.outbounds) {
       if (outbound[kind]?.code === code) {
@@ -1885,6 +2009,10 @@ async function renderSectionsWidget() {
       },
       onCopyOutbound: (_section, outbound) => {
         void handleCopyOutbound(outbound);
+      },
+      onShowSpeedTestInfo: handleShowSpeedTestInfo,
+      onTestSpeed: (outbound) => {
+        void handleTestSpeed(outbound.code);
       },
       onShowUrlTestInfo: (outbound) => {
         handleShowUrlTestInfo(outbound);

@@ -61,7 +61,7 @@ export function providerServerNameMap(value: unknown) {
       (Array.isArray(proxies) ? proxies : []).forEach((proxy) => {
         proxy = plainObject(proxy);
         const type = `${proxy.type || ''}`.toLowerCase();
-        if (['selector', 'urltest', 'fallback'].includes(type)) {
+        if (['selector', 'urltest', 'speedtest', 'fallback'].includes(type)) {
           return;
         }
 
@@ -336,11 +336,13 @@ export type SectionChildKind =
   | 'tunnel'
   | 'json'
   | 'urltest'
+  | 'speedtest'
   | 'fallback';
 
 const GROUP_OUTBOUND_TYPES = [
   'selector',
   'urltest',
+  'speedtest',
   'fallback',
   'dns',
   'block',
@@ -444,6 +446,9 @@ export function sectionChildNames(section_id: string) {
   currentGroupNames(section_id, 'urltest', 'urltest').forEach((name) =>
     add('urltest', name, false),
   );
+  currentGroupNames(section_id, 'speedtest', 'speedtest').forEach((name) =>
+    add('speedtest', name, false),
+  );
   currentGroupNames(section_id, 'fallback_group', 'fallback_group').forEach(
     (name) => add('fallback', name, false),
   );
@@ -502,7 +507,10 @@ export function validateSectionChildListName(
 // Follows the section form, so unsaved URLTest additions and removals show at once.
 function currentUrlTestNameChoices(section_id: string) {
   return Array.from(
-    new Set(currentGroupNames(section_id, 'urltest', 'urltest')),
+    new Set([
+      ...currentGroupNames(section_id, 'urltest', 'urltest'),
+      ...currentGroupNames(section_id, 'speedtest', 'speedtest'),
+    ]),
   ).map((name) => ({ value: name, label: name }));
 }
 
@@ -515,7 +523,7 @@ export function addUrlTestMemberOption(
   const option = itemSection.option(
     form.DynamicList,
     'include_groups',
-    _('Add URLTest'),
+    _('Add URLTest or SpeedTest'),
     _('The group joins as the single node it has selected'),
   );
   modes

@@ -441,6 +441,15 @@ function urltest_provider_filter(section, urltest_id) {
     );
 }
 
+function speedtest_provider_filter(section, speedtest_id) {
+    return native_filter_options(
+        connections.speedtest_filter_mode(section, speedtest_id),
+        connections.speedtest_include_outbounds(section, speedtest_id), connections.speedtest_include_regex(section, speedtest_id),
+        connections.speedtest_exclude_outbounds(section, speedtest_id), connections.speedtest_exclude_regex(section, speedtest_id),
+        connections.speedtest_exclude_types(section, speedtest_id)
+    );
+}
+
 function fallback_level_provider_filter(group_id, level_id) {
     return native_filter_options(
         connections.fallback_level_mode(group_id, level_id),
@@ -457,7 +466,7 @@ function urltest_leaf_candidate_outbound(outbound) {
         return false;
 
     let t = lc(as_string(outbound.type || ""));
-    return t != "selector" && t != "urltest" && t != "fallback" &&
+    return t != "selector" && t != "urltest" && t != "speedtest" && t != "fallback" &&
         t != "dns" && t != "block";
 }
 
@@ -498,7 +507,7 @@ function add_tunnel_udp_probes(config) {
 
     let groups = {};
     for (let outbound in config.outbounds)
-        if (index([ "selector", "urltest", "fallback" ], outbound.type) >= 0)
+        if (index([ "selector", "urltest", "speedtest", "fallback" ], outbound.type) >= 0)
             groups[outbound.tag] = outbound;
 
     // A tunnel can reach URLTest through a selector or through a Fallback level.
@@ -508,7 +517,7 @@ function add_tunnel_udp_probes(config) {
         if (group == null)
             continue;
         delete groups[tag];
-        if (group.type == "urltest")
+        if (group.type == "urltest" || group.type == "speedtest")
             group.udp_probe ??= { server: "1.1.1.1", domain: "example.com" };
         push(pending, ...array_or_empty(group.outbounds));
         for (let level in array_or_empty(group.groups))
@@ -898,6 +907,20 @@ function urltest_filtered_outbounds(section, urltest_id, urltest_candidate_tags,
     );
 }
 
+function speedtest_filtered_outbounds(section, speedtest_id, speedtest_candidate_tags, candidate_types) {
+    let mode = connections.speedtest_filter_mode(section, speedtest_id);
+    return filter_candidate_outbounds(
+        mode,
+        section,
+        exclude_typed_candidates(mode, speedtest_candidate_tags, candidate_types,
+            connections.speedtest_exclude_types(section, speedtest_id)),
+        connections.speedtest_include_outbounds(section, speedtest_id),
+        connections.speedtest_include_regex(section, speedtest_id),
+        connections.speedtest_exclude_outbounds(section, speedtest_id),
+        connections.speedtest_exclude_regex(section, speedtest_id)
+    );
+}
+
 function fallback_level_filtered_outbounds(section, group_id, level_id, urltest_candidate_tags, candidate_types) {
     let mode = connections.fallback_level_mode(group_id, level_id);
     if (mode == "direct")
@@ -956,6 +979,12 @@ function section_group_items(section) {
             id: urltest_id,
             display_name: connections.urltest_display_name(section, urltest_id)
         });
+    for (let speedtest_id in connections.speedtests(section))
+        push(result, {
+            kind: "speedtest",
+            id: speedtest_id,
+            display_name: connections.speedtest_display_name(section, speedtest_id)
+        });
     for (let group_id in connections.fallback_groups(section))
         push(result, {
             kind: "fallback",
@@ -971,7 +1000,7 @@ function allocate_group_tags(section, items) {
     for (let item in items) {
         item.tag = child_outbound_tag(section, item.display_name);
         let name = trim(as_string(item.display_name));
-        if (item.kind == "urltest" && name != "" && by_name[name] == null)
+        if ((item.kind == "urltest" || item.kind == "speedtest") && name != "" && by_name[name] == null)
             by_name[name] = item.tag;
     }
     return by_name;
@@ -1004,7 +1033,7 @@ function append_unique_tags(target, tags) {
 }
 
 function group_has_members(descriptor) {
-    if (descriptor.kind == "urltest")
+    if (descriptor.kind == "urltest" || descriptor.kind == "speedtest")
         return length(array_or_empty(descriptor.outbound.outbounds)) > 0 ||
             length(array_or_empty(descriptor.outbound.providers)) > 0;
 
@@ -1032,7 +1061,7 @@ function usable_group_descriptors(descriptors, group_tags) {
             available[descriptor.tag] = true;
 
         for (let descriptor in result) {
-            if (descriptor.kind == "urltest") {
+            if (descriptor.kind == "urltest" || descriptor.kind == "speedtest") {
                 let members = prune_group_member_list(descriptor.outbound.outbounds, available, group_tags);
                 if (length(members) != length(array_or_empty(descriptor.outbound.outbounds)))
                     changed = true;
@@ -1111,6 +1140,27 @@ function build_urltest_outbound(section, item, urltest_candidate_tags, candidate
     return urltest_outbound;
 }
 
+function build_speedtest_outbound(section, item, candidate_tags, candidate_types, provider_refs) {
+    if (!require("singbox.features").speedtest_supported())
+        runtime_generate_unsupported("SpeedTest requires sing-box-forkop with speedtest-v1 support. Update the core");
+    let id = item.id;
+    let outbound = {
+        type: "speedtest", tag: item.tag,
+        outbounds: speedtest_filtered_outbounds(section, id, candidate_tags, candidate_types),
+        url: connections.speedtest_testing_url(section, id),
+        interval: connections.speedtest_check_interval(section, id),
+        timeout: connections.speedtest_probe_timeout(section, id),
+        max_bytes: int(connections.speedtest_max_bytes(section, id), 10),
+        tolerance_percent: int(connections.speedtest_tolerance(section, id), 10),
+        idle_timeout: connections.speedtest_idle_timeout(section, id),
+        interrupt_exist_connections: connections.speedtest_interrupt_exist_connections(section, id)
+    };
+    let providers = provider_tags(provider_refs);
+    if (length(providers)) outbound.providers = providers;
+    merge_object(outbound, speedtest_provider_filter(section, id));
+    return outbound;
+}
+
 function build_fallback_group_outbound(section, item, urltest_candidate_tags, candidate_types, group_tags_by_name, provider_refs) {
     let group_id = item.id;
     let levels = fallback_levels_with_outbounds(section, group_id, urltest_candidate_tags, candidate_types);
@@ -1166,6 +1216,8 @@ function add_proxy_selector(config, section, selector_tags, urltest_candidate_ta
     for (let item in items) {
         let outbound = item.kind == "urltest"
             ? build_urltest_outbound(section, item, urltest_candidate_tags, candidate_types, provider_refs)
+            : item.kind == "speedtest"
+            ? build_speedtest_outbound(section, item, urltest_candidate_tags, candidate_types, provider_refs)
             : build_fallback_group_outbound(section, item, urltest_candidate_tags, candidate_types, group_tags_by_name, provider_refs);
         push(descriptors, { kind: item.kind, tag: item.tag, outbound });
     }
@@ -1173,7 +1225,7 @@ function add_proxy_selector(config, section, selector_tags, urltest_candidate_ta
     let groups = usable_group_descriptors(descriptors, group_tags);
     for (let descriptor in groups) {
         push(config.outbounds, descriptor.outbound);
-        push(descriptor.kind == "urltest" ? urltest_tags : fallback_tags, descriptor.tag);
+        push((descriptor.kind == "urltest" || descriptor.kind == "speedtest") ? urltest_tags : fallback_tags, descriptor.tag);
     }
 
     for (let tag in urltest_tags)

@@ -60,6 +60,7 @@ export default defineConfig({
         {
           items: [
             { text: 'URLTest', link: '/connections/urltest' },
+            { text: 'SpeedTest', link: '/connections/speedtest' },
             { text: 'Fallback', link: '/connections/fallback' },
           ],
         },

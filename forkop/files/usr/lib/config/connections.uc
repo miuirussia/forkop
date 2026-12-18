@@ -20,6 +20,7 @@ const ITEM_TYPES = [
     "section_interface",
     "connection_link",
     "urltest",
+    "speedtest",
     "fallback_group",
     "fallback_level",
     "tunnel",
@@ -386,6 +387,14 @@ function urltests(section) {
     return section_names(child_items(section, "urltest"));
 }
 
+function speedtests(section) {
+    return section_names(child_items(section, "speedtest"));
+}
+
+function speedtest_child(section, value) {
+    return owned_child_section(section, "speedtest", value);
+}
+
 function fallback_groups(section) {
     return section_names(child_items(section, "fallback_group"));
 }
@@ -664,6 +673,62 @@ function urltest_exclude_types(section, value) {
     return list_value(urltest_child(section, value), "exclude_types");
 }
 
+function speedtest_check_interval(section, value) {
+    return option(speedtest_child(section, value), "check_interval", "15m");
+}
+
+function speedtest_probe_timeout(section, value) {
+    return trim(option(speedtest_child(section, value), "probe_timeout", "10s"));
+}
+
+function speedtest_tolerance(section, value) {
+    return option(speedtest_child(section, value), "tolerance", "20");
+}
+
+function speedtest_testing_url(section, value) {
+    return option(speedtest_child(section, value), "testing_url", "https://speed.cloudflare.com/__down?bytes=4194304");
+}
+
+function speedtest_display_name(section, value) {
+    return option(speedtest_child(section, value), "name", as_string(value));
+}
+
+function speedtest_idle_timeout(section, value) {
+    return option(speedtest_child(section, value), "idle_timeout", "30m");
+}
+
+function speedtest_interrupt_exist_connections(section, value) {
+    return bool_option(speedtest_child(section, value), "interrupt_exist_connections", false);
+}
+
+function speedtest_filter_mode(section, value) {
+    return option(speedtest_child(section, value), "server_filter_mode", "all");
+}
+
+function speedtest_include_outbounds(section, value) {
+    return list_value(speedtest_child(section, value), "include_outbounds");
+}
+
+function speedtest_include_regex(section, value) {
+    return option(speedtest_child(section, value), "include_regex", "");
+}
+
+function speedtest_exclude_outbounds(section, value) {
+    return list_value(speedtest_child(section, value), "exclude_outbounds");
+}
+
+function speedtest_exclude_regex(section, value) {
+    return option(speedtest_child(section, value), "exclude_regex", "");
+}
+
+function speedtest_exclude_types(section, value) {
+    return list_value(speedtest_child(section, value), "exclude_types");
+}
+
+function speedtest_max_bytes(section, value) {
+    return option(speedtest_child(section, value), "max_bytes", "4194304");
+}
+
 function fallback_group_display_name(section, value) {
     return option(fallback_group_child(section, value), "name", as_string(value));
 }
@@ -747,6 +812,8 @@ function section_child_names(section) {
         push(result, { kind: "json", name: outbound_json_display_name(common.parse_json(jsons[i]), i + 1) });
     for (let value in urltests(section))
         push(result, { kind: "urltest", name: urltest_display_name(section, value) });
+    for (let value in speedtests(section))
+        push(result, { kind: "speedtest", name: speedtest_display_name(section, value) });
     for (let value in fallback_groups(section))
         push(result, { kind: "fallback", name: fallback_group_display_name(section, value) });
     return result;
@@ -775,6 +842,21 @@ return {
     tunnel_endpoint,
     wireguard_mode_options,
     urltests,
+    speedtests,
+    speedtest_max_bytes,
+    speedtest_check_interval,
+    speedtest_probe_timeout,
+    speedtest_tolerance,
+    speedtest_testing_url,
+    speedtest_display_name,
+    speedtest_idle_timeout,
+    speedtest_interrupt_exist_connections,
+    speedtest_filter_mode,
+    speedtest_include_outbounds,
+    speedtest_include_regex,
+    speedtest_exclude_outbounds,
+    speedtest_exclude_regex,
+    speedtest_exclude_types,
     community_lists,
     rule_sets,
     rule_sets_with_subnets,

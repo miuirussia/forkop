@@ -7,8 +7,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: FORKOP\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-13 16:10+0300\n"
-"PO-Revision-Date: 2026-12-13 16:10+0300\n"
+"POT-Creation-Date: 2026-12-18 14:36+0300\n"
+"PO-Revision-Date: 2026-12-18 14:36+0300\n"
 "Last-Translator: Kirill Kuznetsov <kdevlab@yandex.ru>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "Language: \n"
@@ -190,6 +190,10 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/fallback.ts
 msgid "+ Add servers"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/form.ts
+msgid "+ Add SpeedTest"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/form.ts
@@ -407,7 +411,7 @@ msgid "Add UDP profile"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/outboundNames.ts
-msgid "Add URLTest"
+msgid "Add URLTest or SpeedTest"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/subscriptions/overrides.ts
@@ -463,6 +467,7 @@ msgid "All devices"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/fallback.ts
+#: fe-app-forkop/src/forkop/tabs/sections/speedtest.ts
 #: fe-app-forkop/src/forkop/tabs/sections/subscriptions/options.ts
 #: fe-app-forkop/src/forkop/tabs/sections/urltest.ts
 msgid "All except selected"
@@ -489,6 +494,7 @@ msgstr ""
 msgid "All routes"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/speedtest.ts
 #: fe-app-forkop/src/forkop/tabs/sections/subscriptions/options.ts
 #: fe-app-forkop/src/forkop/tabs/sections/urltest.ts
 msgid "All servers"
@@ -795,6 +801,7 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/dashboard/initController.ts
 #: fe-app-forkop/src/forkop/tabs/sections/fallback.ts
+#: fe-app-forkop/src/forkop/tabs/sections/speedtest.ts
 #: fe-app-forkop/src/forkop/tabs/sections/urltest.ts
 msgid "Check interval"
 msgstr ""
@@ -805,6 +812,7 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/dashboard/initController.ts
 #: fe-app-forkop/src/forkop/tabs/sections/fallback.ts
+#: fe-app-forkop/src/forkop/tabs/sections/speedtest.ts
 #: fe-app-forkop/src/forkop/tabs/sections/urltest.ts
 msgid "Check timeout"
 msgstr ""
@@ -1568,6 +1576,11 @@ msgstr ""
 msgid "Download section"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/dashboard/initController.ts
+#: fe-app-forkop/src/forkop/tabs/sections/speedtest.ts
+msgid "Download size (bytes)"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/servers/details.ts
 msgid "Download the profile"
 msgstr ""
@@ -1576,12 +1589,21 @@ msgstr ""
 msgid "Download the subscription through another section instead of directly"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/dashboard/initController.ts
+#: fe-app-forkop/src/forkop/tabs/sections/speedtest.ts
+msgid "Download URL"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/monitoring/connectionList.ts
 msgid "Downloaded"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/geodata/index.ts
 msgid "Downloading"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/speedtest.ts
+msgid "Downloads through each server to measure its speed"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/healthCheck.ts
@@ -1765,6 +1787,7 @@ msgstr ""
 msgid "failed"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/dashboard/initController.ts
 #: fe-app-forkop/src/forkop/tabs/geodata/index.ts
 #: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
 #: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
@@ -2194,6 +2217,7 @@ msgid "going to the LuCI home page"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/fallback.ts
+#: fe-app-forkop/src/forkop/tabs/sections/speedtest.ts
 #: fe-app-forkop/src/forkop/tabs/sections/urltest.ts
 msgid "Group name"
 msgstr ""
@@ -2268,6 +2292,7 @@ msgid "How long until health checks stop when the group is unused"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/fallback.ts
+#: fe-app-forkop/src/forkop/tabs/sections/speedtest.ts
 #: fe-app-forkop/src/forkop/tabs/sections/urltest.ts
 msgid "How often every server of the group is checked"
 msgstr ""
@@ -2919,6 +2944,10 @@ msgstr ""
 msgid "Maximum attempts"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/speedtest.ts
+msgid "Maximum bytes per server per round. Total traffic is this limit multiplied by the number of servers"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/sections/desync/program.ts
 msgid "Maximum padding (bytes)"
 msgstr ""
@@ -2927,12 +2956,22 @@ msgstr ""
 msgid "Maximum simultaneous checks per TCP or UDP sweep"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/speedtest.ts
 #: fe-app-forkop/src/forkop/tabs/sections/urltest.ts
 msgid "Maximum time to check one server"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/settings/form/dns.ts
 msgid "Maximum time to wait for a DNS response"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/dashboard/initController.ts
+msgid "Maximum traffic per round"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/dashboard/initController.ts
+#: fe-app-forkop/src/forkop/tabs/dashboard/partials/renderSections.ts
+msgid "Mbps"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/dashboard/initController.ts
@@ -3352,6 +3391,7 @@ msgstr ""
 msgid "Not supported by this protocol"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/dashboard/initController.ts
 #: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
 msgid "Not tested"
 msgstr ""
@@ -3490,6 +3530,7 @@ msgid "Only letters, digits and . _ -"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/fallback.ts
+#: fe-app-forkop/src/forkop/tabs/sections/speedtest.ts
 #: fe-app-forkop/src/forkop/tabs/sections/subscriptions/options.ts
 #: fe-app-forkop/src/forkop/tabs/sections/urltest.ts
 msgid "Only selected"
@@ -4318,6 +4359,10 @@ msgid "Selects the first available node by priority"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/form.ts
+msgid "Selects the node with the highest download speed"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/form.ts
 msgid "Selects the node with the lowest latency"
 msgstr ""
 
@@ -4379,6 +4424,7 @@ msgid "Server details: %s"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/fallback.ts
+#: fe-app-forkop/src/forkop/tabs/sections/speedtest.ts
 #: fe-app-forkop/src/forkop/tabs/sections/subscriptions/options.ts
 #: fe-app-forkop/src/forkop/tabs/sections/urltest.ts
 msgid "Server filter"
@@ -4610,6 +4656,37 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
 msgid "Speed"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/dashboard/initController.ts
+#: fe-app-forkop/src/forkop/tabs/sections/speedtest.ts
+msgid "Speed difference (%)"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/dashboard/initController.ts
+msgid "Speed test failed"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/form.ts
+#: fe-app-forkop/src/forkop/tabs/sections/speedtest.ts
+msgid "SpeedTest"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/dashboard/initController.ts
+#: fe-app-forkop/src/forkop/tabs/dashboard/partials/renderSections.ts
+msgid "SpeedTest details"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/dashboard/initController.ts
+msgid "SpeedTest details are unavailable"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/speedtest.ts
+msgid "SpeedTest settings"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/speedtest.ts
+msgid "SpeedTest: %s"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/program.ts
@@ -4850,6 +4927,10 @@ msgstr ""
 msgid "Sweep with direct baseline"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/speedtest.ts
+msgid "Switch when another server is faster by more than this percentage"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/sections/urltest.ts
 msgid "Switching threshold in ms at which to move to a faster server"
 msgstr ""
@@ -4949,6 +5030,11 @@ msgstr ""
 msgid "Test all sections"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/dashboard/initController.ts
+#: fe-app-forkop/src/forkop/tabs/dashboard/partials/renderSections.ts
+msgid "Test download speed"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/dashboard/partials/renderSections.ts
 msgid "Test latency"
 msgstr ""
@@ -4967,6 +5053,10 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
 msgid "Test the current form strategy"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/dashboard/initController.ts
+msgid "Testing download speed…"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
@@ -5599,6 +5689,7 @@ msgstr ""
 msgid "URLTest: %s"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/speedtest.ts
 #: fe-app-forkop/src/forkop/tabs/sections/urltest.ts
 msgid "Use a positive duration up to 1 minute"
 msgstr ""
@@ -5609,6 +5700,10 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/services/geodata.service.ts
 msgid "Use an interval from 5m to 365d, for example 12h or 1d"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/speedtest.ts
+msgid "Use an interval of at least 30 seconds"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
@@ -5772,6 +5867,7 @@ msgid "Where to send the traffic of this server's connections"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/fallback.ts
+#: fe-app-forkop/src/forkop/tabs/sections/speedtest.ts
 #: fe-app-forkop/src/forkop/tabs/sections/urltest.ts
 msgid "Which servers end up in the group"
 msgstr ""

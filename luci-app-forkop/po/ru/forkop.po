@@ -7,8 +7,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: FORKOP\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-13 16:10+0300\n"
-"PO-Revision-Date: 2026-12-13 16:10+0300\n"
+"POT-Creation-Date: 2026-12-18 14:36+0300\n"
+"PO-Revision-Date: 2026-12-18 14:36+0300\n"
 "Last-Translator: Kirill Kuznetsov\n"
 "Language-Team: none\n"
 "Language: ru\n"
@@ -145,6 +145,9 @@ msgstr "+ Добавить пир"
 
 msgid "+ Add servers"
 msgstr "+ Добавить серверы"
+
+msgid "+ Add SpeedTest"
+msgstr "+ Добавить SpeedTest"
 
 msgid "+ Add tunnel"
 msgstr "+ Добавить туннель"
@@ -302,8 +305,8 @@ msgstr "Добавить TCP-профиль"
 msgid "Add UDP profile"
 msgstr "Добавить UDP-профиль"
 
-msgid "Add URLTest"
-msgstr "Добавить URLTest"
+msgid "Add URLTest or SpeedTest"
+msgstr "Добавить URLTest или SpeedTest"
 
 msgid "Added after every server name"
 msgstr "Добавляется после имени каждого сервера"
@@ -1112,17 +1115,26 @@ msgstr "Скачать найденное"
 msgid "Download section"
 msgstr "Секция для загрузки"
 
+msgid "Download size (bytes)"
+msgstr "Размер загрузки (байт)"
+
 msgid "Download the profile"
 msgstr "Скачать профиль"
 
 msgid "Download the subscription through another section instead of directly"
 msgstr "Загружать подписку через другую секцию, а не напрямую"
 
+msgid "Download URL"
+msgstr "URL загрузки"
+
 msgid "Downloaded"
 msgstr "Загружено"
 
 msgid "Downloading"
 msgstr "Загрузка"
+
+msgid "Downloads through each server to measure its speed"
+msgstr "Загрузка через каждый сервер для измерения его скорости"
 
 msgid "Drop every active connection when the selected server changes"
 msgstr "Сбрасывать все активные соединения при переключении сервера"
@@ -2093,6 +2105,9 @@ msgstr "Макс. скорость к клиенту, Мбит/с"
 msgid "Maximum attempts"
 msgstr "Максимум попыток"
 
+msgid "Maximum bytes per server per round. Total traffic is this limit multiplied by the number of servers"
+msgstr "Максимум байт на сервер за прогон. Общий объём — этот лимит, умноженный на число серверов"
+
 msgid "Maximum padding (bytes)"
 msgstr "Максимальное заполнение (байт)"
 
@@ -2104,6 +2119,12 @@ msgstr "Максимальное время проверки одного сер
 
 msgid "Maximum time to wait for a DNS response"
 msgstr "Максимальное время ожидания ответа DNS"
+
+msgid "Maximum traffic per round"
+msgstr "Максимальный трафик за прогон"
+
+msgid "Mbps"
+msgstr "Мбит/с"
 
 msgid "Memory"
 msgstr "Память"
@@ -3098,6 +3119,9 @@ msgstr "Выбрано: %s"
 msgid "Selects the first available node by priority"
 msgstr "Выбирает первый доступный узел по приоритету"
 
+msgid "Selects the node with the highest download speed"
+msgstr "Выбирает сервер с наибольшей скоростью загрузки"
+
 msgid "Selects the node with the lowest latency"
 msgstr "Выбирает узел с наименьшей задержкой"
 
@@ -3308,6 +3332,27 @@ msgstr "Пробелы недопустимы"
 msgid "Speed"
 msgstr "Скорость"
 
+msgid "Speed difference (%)"
+msgstr "Разница скорости (%)"
+
+msgid "Speed test failed"
+msgstr "Не удалось проверить скорость"
+
+msgid "SpeedTest"
+msgstr "SpeedTest"
+
+msgid "SpeedTest details"
+msgstr "Подробности SpeedTest"
+
+msgid "SpeedTest details are unavailable"
+msgstr "Подробности SpeedTest недоступны"
+
+msgid "SpeedTest settings"
+msgstr "Настройки SpeedTest"
+
+msgid "SpeedTest: %s"
+msgstr "SpeedTest: %s"
+
 msgid "Split positions"
 msgstr "Позиции разбиения"
 
@@ -3482,6 +3527,9 @@ msgstr "Предполагаемые сбои"
 msgid "Sweep with direct baseline"
 msgstr "Sweep с прямым соединением для сравнения"
 
+msgid "Switch when another server is faster by more than this percentage"
+msgstr "Переключаться, когда другой сервер быстрее более чем на указанный процент"
+
 msgid "Switching threshold in ms at which to move to a faster server"
 msgstr "Порог переключения в мс, при которой переключаться на более быстрый сервер"
 
@@ -3554,6 +3602,9 @@ msgstr "Терминал"
 msgid "Test all sections"
 msgstr "Тестировать все секции"
 
+msgid "Test download speed"
+msgstr "Проверить скорость загрузки"
+
 msgid "Test latency"
 msgstr "Тестирование задержки"
 
@@ -3568,6 +3619,9 @@ msgstr "Цель проверки"
 
 msgid "Test the current form strategy"
 msgstr "Проверить стратегию из формы"
+
+msgid "Testing download speed…"
+msgstr "Проверка скорости загрузки…"
 
 msgid "Tests use isolated connections. Active sections keep their configuration. Speed is measured only for suitable download targets; unavailable metrics are shown as not tested."
 msgstr "Проверки используют отдельные соединения. Конфигурация активных секций сохраняется. Скорость измеряется только для подходящих целей загрузки; недоступные показатели отображаются как непроверенные."
@@ -4033,6 +4087,9 @@ msgstr "Добавить представителей семейств"
 
 msgid "Use an interval from 5m to 365d, for example 12h or 1d"
 msgstr "Укажите интервал от 5m до 365d, например 12h или 1d"
+
+msgid "Use an interval of at least 30 seconds"
+msgstr "Укажите интервал не менее 30 секунд"
 
 msgid "Use automatic selection"
 msgstr "Использовать автоматический подбор"

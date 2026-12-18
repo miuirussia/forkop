@@ -98,6 +98,7 @@ describe('deleting a section', () => {
       ['parent', 'subscription_url', []],
       ['parent', 'section_interface', []],
       ['parent', 'urltest', []],
+      ['parent', 'speedtest', []],
       ['parent', 'fallback_group', [], undefined, 'removeFallbackLevels'],
       ['parent', 'tunnel', [], undefined, 'removeTunnelPeers'],
     ]);

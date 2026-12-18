@@ -58,6 +58,7 @@ function proxy(
     idle_timeout: options.idle_timeout,
     groups: options.groups,
     fixed: options.fixed,
+    speedtest: options.speedtest,
   };
 }
 
@@ -185,6 +186,76 @@ describe('getDashboardSections', () => {
     mocks.canUseDirectClashApi.mockReturnValue(false);
     vi.stubGlobal('window', undefined);
     vi.stubGlobal('fetch', undefined);
+  });
+
+  it('keeps bandwidth results separate from latency and hydrates SpeedTest settings', async () => {
+    mocks.getConfigSections.mockResolvedValue([
+      section(),
+      ...links([
+        ['A', 'socks://127.0.0.1:1080#A'],
+        ['B', 'socks://127.0.0.1:1081#B'],
+      ]),
+      child('speedtest', 'speed', {
+        name: 'Download',
+        max_bytes: '1048576',
+        tolerance: '0',
+      }),
+    ]);
+    setClashProxies({
+      Office: proxy('Selector', {
+        all: ['Office/Download'],
+        now: 'Office/Download',
+      }),
+      'Office/Download': proxy('SpeedTest', {
+        all: ['Office/A', 'Office/B'],
+        now: 'Office/B',
+        speedtest: {
+          running: true,
+          results: {
+            'Office/A': {
+              time: '2026-12-18T10:00:00Z',
+              bytes: 1048576,
+              duration: 1,
+              bytes_per_second: 1048576,
+              udp: true,
+            },
+            'Office/B': {
+              time: '2026-12-18T10:00:01Z',
+              bytes: 1048576,
+              duration: 0.5,
+              bytes_per_second: 2097152,
+              udp: true,
+            },
+          },
+        },
+      }),
+      'Office/A': proxy('SOCKS', { history: [{ time: '', delay: 10 }] }),
+      'Office/B': proxy('SOCKS', { history: [{ time: '', delay: 50 }] }),
+    });
+    const result = await getDashboardSections();
+    const group = result.data[0].outbounds[0];
+    expect(group.type).toBe('SpeedTest');
+    expect(group.urlTestInfo).toBeUndefined();
+    expect(group.speedTestInfo).toMatchObject({
+      displayName: 'Download',
+      maxBytes: 1048576,
+      tolerancePercent: 0,
+      running: true,
+      outbounds: [
+        {
+          code: 'Office/B',
+          selected: true,
+          bytesPerSecond: 2097152,
+          latency: 50,
+        },
+        {
+          code: 'Office/A',
+          selected: false,
+          bytesPerSecond: 1048576,
+          latency: 10,
+        },
+      ],
+    });
   });
 
   it('shows the real standalone Desync outbound without selector or link controls', async () => {

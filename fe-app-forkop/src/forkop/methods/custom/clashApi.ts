@@ -485,3 +485,11 @@ export function closeAllClashApiConnections() {
     CLASH_API_MUTATION_TIMEOUT_MS,
   );
 }
+
+export function runClashApiSpeedTest(tag: string) {
+  return requestClashApi<ClashAPI.ProxyBase['speedtest']>(
+    `/proxies/${encodeURIComponent(tag)}/speedtest`,
+    { method: 'POST' },
+    CLASH_API_MUTATION_TIMEOUT_MS,
+  );
+}

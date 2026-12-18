@@ -1,3 +1,8 @@
+import {
+  speedTestChildDefaults,
+  showSpeedTestSettingsModal,
+  validateSpeedTestItemsBeforeSave,
+} from './speedtest';
 import { addDesyncOptions } from './desync/form';
 import { renderChildItemLabel } from '../../cbi/listItems';
 import { FORKOP_UCI_PACKAGE, RESERVED_RUNTIME_TAGS } from '../../../constants';
@@ -529,6 +534,31 @@ export function createSectionContent(section: CBISection) {
   o.renderItemSettingsModal = showUrlTestSettingsModal;
   o.validateItemsOnSave = function (section_id: string, values: unknown) {
     return validateUrlTestItemsBeforeSave(section_id, values, this);
+  };
+  o.renderListItemLabel = function (section_id: string, itemId: string) {
+    return renderChildItemLabel(this, section_id, itemId);
+  };
+  o.onListChange = refreshLiveChoiceWidgets;
+
+  o = section.taboption(
+    'settings',
+    ButtonAddSettingsDynamicList,
+    'speedtest',
+    _('SpeedTest'),
+    _('Selects the node with the highest download speed'),
+  );
+  o.depends('action', 'connection');
+  o.rmempty = true;
+  o.modalonly = true;
+  o.addButtonLabel = _('+ Add SpeedTest');
+  o.childType = 'speedtest';
+  o.childValueOption = 'name';
+  o.createId = () => nextSectionId('speedtest');
+  o.childDefaults = speedTestChildDefaults();
+  outboundNameSourceOptions.set('speedtest', o);
+  o.renderItemSettingsModal = showSpeedTestSettingsModal;
+  o.validateItemsOnSave = function (section_id: string, values: unknown) {
+    return validateSpeedTestItemsBeforeSave(section_id, values, this);
   };
   o.renderListItemLabel = function (section_id: string, itemId: string) {
     return renderChildItemLabel(this, section_id, itemId);

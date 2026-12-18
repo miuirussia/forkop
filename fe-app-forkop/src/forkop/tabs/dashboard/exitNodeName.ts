@@ -19,6 +19,7 @@ export function exitNodeName(
     }
     const member = (
       outbound.urlTestInfo?.outbounds ||
+      outbound.speedTestInfo?.outbounds ||
       outbound.fallbackInfo?.outbounds ||
       []
     ).find((candidate) => candidate.code === tag);

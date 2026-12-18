@@ -24,6 +24,14 @@
       "testing_url": "https://www.gstatic.com/generate_204",
       "tolerance": "50"
     },
+    "speedtest": {
+      "check_interval": "15m",
+      "idle_timeout": "30m",
+      "max_bytes": "4194304",
+      "probe_timeout": "10s",
+      "testing_url": "https://speed.cloudflare.com/__down?bytes=4194304",
+      "tolerance": "20"
+    },
     "fallback_group": {
       "attempt_timeout": "5s",
       "expected_status": "*",

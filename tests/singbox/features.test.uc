@@ -95,4 +95,16 @@ t.test("the page is told each feature, the tags that make it and the types that 
     stub.restore();
 });
 
+t.test("SpeedTest requires the explicit core capability", () => {
+    let dir = stub.tmpdir();
+    features.paths.binary = dir + "/sing-box";
+    fs.writefile(features.paths.binary, "#!/bin/sh\n# speedtest\n");
+    stub.commands([ [ features.paths.binary + " version", { status: 0, stdout: version_text(TINY) + "Capabilities: forkop-desync-v2 speedtest-v1\n" } ] ]);
+    t.ok(features.speedtest_supported());
+    fs.writefile(features.paths.binary, "#!/bin/sh\n# older core\n");
+    stub.commands([ [ features.paths.binary + " version", { status: 0, stdout: version_text(TINY) } ] ]);
+    t.ok(!features.speedtest_supported());
+    stub.restore();
+});
+
 t.done();

@@ -24,6 +24,7 @@ const SECTION_ID_PREFIXES: Record<string, string> = {
   tunnel: 'tunnel',
   tunnel_peer: 'peer',
   urltest: 'urltest',
+  speedtest: 'speedtest',
 };
 
 const issuedSectionIds = new Set<string>();

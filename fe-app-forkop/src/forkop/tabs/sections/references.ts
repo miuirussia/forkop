@@ -158,6 +158,7 @@ export function desyncSectionProblem(map: CBIMap, sectionId: string) {
   const hasSources = [
     ...CONNECTION_OUTBOUND_SOURCES,
     'urltest',
+    'speedtest',
     'fallback_group',
   ].some(
     (name) =>

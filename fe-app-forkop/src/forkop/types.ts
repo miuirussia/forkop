@@ -19,6 +19,20 @@ export namespace ClashAPI {
       outbounds?: string[];
     }>;
     fixed?: string;
+    speedtest?: {
+      running: boolean;
+      results: Record<
+        string,
+        {
+          time: string;
+          bytes: number;
+          duration: number;
+          bytes_per_second: number;
+          error?: string;
+          udp: boolean;
+        }
+      >;
+    };
   }
 
   export interface Proxies {
@@ -137,6 +151,7 @@ export namespace Forkop {
     canCopyLink?: boolean;
     subscriptionTag?: string;
     urlTestInfo?: UrlTestInfo;
+    speedTestInfo?: SpeedTestInfo;
     fallbackInfo?: FallbackInfo;
   }
 
@@ -148,6 +163,25 @@ export namespace Forkop {
     type: string;
     selected: boolean;
     subscriptionTag?: string;
+  }
+
+  export interface SpeedTestMember extends UrlTestMember {
+    bytesPerSecond?: number;
+    measuredAt?: string;
+    speedError?: string;
+  }
+  export interface SpeedTestInfo {
+    code: string;
+    displayName: string;
+    url?: string;
+    interval?: string;
+    timeout?: string;
+    maxBytes?: number;
+    tolerancePercent?: number;
+    idleTimeout?: string;
+    interruptExistConnections?: boolean;
+    running: boolean;
+    outbounds: SpeedTestMember[];
   }
 
   export interface UrlTestInfo {
@@ -230,6 +264,7 @@ export namespace Forkop {
   type RuleAction = 'connection' | 'desync' | 'bypass' | 'block';
   type ProxyConfigType =
     | 'urltest'
+    | 'speedtest'
     | 'selector'
     | 'url'
     | 'outbound'
@@ -250,6 +285,7 @@ export namespace Forkop {
       | 'section_interface'
       | 'connection_link'
       | 'urltest'
+      | 'speedtest'
       | 'fallback_group'
       | 'fallback_level'
       | 'tunnel'
@@ -273,6 +309,8 @@ export namespace Forkop {
     outbound_jsons?: string[];
     urltests?: string[];
     urltest_settings?: string;
+    speedtests?: string[];
+    speedtest_settings?: string;
     fallback_groups?: string[];
     fallback_group_settings?: string;
     subscription_update_enabled?: '0' | '1';
@@ -292,7 +330,9 @@ export namespace Forkop {
     name?: string;
     display_name?: string;
     check_interval?: string;
+    probe_timeout?: string;
     tolerance?: string;
+    max_bytes?: string;
     testing_url?: string;
     idle_timeout?: string;
     interrupt_exist_connections?: '0' | '1';

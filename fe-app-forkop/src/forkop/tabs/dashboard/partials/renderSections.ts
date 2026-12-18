@@ -34,6 +34,8 @@ interface IRenderSectionsProps {
     section: Forkop.OutboundGroup,
     outbound: Forkop.Outbound,
   ) => void;
+  onShowSpeedTestInfo?: (outbound: Forkop.Outbound) => void;
+  onTestSpeed?: (outbound: Forkop.Outbound) => void;
   onShowUrlTestInfo: (outbound: Forkop.Outbound) => void;
   onShowFallbackInfo: (outbound: Forkop.Outbound) => void;
   onShowTailscaleInfo: (outbound: Forkop.Outbound) => void;
@@ -296,6 +298,8 @@ function renderDefaultState({
   section,
   onChooseOutbound,
   onCopyOutbound,
+  onShowSpeedTestInfo,
+  onTestSpeed,
   onShowUrlTestInfo,
   onShowFallbackInfo,
   onShowTailscaleInfo,
@@ -324,7 +328,8 @@ function renderDefaultState({
   function renderOutbound(outbound: Forkop.Outbound) {
     const canCopyLink =
       Boolean(outbound.canCopyLink) || isCopyableProxyLink(outbound.link);
-    const groupInfo = outbound.urlTestInfo || outbound.fallbackInfo;
+    const groupInfo =
+      outbound.urlTestInfo || outbound.fallbackInfo || outbound.speedTestInfo;
     // A group with no members cannot dial: there is nothing to measure or select.
     const hasGroupMembers = !groupInfo || groupInfo.outbounds.length > 0;
     const canChooseOutbound =
@@ -332,7 +337,9 @@ function renderDefaultState({
     const showLatency = hasGroupMembers;
     const latencyType: 'group' | 'proxy' = groupInfo ? 'group' : 'proxy';
     const latencyTarget = outbound.code;
-    const outboundLatencyFetching = latencyFetchingTargets.has(latencyTarget);
+    const outboundLatencyFetching =
+      outbound.speedTestInfo?.running ||
+      latencyFetchingTargets.has(latencyTarget);
     const canTestOutboundLatency = showLatency && !outboundLatencyFetching;
     const className = [
       'fkp_dashboard-page__outbound-grid__item',
@@ -352,22 +359,36 @@ function renderDefaultState({
       outbound.latency,
       outbound.latencyFailed,
     );
-    const latencyValue = outbound.latency ? `${outbound.latency}ms` : _('N/A');
+    const speed = outbound.speedTestInfo?.outbounds.find(
+      (member) => member.selected,
+    )?.bytesPerSecond;
+    const latencyValue = outbound.speedTestInfo
+      ? speed
+        ? `${((speed * 8) / 1e6).toFixed(2)} ${_('Mbps')}`
+        : _('N/A')
+      : outbound.latency
+        ? `${outbound.latency}ms`
+        : _('N/A');
     const latency = showLatency
       ? E(
           'button',
           {
             type: 'button',
             class: `btn fkp_dashboard-page__outbound-grid__item__latency ${latencyClass}`,
-            title: _('Test latency'),
-            'aria-label': _('Test latency'),
+            title: outbound.speedTestInfo
+              ? _('Test download speed')
+              : _('Test latency'),
+            'aria-label': outbound.speedTestInfo
+              ? _('Test download speed')
+              : _('Test latency'),
             'aria-busy': outboundLatencyFetching ? 'true' : undefined,
             disabled: canTestOutboundLatency ? undefined : true,
             click: (event: MouseEvent) => {
               event.preventDefault();
               event.stopPropagation();
               if (canTestOutboundLatency) {
-                onTestOutboundLatency(latencyType, latencyTarget);
+                if (outbound.speedTestInfo) onTestSpeed?.(outbound);
+                else onTestOutboundLatency(latencyType, latencyTarget);
               }
             },
           },
@@ -445,6 +466,25 @@ function renderDefaultState({
                     click: (event: MouseEvent) => {
                       event.stopPropagation();
                       onShowUrlTestInfo(outbound);
+                    },
+                  },
+                  renderInfoIcon24(),
+                ),
+              ]
+            : []),
+          ...(outbound.speedTestInfo
+            ? [
+                E(
+                  'button',
+                  {
+                    type: 'button',
+                    class:
+                      'btn fkp_dashboard-page__outbound-grid__item__copy-button',
+                    title: _('SpeedTest details'),
+                    'aria-label': _('SpeedTest details'),
+                    click: (event: MouseEvent) => {
+                      event.stopPropagation();
+                      onShowSpeedTestInfo?.(outbound);
                     },
                   },
                   renderInfoIcon24(),
@@ -617,6 +657,9 @@ function renderDefaultState({
   const selected = section.withTagSelect
     ? section.outbounds.find((outbound) => outbound.selected)
     : section.outbounds[0];
+  const selectedSpeed = selected?.speedTestInfo?.outbounds.find(
+    (member) => member.selected,
+  )?.bytesPerSecond;
   const showCurrent =
     collapsed || (section.withTagSelect && section.outbounds.length > 1);
   const current =
@@ -629,7 +672,9 @@ function renderDefaultState({
               section.withTagSelect ? selected.displayName : selected.type,
             ),
           ),
-          ...(selected.latency || selected.latencyFailed
+          ...(selected.speedTestInfo ||
+          selected.latency ||
+          selected.latencyFailed
             ? [
                 E(
                   'span',
@@ -639,7 +684,13 @@ function renderDefaultState({
                       selected.latencyFailed,
                     ),
                   },
-                  selected.latencyFailed ? _('N/A') : `${selected.latency}ms`,
+                  selected.speedTestInfo
+                    ? selectedSpeed
+                      ? `${((selectedSpeed * 8) / 1e6).toFixed(2)} ${_('Mbps')}`
+                      : _('N/A')
+                    : selected.latencyFailed
+                      ? _('N/A')
+                      : `${selected.latency}ms`,
                 ),
               ]
             : []),

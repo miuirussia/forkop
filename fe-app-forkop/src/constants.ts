@@ -108,3 +108,23 @@ export const COMMAND_TIMEOUT = 10000;
 // The theme's own monospace stack falls back to Courier New on Windows and Linux.
 export const MONOSPACE_FONT =
   'ui-monospace, "Cascadia Mono", "SF Mono", SFMono-Regular, Menlo, Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace';
+
+export const DEFAULT_SPEED_TEST_URL =
+  'https://speed.cloudflare.com/__down?bytes=4194304';
+
+export const SPEED_TEST_URL_OPTIONS = [
+  { url: DEFAULT_SPEED_TEST_URL, label: 'Cloudflare' },
+  { url: 'https://proof.ovh.net/files/10Mb.dat', label: 'OVHcloud — Roubaix' },
+  {
+    url: 'https://fsn1-speed.hetzner.com/100MB.bin',
+    label: 'Hetzner — Falkenstein',
+  },
+  {
+    url: 'https://nbg1-speed.hetzner.com/100MB.bin',
+    label: 'Hetzner — Nuremberg',
+  },
+  {
+    url: 'https://hel1-speed.hetzner.com/100MB.bin',
+    label: 'Hetzner — Helsinki',
+  },
+];

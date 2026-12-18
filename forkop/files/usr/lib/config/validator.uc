@@ -227,6 +227,7 @@ const CHILD_KINDS = {
     tunnel: [ "a tunnel", "tunnel" ],
     json: [ "a JSON outbound", "JSON outbound" ],
     urltest: [ "a URLTest", "URLTest" ],
+    speedtest: [ "a SpeedTest", "SpeedTest" ],
     fallback: [ "a fallback group", "fallback group" ]
 };
 
@@ -635,6 +636,10 @@ function validate_section_group_references(section) {
             urltest_names[display_name] = true;
     }
 
+    for (let id in connections.speedtests(section)) {
+        let display_name = trim(as_string(connections.speedtest_display_name(section, id)));
+        if (display_name != "") urltest_names[display_name] = true;
+    }
     for (let group_id in connections.fallback_groups(section))
         for (let level_id in connections.fallback_levels(group_id))
             for (let value in array_or_empty(connections.fallback_level_include_groups(group_id, level_id))) {
@@ -1142,7 +1147,7 @@ function validate_rule(section, sections, context) {
         // A desync socket is always opened by its own direct dialer. Leaving stale
         // connection children active would promise a cascade the engine cannot honor.
         if (connections.has_connection_sources(section) ||
-            length(connections.urltests(section)) || length(connections.fallback_groups(section)) ||
+            length(connections.urltests(section)) || length(connections.speedtests(section)) || length(connections.fallback_groups(section)) ||
             option(section, "detour_section", "") != "" || option(section, "detour", "") != "")
             fail_validation("Desync section '" + section_label(section) + "' owns its direct socket and cannot contain connection sources or cascades");
         desync.check_core(options);
@@ -1195,6 +1200,33 @@ function validate_rule(section, sections, context) {
                 singbox_constants.FILTERABLE_GROUP_TYPES,
                 urltest
             );
+        }
+
+        for (let id in connections.speedtests(section)) {
+            let owner = "SpeedTest '" + connections.speedtest_display_name(section, id) + "'";
+            if (!features.speedtest_supported())
+                fail_validation(owner + " requires sing-box-forkop with speedtest-v1 support. Update the core");
+            validate_http_url_option(connections.speedtest_testing_url(section, id), "Download URL of " + owner);
+            let interval = connections.speedtest_check_interval(section, id);
+            let timeout = connections.speedtest_probe_timeout(section, id);
+            let idle = connections.speedtest_idle_timeout(section, id);
+            validate_required_duration_option(interval, "Check interval of " + owner);
+            validate_required_duration_option(timeout, "Check timeout of " + owner);
+            validate_required_duration_option(idle, "Idle timeout of " + owner);
+            if (core_common.duration_to_nanoseconds(interval) < 30000000000 ||
+                core_common.duration_to_nanoseconds(timeout) > 60000000000 ||
+                core_common.duration_to_nanoseconds(interval) > core_common.duration_to_nanoseconds(idle))
+                fail_validation(owner + " requires an interval of at least 30s, timeout up to 1m and idle timeout at least the interval");
+            for (let field in [ [ connections.speedtest_tolerance(section, id), 0, 100, "Switching threshold" ],
+                [ connections.speedtest_max_bytes(section, id), 16384, 4194304, "Download size" ] ]) {
+                let value = as_string(field[0]);
+                if (match(value, /^[0-9]+$/) == null || int(value, 10) < field[1] || int(value, 10) > field[2])
+                    fail_validation("Invalid " + field[3] + " of " + owner);
+            }
+            let mode = connections.speedtest_filter_mode(section, id);
+            validate_server_filter_mode(mode, owner, false);
+            validate_server_filter_regexes(mode, connections.speedtest_include_regex(section, id), connections.speedtest_exclude_regex(section, id), owner);
+            validate_server_filter_types(connections.speedtest_exclude_types(section, id), singbox_constants.FILTERABLE_GROUP_TYPES, owner);
         }
 
         for (let group_id in connections.fallback_groups(section))

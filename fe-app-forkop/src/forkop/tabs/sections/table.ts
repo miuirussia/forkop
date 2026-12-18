@@ -14,6 +14,7 @@ export function configureSectionSection(sectionRef: CBISection) {
     cleanupRemovedChildItems(section_id, 'subscription_url', []);
     cleanupRemovedChildItems(section_id, 'section_interface', []);
     cleanupRemovedChildItems(section_id, 'urltest', []);
+    cleanupRemovedChildItems(section_id, 'speedtest', []);
     cleanupRemovedChildItems(
       section_id,
       'fallback_group',

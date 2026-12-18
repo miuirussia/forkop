@@ -110,6 +110,23 @@ var DOMAIN_LIST_INCLUDES = {
 };
 var COMMAND_TIMEOUT = 1e4;
 var MONOSPACE_FONT = 'ui-monospace, "Cascadia Mono", "SF Mono", SFMono-Regular, Menlo, Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace';
+var DEFAULT_SPEED_TEST_URL = "https://speed.cloudflare.com/__down?bytes=4194304";
+var SPEED_TEST_URL_OPTIONS = [
+  { url: DEFAULT_SPEED_TEST_URL, label: "Cloudflare" },
+  { url: "https://proof.ovh.net/files/10Mb.dat", label: "OVHcloud \u2014 Roubaix" },
+  {
+    url: "https://fsn1-speed.hetzner.com/100MB.bin",
+    label: "Hetzner \u2014 Falkenstein"
+  },
+  {
+    url: "https://nbg1-speed.hetzner.com/100MB.bin",
+    label: "Hetzner \u2014 Nuremberg"
+  },
+  {
+    url: "https://hel1-speed.hetzner.com/100MB.bin",
+    label: "Hetzner \u2014 Helsinki"
+  }
+];
 
 // src/helpers/element.ts
 function element(...args) {
@@ -2234,6 +2251,13 @@ function closeAllClashApiConnections() {
     CLASH_API_MUTATION_TIMEOUT_MS
   );
 }
+function runClashApiSpeedTest(tag) {
+  return requestClashApi(
+    `/proxies/${encodeURIComponent(tag)}/speedtest`,
+    { method: "POST" },
+    CLASH_API_MUTATION_TIMEOUT_MS
+  );
+}
 
 // src/helpers/isCopyableProxyLink.ts
 var COPYABLE_PROXY_URI_RE = /^(phobos|anytls|http2|http3|https?|naive\+https|naive\+quic|mieru|mierus|vless|vmess|trojan|ss|hysteria|hysteria2|hy2|tuic|socks|socks4|socks4a|socks5|tt):\/\//i;
@@ -2287,6 +2311,7 @@ function hydrateConfigSections(configSections) {
   const subscriptionUrls = childSections(configSections, "subscription_url");
   const interfaces = childSections(configSections, "section_interface");
   const urltests = childSections(configSections, "urltest");
+  const speedtests = childSections(configSections, "speedtest");
   const fallbackGroups = childSections(configSections, "fallback_group");
   const fallbackLevels = childSections(configSections, "fallback_level");
   const tunnels = childSections(configSections, "tunnel");
@@ -2299,6 +2324,7 @@ function hydrateConfigSections(configSections) {
     const subscriptionUrlItems = ownedChildSections(next, subscriptionUrls);
     const interfaceItems = ownedChildSections(next, interfaces);
     const urltestItems = ownedChildSections(next, urltests);
+    const speedtestItems = ownedChildSections(next, speedtests);
     const fallbackGroupItems = ownedChildSections(next, fallbackGroups);
     const tunnelItems = ownedChildSections(next, tunnels);
     const linkItems = ownedChildSections(next, links).sort(
@@ -2340,6 +2366,26 @@ function hydrateConfigSections(configSections) {
         };
       });
       next.urltest_settings = compactSettingsMap(settings);
+    }
+    if (speedtestItems.length) {
+      next.speedtests = speedtestItems.map((item) => item[".name"]);
+      next.speedtest_settings = compactSettingsMap(
+        Object.fromEntries(
+          speedtestItems.map((item) => [
+            item[".name"],
+            {
+              display_name: item.name,
+              testing_url: item.testing_url,
+              check_interval: item.check_interval,
+              probe_timeout: item.probe_timeout,
+              max_bytes: item.max_bytes,
+              tolerance: item.tolerance,
+              idle_timeout: item.idle_timeout,
+              interrupt_exist_connections: item.interrupt_exist_connections
+            }
+          ])
+        )
+      );
     }
     if (fallbackGroupItems.length) {
       const settings = {};
@@ -2411,6 +2457,9 @@ function shouldUseProxyGroup(section2) {
 function getSectionProxyConfigType(section2) {
   if (hasSubscriptionSources(section2)) {
     return "subscription";
+  }
+  if (getListValues(section2.speedtests).length && shouldUseProxyGroup(section2)) {
+    return "speedtest";
   }
   if (isUrlTestEnabled(section2) && shouldUseProxyGroup(section2)) {
     return "urltest";
@@ -2770,6 +2819,53 @@ function buildFallbackInfo({
     outbounds
   };
 }
+function buildSpeedTestInfo(code, entry, section2, proxyByCode, subscriptionTags) {
+  const settingsMap = itemSettingsMap(section2.speedtest_settings);
+  const settings = Object.values(settingsMap).find(
+    (item) => getChildTag(section2, itemSettingString(item, "display_name")) === code
+  ) || {};
+  const outbounds = uniqueCodes(entry.value.all || []).map((memberCode) => {
+    const sample = entry.value.speedtest?.results[memberCode];
+    const member = proxyByCode.get(memberCode);
+    return {
+      code: memberCode,
+      ...getOutboundPresentation(
+        memberCode,
+        getDisplayName(section2),
+        subscriptionTags
+      ),
+      type: getOutboundDisplayType(member),
+      latency: member?.value.history?.[0]?.delay || 0,
+      selected: entry.value.now === memberCode,
+      bytesPerSecond: sample?.error ? void 0 : sample?.bytes_per_second,
+      measuredAt: sample?.time,
+      speedError: sample?.error
+    };
+  }).sort(
+    (a, b) => Number(b.selected) - Number(a.selected) || (b.bytesPerSecond || 0) - (a.bytesPerSecond || 0)
+  );
+  return {
+    code,
+    displayName: itemSettingString(
+      settings,
+      "display_name",
+      code.slice(code.indexOf("/") + 1)
+    ),
+    url: itemSettingString(settings, "testing_url", DEFAULT_SPEED_TEST_URL),
+    interval: itemSettingString(settings, "check_interval", "15m"),
+    timeout: itemSettingString(settings, "probe_timeout", "10s"),
+    maxBytes: itemSettingNumber(settings, "max_bytes", 4194304),
+    tolerancePercent: itemSettingNumber(settings, "tolerance", 20),
+    idleTimeout: itemSettingString(settings, "idle_timeout", "30m"),
+    interruptExistConnections: itemSettingBoolean(
+      settings,
+      "interrupt_exist_connections",
+      false
+    ),
+    running: entry.value.speedtest?.running || false,
+    outbounds
+  };
+}
 function buildProxyGroupOutbounds(section2, proxies, subscriptionTags) {
   const sectionDisplayName = getDisplayName(section2);
   const exportableProviderTags = subscriptionTags.map(
@@ -2824,21 +2920,23 @@ function buildProxyGroupOutbounds(section2, proxies, subscriptionTags) {
       sectionDisplayName,
       subscriptionTags
     }) : void 0;
-    const groupInfo = urlTestInfo || fallbackInfo;
+    const speedTestInfo = item.value.type.toLowerCase() === "speedtest" ? buildSpeedTestInfo(code, item, section2, proxyByCode, subscriptionTags) : void 0;
+    const groupInfo = urlTestInfo || fallbackInfo || speedTestInfo;
     const selectedGroupMember = groupInfo?.outbounds.find(
       (member) => member.selected
     );
     return [
       {
         code,
-        displayName,
-        subscriptionTag: fallbackConfig || urlTestConfig ? void 0 : presentation.subscriptionTag,
+        displayName: speedTestInfo?.displayName || displayName,
+        subscriptionTag: fallbackConfig || urlTestConfig || speedTestInfo ? void 0 : presentation.subscriptionTag,
         latency: selectedGroupMember?.latency || item.value.history?.[0]?.delay || 0,
         type: fallbackConfig ? "Fallback" : getOutboundDisplayType(item) || "URLTest",
         selected: selector?.value?.now === code,
         link,
         canCopyLink,
         urlTestInfo,
+        speedTestInfo,
         fallbackInfo
       }
     ];
@@ -7815,6 +7913,8 @@ function renderDefaultState({
   section: section2,
   onChooseOutbound,
   onCopyOutbound,
+  onShowSpeedTestInfo,
+  onTestSpeed,
   onShowUrlTestInfo,
   onShowFallbackInfo,
   onShowTailscaleInfo,
@@ -7841,13 +7941,13 @@ function renderDefaultState({
   }
   function renderOutbound(outbound) {
     const canCopyLink = Boolean(outbound.canCopyLink) || isCopyableProxyLink(outbound.link);
-    const groupInfo = outbound.urlTestInfo || outbound.fallbackInfo;
+    const groupInfo = outbound.urlTestInfo || outbound.fallbackInfo || outbound.speedTestInfo;
     const hasGroupMembers = !groupInfo || groupInfo.outbounds.length > 0;
     const canChooseOutbound = section2.withTagSelect && hasGroupMembers && !outbound.selected;
     const showLatency = hasGroupMembers;
     const latencyType = groupInfo ? "group" : "proxy";
     const latencyTarget2 = outbound.code;
-    const outboundLatencyFetching = latencyFetchingTargets.has(latencyTarget2);
+    const outboundLatencyFetching = outbound.speedTestInfo?.running || latencyFetchingTargets.has(latencyTarget2);
     const canTestOutboundLatency = showLatency && !outboundLatencyFetching;
     const className = [
       "fkp_dashboard-page__outbound-grid__item",
@@ -7859,21 +7959,25 @@ function renderDefaultState({
       outbound.latency,
       outbound.latencyFailed
     );
-    const latencyValue = outbound.latency ? `${outbound.latency}ms` : _("N/A");
+    const speed = outbound.speedTestInfo?.outbounds.find(
+      (member) => member.selected
+    )?.bytesPerSecond;
+    const latencyValue = outbound.speedTestInfo ? speed ? `${(speed * 8 / 1e6).toFixed(2)} ${_("Mbps")}` : _("N/A") : outbound.latency ? `${outbound.latency}ms` : _("N/A");
     const latency = showLatency ? textE(
       "button",
       {
         type: "button",
         class: `btn fkp_dashboard-page__outbound-grid__item__latency ${latencyClass}`,
-        title: _("Test latency"),
-        "aria-label": _("Test latency"),
+        title: outbound.speedTestInfo ? _("Test download speed") : _("Test latency"),
+        "aria-label": outbound.speedTestInfo ? _("Test download speed") : _("Test latency"),
         "aria-busy": outboundLatencyFetching ? "true" : void 0,
         disabled: canTestOutboundLatency ? void 0 : true,
         click: (event) => {
           event.preventDefault();
           event.stopPropagation();
           if (canTestOutboundLatency) {
-            onTestOutboundLatency(latencyType, latencyTarget2);
+            if (outbound.speedTestInfo) onTestSpeed?.(outbound);
+            else onTestOutboundLatency(latencyType, latencyTarget2);
           }
         }
       },
@@ -7936,6 +8040,22 @@ function renderDefaultState({
                 click: (event) => {
                   event.stopPropagation();
                   onShowUrlTestInfo(outbound);
+                }
+              },
+              renderInfoIcon24()
+            )
+          ] : [],
+          ...outbound.speedTestInfo ? [
+            textE(
+              "button",
+              {
+                type: "button",
+                class: "btn fkp_dashboard-page__outbound-grid__item__copy-button",
+                title: _("SpeedTest details"),
+                "aria-label": _("SpeedTest details"),
+                click: (event) => {
+                  event.stopPropagation();
+                  onShowSpeedTestInfo?.(outbound);
                 }
               },
               renderInfoIcon24()
@@ -8067,6 +8187,9 @@ function renderDefaultState({
     renderChevronUpIcon24()
   ) : void 0;
   const selected = section2.withTagSelect ? section2.outbounds.find((outbound) => outbound.selected) : section2.outbounds[0];
+  const selectedSpeed = selected?.speedTestInfo?.outbounds.find(
+    (member) => member.selected
+  )?.bytesPerSecond;
   const showCurrent = collapsed || section2.withTagSelect && section2.outbounds.length > 1;
   const current = selected && showCurrent ? textE("span", { class: "fkp_dashboard-page__outbound-section__current" }, [
     textE(
@@ -8076,7 +8199,7 @@ function renderDefaultState({
         section2.withTagSelect ? selected.displayName : selected.type
       )
     ),
-    ...selected.latency || selected.latencyFailed ? [
+    ...selected.speedTestInfo || selected.latency || selected.latencyFailed ? [
       textE(
         "span",
         {
@@ -8085,7 +8208,7 @@ function renderDefaultState({
             selected.latencyFailed
           )
         },
-        selected.latencyFailed ? _("N/A") : `${selected.latency}ms`
+        selected.speedTestInfo ? selectedSpeed ? `${(selectedSpeed * 8 / 1e6).toFixed(2)} ${_("Mbps")}` : _("N/A") : selected.latencyFailed ? _("N/A") : `${selected.latency}ms`
       )
     ] : []
   ]) : void 0;
@@ -9333,7 +9456,7 @@ function exitNodeName(section2, tag) {
     if (outbound.code === tag) {
       return outbound.displayName;
     }
-    const member = (outbound.urlTestInfo?.outbounds || outbound.fallbackInfo?.outbounds || []).find((candidate) => candidate.code === tag);
+    const member = (outbound.urlTestInfo?.outbounds || outbound.speedTestInfo?.outbounds || outbound.fallbackInfo?.outbounds || []).find((candidate) => candidate.code === tag);
     if (member) {
       return member.displayName;
     }
@@ -14502,6 +14625,121 @@ function handleShowUrlTestInfo(outbound) {
     () => renderUrlTestInfoModal(findGroupInfo("urlTestInfo", info.code))
   );
 }
+function speedLabel(value) {
+  return value && Number.isFinite(value) ? `${(value * 8 / 1e6).toFixed(2)} ${_("Mbps")}` : _("N/A");
+}
+function renderSpeedTestInfoModal(info) {
+  if (!info) return [textE("div", {}, _("SpeedTest details are unavailable"))];
+  const selected = info.outbounds.find((member) => member.selected);
+  const fields2 = [
+    [_("Selected"), selected?.displayName || _("N/A")],
+    [_("Download URL"), renderDetailsUrl(info.url)],
+    [_("Check interval"), info.interval || "15m"],
+    [_("Check timeout"), info.timeout || "10s"],
+    [_("Download size (bytes)"), `${info.maxBytes || 4194304}`],
+    [
+      _("Maximum traffic per round"),
+      `${((info.maxBytes || 4194304) * info.outbounds.length / 1048576).toFixed(2)} MiB`
+    ],
+    [_("Speed difference (%)"), `${info.tolerancePercent ?? 20}%`],
+    [_("Idle timeout"), info.idleTimeout || "30m"],
+    [
+      _("Interrupt connections"),
+      formatUrlTestModalValue(info.interruptExistConnections)
+    ]
+  ];
+  return [
+    textE(
+      "dl",
+      { class: "fkp_dashboard-page__urltest-details__params" },
+      fields2.map(
+        ([label, value]) => textE("div", { class: "fkp_dashboard-page__urltest-details__param" }, [
+          textE("dt", {}, label),
+          textE("dd", {}, [value])
+        ])
+      )
+    ),
+    textE(
+      "button",
+      {
+        type: "button",
+        class: "btn cbi-button",
+        disabled: info.running || speedTestRequests.has(info.code),
+        click: () => {
+          void handleTestSpeed(info.code);
+        }
+      },
+      info.running ? _("Testing download speed\u2026") : _("Test download speed")
+    ),
+    textE(
+      "div",
+      { class: "fkp_dashboard-page__urltest-details__table" },
+      info.outbounds.map(
+        (member) => textE(
+          "div",
+          {
+            class: `fkp_dashboard-page__urltest-details__row${member.selected ? " fkp_dashboard-page__urltest-details__row--active" : ""}`
+          },
+          [
+            textE(
+              "div",
+              { class: "fkp_dashboard-page__urltest-details__row-name" },
+              [
+                textE("b", {}, renderDetailsMemberName(member)),
+                textE("span", {}, member.type)
+              ]
+            ),
+            textE(
+              "div",
+              { class: "fkp_dashboard-page__urltest-details__row-meta" },
+              [
+                textE(
+                  "span",
+                  { title: member.speedError || "" },
+                  member.speedError ? _("Failed") : speedLabel(member.bytesPerSecond)
+                ),
+                textE(
+                  "span",
+                  {},
+                  member.measuredAt ? new Date(member.measuredAt).toLocaleTimeString() : _("Not tested")
+                )
+              ]
+            )
+          ]
+        )
+      )
+    ),
+    renderDetailsFooter()
+  ];
+}
+var speedTestRequests = /* @__PURE__ */ new Set();
+async function handleTestSpeed(code) {
+  if (speedTestRequests.has(code)) return;
+  speedTestRequests.add(code);
+  refreshDetailsModal();
+  try {
+    const response = await runClashApiSpeedTest(code);
+    if (!response.success)
+      throw new Error(response.error || _("Speed test failed"));
+    await fetchDashboardSections({ force: true });
+  } catch (error) {
+    ui.addNotification(
+      null,
+      textE("p", {}, error instanceof Error ? error.message : `${error}`)
+    );
+  } finally {
+    speedTestRequests.delete(code);
+    refreshDetailsModal();
+  }
+}
+function handleShowSpeedTestInfo(outbound) {
+  const info = outbound.speedTestInfo;
+  if (!info) return;
+  showDetailsModal(
+    `${_("SpeedTest details")}: ${info.displayName}`,
+    () => renderSpeedTestInfoModal(findGroupInfo("speedTestInfo", info.code))
+  );
+}
 function hasSeveralLevels(info) {
   return new Set(info.outbounds.map((member) => member.levelId ?? member.levelName)).size > 1;
 }
@@ -14963,6 +15201,10 @@ async function renderSectionsWidget() {
       },
       onCopyOutbound: (_section, outbound) => {
         void handleCopyOutbound(outbound);
+      },
+      onShowSpeedTestInfo: handleShowSpeedTestInfo,
+      onTestSpeed: (outbound) => {
+        void handleTestSpeed(outbound.code);
       },
       onShowUrlTestInfo: (outbound) => {
         handleShowUrlTestInfo(outbound);
@@ -22119,7 +22361,8 @@ var SECTION_ID_PREFIXES = {
   subscription_url: "sub",
   tunnel: "tunnel",
   tunnel_peer: "peer",
-  urltest: "urltest"
+  urltest: "urltest",
+  speedtest: "speedtest"
 };
 var issuedSectionIds = /* @__PURE__ */ new Set();
 function nextSectionId(typeName) {
@@ -23191,6 +23434,326 @@ function mountTabOption(section2, key, tab) {
   o.cfgvalue = () => mountTab(key, tab.render, tab.initController);
 }
 
+// src/forkop/cbi/validation.ts
+var boundMaps = /* @__PURE__ */ new WeakSet();
+var errorId = 0;
+function renderFieldErrors(field2) {
+  const invalid = Array.from(
+    field2.querySelectorAll(".cbi-input-invalid[data-tooltip]")
+  );
+  const messages = [
+    ...new Set(
+      invalid.map((node) => node.getAttribute("data-tooltip")?.trim()).filter(Boolean)
+    )
+  ];
+  let error = field2.querySelector(".fkp-field-error");
+  if (!error && !messages.length) return;
+  if (!error) {
+    error = document.createElement("div");
+    error.id = `fkp-field-error-${++errorId}`;
+    error.className = "fkp-field-error";
+    error.setAttribute("aria-live", "polite");
+    error.setAttribute("aria-atomic", "true");
+    (field2.querySelector(".cbi-value-field") || field2).appendChild(error);
+  }
+  field2.querySelectorAll(`[aria-errormessage="${error.id}"]`).forEach((node) => {
+    if (!invalid.includes(node)) {
+      node.removeAttribute("aria-invalid");
+      node.removeAttribute("aria-errormessage");
+    }
+  });
+  if (!messages.length) {
+    error.remove();
+    return;
+  }
+  const text8 = messages.join("\n");
+  if (error.textContent !== text8) error.textContent = text8;
+  invalid.forEach((node) => {
+    node.setAttribute("aria-invalid", "true");
+    node.setAttribute("aria-errormessage", error.id);
+  });
+}
+function bindInlineValidation(root, map) {
+  if (boundMaps.has(root)) return;
+  boundMaps.add(root);
+  const update = (event) => {
+    const field2 = event.target.closest(
+      "[data-field]"
+    );
+    if (field2 && root.contains(field2)) renderFieldErrors(field2);
+  };
+  root.addEventListener("validation-failure", update);
+  root.addEventListener("validation-success", update);
+  root.addEventListener("input", (event) => {
+    if (event.target.closest("[data-field]")) map.checkDepends();
+  });
+  root.querySelectorAll("[data-field]").forEach(renderFieldErrors);
+}
+
+// src/forkop/cbi/modal.ts
+function reportRefusedSave(error, dialog) {
+  const invalidField = dialog?.querySelector(".cbi-input-invalid");
+  const message2 = error instanceof Error ? error.message : `${error ?? ""}`;
+  const reason = invalidField?.getAttribute("data-tooltip")?.trim();
+  const field2 = invalidField?.closest("[data-field]");
+  if (field2) renderFieldErrors(field2);
+  invalidField?.focus();
+  showToast(reason || message2.trim() || _("Settings not saved"), "error", 6e3);
+}
+function saveSectionModal(sectionRef, modalMap, ev) {
+  const mapNode = sectionRef.getActiveModalMap();
+  const activeMap = dom.findClassInstance(mapNode);
+  let saved = activeMap.save(void 0, true);
+  for (let map = activeMap.parent; map; map = map.parent) {
+    const parent = map;
+    saved = saved.then(() => parent.load()).then(() => parent.reset());
+  }
+  return saved.then(() => sectionRef.handleModalCancel(modalMap, ev, true)).then(
+    () => true,
+    (error) => {
+      reportRefusedSave(error, mapNode);
+      return false;
+    }
+  );
+}
+function modalOptionFormValue(modalMap, section_id, optionName) {
+  const lookup = modalMap && typeof modalMap.lookupOption === "function" ? modalMap.lookupOption(optionName, section_id) : null;
+  return lookup ? lookup[0].formvalue(lookup[1]) : null;
+}
+var SINGLE_FIELD_MODAL_STYLE_ID = "fkp-single-field-modal-styles";
+function cleanFormSectionData(sectionData) {
+  const result = {};
+  Object.entries(sectionData || {}).forEach(
+    ([key, value]) => {
+      if (!key || key.charAt(0) === ".") {
+        return;
+      }
+      result[key] = Array.isArray(value) ? value.slice() : value;
+    }
+  );
+  return result;
+}
+var SINGLE_FIELD_MODAL_CLASS = "fkp-single-field-modal";
+function ensureSingleFieldModalStyles() {
+  if (typeof document === "undefined" || !document.head || document.getElementById(SINGLE_FIELD_MODAL_STYLE_ID)) {
+    return;
+  }
+  document.head.insertAdjacentHTML(
+    "beforeend",
+    `<style id="${SINGLE_FIELD_MODAL_STYLE_ID}">
+      .${SINGLE_FIELD_MODAL_CLASS} .cbi-value-title {
+        display: none;
+      }
+
+      .${SINGLE_FIELD_MODAL_CLASS} .cbi-value-field {
+        width: 100%;
+        max-width: 100%;
+        flex: 1 1 auto;
+        float: none;
+        padding-left: 0;
+        margin-left: 0;
+      }
+
+      .${SINGLE_FIELD_MODAL_CLASS} .cbi-value {
+        margin-bottom: 0;
+      }
+    </style>`
+  );
+}
+function renderStackedJsonSettingsModal(title, map, onSave, options = {}) {
+  const modal = document.querySelector("#modal_overlay > .modal.cbi-modal");
+  const activeMap = modal ? modal.querySelector(".cbi-map:not(.hidden)") : null;
+  const buttonRow = modal ? modal.querySelector("div.button-row") : null;
+  const heading = modal ? modal.querySelector("h4") : null;
+  if (!modal || !activeMap || !buttonRow || !heading) {
+    return Promise.resolve();
+  }
+  return map.render().then((nodes) => {
+    if (options.singleField) {
+      ensureSingleFieldModalStyles();
+      nodes.classList.add(SINGLE_FIELD_MODAL_CLASS);
+    }
+    const titleNode = textE("span", {}, title ? ` \xBB ${title}` : "");
+    const originalButtonClass = buttonRow.getAttribute("class") || "";
+    const originalButtonNodes = Array.from(buttonRow.childNodes);
+    let closed = false;
+    let saveButton;
+    const restoreButtonRow = () => {
+      buttonRow.textContent = "";
+      originalButtonNodes.forEach((node) => buttonRow.appendChild(node));
+      buttonRow.setAttribute("class", originalButtonClass);
+    };
+    const close = () => {
+      if (closed) {
+        return;
+      }
+      closed = true;
+      if (nodes.parentNode) {
+        nodes.parentNode.removeChild(nodes);
+      }
+      if (titleNode.parentNode) {
+        titleNode.parentNode.removeChild(titleNode);
+      }
+      activeMap.classList.remove("hidden");
+      restoreButtonRow();
+      const parentMap = dom.findClassInstance(activeMap);
+      parentMap?.checkDepends();
+    };
+    const save = () => {
+      if (saveButton) {
+        saveButton.disabled = true;
+      }
+      map.checkDepends();
+      return map.parse().then(
+        () => Promise.resolve(
+          onSave(cleanFormSectionData(map.data.get(map.config, "settings")))
+        )
+      ).then(close).catch((error) => {
+        reportRefusedSave(error, nodes);
+        if (saveButton) {
+          saveButton.disabled = false;
+        }
+      });
+    };
+    buttonRow.textContent = "";
+    buttonRow.append(
+      // Leaving a stacked dialog puts the parent back rather than closing anything.
+      textE(
+        "button",
+        {
+          class: "btn cbi-button",
+          click: close
+        },
+        _("Back")
+      ),
+      " ",
+      ...(() => {
+        saveButton = textE(
+          "button",
+          {
+            class: "btn cbi-button cbi-button-positive important",
+            click: save
+          },
+          options.saveLabel || _("Save")
+        );
+        const action = options.secondaryAction;
+        return action ? [
+          textE(
+            "span",
+            {
+              style: "display: inline-flex; align-items: center; gap: 4px"
+            },
+            [
+              renderButton({
+                classNames: ["cbi-button", "cbi-button-neutral"],
+                icon: action.icon,
+                text: action.label,
+                onClick: () => action.run(save)
+              }),
+              saveButton
+            ]
+          )
+        ] : [saveButton];
+      })()
+    );
+    heading.appendChild(titleNode);
+    activeMap.classList.add("hidden");
+    activeMap.parentNode.insertBefore(nodes, activeMap.nextElementSibling);
+    bindInlineValidation(nodes, map);
+  });
+}
+function showChildItemSettingsModal(section_id, itemValue, option2, settings) {
+  const value = `${itemValue || ""}`.trim();
+  const existing = isExistingChildItem(
+    section_id,
+    value,
+    settings.typeName,
+    settings.ownerOption
+  );
+  const inputValue = childItemInputValue(
+    section_id,
+    value,
+    settings.typeName,
+    settings.valueOption,
+    settings.ownerOption
+  );
+  const defaults = typeof settings.defaults === "function" ? settings.defaults(inputValue, existing) : Object.assign({}, settings.defaults || {});
+  const initialSettings = existing ? readChildSettings(value, settings.keys, defaults) : Object.assign(
+    {},
+    // An item still being added has nothing to restore and takes fresh defaults.
+    inputValue ? pendingChildSettings(option2, section_id, inputValue, defaults) : defaults
+  );
+  const data = {
+    settings: Object.assign({}, initialSettings)
+  };
+  const map = new form.JSONMap(data);
+  const itemSection = map.section(form.NamedSection, "settings");
+  itemSection.anonymous = true;
+  itemSection.addremove = false;
+  settings.addOptions(itemSection, {
+    parentSectionId: () => section_id,
+    ownerId: () => value || section_id,
+    itemValue: () => inputValue,
+    listOption: option2,
+    validateName: settings.validateName
+  });
+  return renderStackedJsonSettingsModal(
+    settings.title(inputValue),
+    map,
+    (nextSettings) => {
+      if (existing) {
+        const diff = changedSettings(
+          initialSettings,
+          nextSettings,
+          settings.keys
+        );
+        if (hasChangedSettings(diff)) {
+          applyChildItemSettings(value, diff);
+        }
+        if (typeof settings.afterSave === "function") {
+          settings.afterSave(value, inputValue, nextSettings, existing);
+        }
+        return;
+      }
+      const nextInputValue = `${nextSettings[settings.valueOption ?? ""] || inputValue || ""}`.trim();
+      const store2 = childPendingSettingsStore(option2, section_id);
+      if (nextInputValue !== inputValue) {
+        delete store2[inputValue];
+        setDynamicListItemValue(settings.itemNode, nextInputValue);
+      }
+      store2[nextInputValue] = nextSettings;
+      if (typeof settings.afterSave === "function") {
+        settings.afterSave(value, nextInputValue, nextSettings, existing);
+      }
+    }
+  );
+}
+function setModalOptionValue(map, option2, value) {
+  map.data.set(map.config, "settings", option2.option, value);
+  const element3 = typeof option2.getUIElement === "function" ? option2.getUIElement("settings") : null;
+  if (element3 && typeof element3.setValue === "function") {
+    element3.setValue(value);
+    element3.triggerValidation();
+  }
+}
+
+// src/validators/encryptedSubscription.ts
+var ENCRYPTED_SUBSCRIPTION_SOURCE = /^\s*(?=\S{1,16400}\s*$)(?:incy:\/\/crypt1\/[a-z0-9_-]+\/*|happ:\/\/crypt[2345]?\/[a-z0-9_+=:/-]+)\s*$/i;
+
+// src/helpers/nextNumberedName.ts
+function nextNumberedName(prefix, taken, separator = " #") {
+  const marker = `${prefix}${separator}`;
+  const highest = Math.max(
+    0,
+    ...taken.map((name) => {
+      const label = `${name}`.trim();
+      const digits = label.slice(marker.length);
+      return label.startsWith(marker) && /^\d+$/.test(digits) ? Number(digits) : 0;
+    })
+  );
+  return `${marker}${highest + 1}`;
+}
+
 // src/forkop/cbi/annotations.ts
 function createAnnotationKey(annotation) {
   return `${annotation.start}:${annotation.end}`;
@@ -23527,3115 +24090,6 @@ function configureTextareaOption(option2, analyzer) {
   };
 }
 
-// src/forkop/cbi/validation.ts
-var boundMaps = /* @__PURE__ */ new WeakSet();
-var errorId = 0;
-function renderFieldErrors(field2) {
-  const invalid = Array.from(
-    field2.querySelectorAll(".cbi-input-invalid[data-tooltip]")
-  );
-  const messages = [
-    ...new Set(
-      invalid.map((node) => node.getAttribute("data-tooltip")?.trim()).filter(Boolean)
-    )
-  ];
-  let error = field2.querySelector(".fkp-field-error");
-  if (!error && !messages.length) return;
-  if (!error) {
-    error = document.createElement("div");
-    error.id = `fkp-field-error-${++errorId}`;
-    error.className = "fkp-field-error";
-    error.setAttribute("aria-live", "polite");
-    error.setAttribute("aria-atomic", "true");
-    (field2.querySelector(".cbi-value-field") || field2).appendChild(error);
-  }
-  field2.querySelectorAll(`[aria-errormessage="${error.id}"]`).forEach((node) => {
-    if (!invalid.includes(node)) {
-      node.removeAttribute("aria-invalid");
-      node.removeAttribute("aria-errormessage");
-    }
-  });
-  if (!messages.length) {
-    error.remove();
-    return;
-  }
-  const text8 = messages.join("\n");
-  if (error.textContent !== text8) error.textContent = text8;
-  invalid.forEach((node) => {
-    node.setAttribute("aria-invalid", "true");
-    node.setAttribute("aria-errormessage", error.id);
-  });
-}
-function bindInlineValidation(root, map) {
-  if (boundMaps.has(root)) return;
-  boundMaps.add(root);
-  const update = (event) => {
-    const field2 = event.target.closest(
-      "[data-field]"
-    );
-    if (field2 && root.contains(field2)) renderFieldErrors(field2);
-  };
-  root.addEventListener("validation-failure", update);
-  root.addEventListener("validation-success", update);
-  root.addEventListener("input", (event) => {
-    if (event.target.closest("[data-field]")) map.checkDepends();
-  });
-  root.querySelectorAll("[data-field]").forEach(renderFieldErrors);
-}
-
-// src/forkop/cbi/modal.ts
-function reportRefusedSave(error, dialog) {
-  const invalidField = dialog?.querySelector(".cbi-input-invalid");
-  const message2 = error instanceof Error ? error.message : `${error ?? ""}`;
-  const reason = invalidField?.getAttribute("data-tooltip")?.trim();
-  const field2 = invalidField?.closest("[data-field]");
-  if (field2) renderFieldErrors(field2);
-  invalidField?.focus();
-  showToast(reason || message2.trim() || _("Settings not saved"), "error", 6e3);
-}
-function saveSectionModal(sectionRef, modalMap, ev) {
-  const mapNode = sectionRef.getActiveModalMap();
-  const activeMap = dom.findClassInstance(mapNode);
-  let saved = activeMap.save(void 0, true);
-  for (let map = activeMap.parent; map; map = map.parent) {
-    const parent = map;
-    saved = saved.then(() => parent.load()).then(() => parent.reset());
-  }
-  return saved.then(() => sectionRef.handleModalCancel(modalMap, ev, true)).then(
-    () => true,
-    (error) => {
-      reportRefusedSave(error, mapNode);
-      return false;
-    }
-  );
-}
-function modalOptionFormValue(modalMap, section_id, optionName) {
-  const lookup = modalMap && typeof modalMap.lookupOption === "function" ? modalMap.lookupOption(optionName, section_id) : null;
-  return lookup ? lookup[0].formvalue(lookup[1]) : null;
-}
-var SINGLE_FIELD_MODAL_STYLE_ID = "fkp-single-field-modal-styles";
-function cleanFormSectionData(sectionData) {
-  const result = {};
-  Object.entries(sectionData || {}).forEach(
-    ([key, value]) => {
-      if (!key || key.charAt(0) === ".") {
-        return;
-      }
-      result[key] = Array.isArray(value) ? value.slice() : value;
-    }
-  );
-  return result;
-}
-var SINGLE_FIELD_MODAL_CLASS = "fkp-single-field-modal";
-function ensureSingleFieldModalStyles() {
-  if (typeof document === "undefined" || !document.head || document.getElementById(SINGLE_FIELD_MODAL_STYLE_ID)) {
-    return;
-  }
-  document.head.insertAdjacentHTML(
-    "beforeend",
-    `<style id="${SINGLE_FIELD_MODAL_STYLE_ID}">
-      .${SINGLE_FIELD_MODAL_CLASS} .cbi-value-title {
-        display: none;
-      }
-
-      .${SINGLE_FIELD_MODAL_CLASS} .cbi-value-field {
-        width: 100%;
-        max-width: 100%;
-        flex: 1 1 auto;
-        float: none;
-        padding-left: 0;
-        margin-left: 0;
-      }
-
-      .${SINGLE_FIELD_MODAL_CLASS} .cbi-value {
-        margin-bottom: 0;
-      }
-    </style>`
-  );
-}
-function renderStackedJsonSettingsModal(title, map, onSave, options = {}) {
-  const modal = document.querySelector("#modal_overlay > .modal.cbi-modal");
-  const activeMap = modal ? modal.querySelector(".cbi-map:not(.hidden)") : null;
-  const buttonRow = modal ? modal.querySelector("div.button-row") : null;
-  const heading = modal ? modal.querySelector("h4") : null;
-  if (!modal || !activeMap || !buttonRow || !heading) {
-    return Promise.resolve();
-  }
-  return map.render().then((nodes) => {
-    if (options.singleField) {
-      ensureSingleFieldModalStyles();
-      nodes.classList.add(SINGLE_FIELD_MODAL_CLASS);
-    }
-    const titleNode = textE("span", {}, title ? ` \xBB ${title}` : "");
-    const originalButtonClass = buttonRow.getAttribute("class") || "";
-    const originalButtonNodes = Array.from(buttonRow.childNodes);
-    let closed = false;
-    let saveButton;
-    const restoreButtonRow = () => {
-      buttonRow.textContent = "";
-      originalButtonNodes.forEach((node) => buttonRow.appendChild(node));
-      buttonRow.setAttribute("class", originalButtonClass);
-    };
-    const close = () => {
-      if (closed) {
-        return;
-      }
-      closed = true;
-      if (nodes.parentNode) {
-        nodes.parentNode.removeChild(nodes);
-      }
-      if (titleNode.parentNode) {
-        titleNode.parentNode.removeChild(titleNode);
-      }
-      activeMap.classList.remove("hidden");
-      restoreButtonRow();
-      const parentMap = dom.findClassInstance(activeMap);
-      parentMap?.checkDepends();
-    };
-    const save = () => {
-      if (saveButton) {
-        saveButton.disabled = true;
-      }
-      map.checkDepends();
-      return map.parse().then(
-        () => Promise.resolve(
-          onSave(cleanFormSectionData(map.data.get(map.config, "settings")))
-        )
-      ).then(close).catch((error) => {
-        reportRefusedSave(error, nodes);
-        if (saveButton) {
-          saveButton.disabled = false;
-        }
-      });
-    };
-    buttonRow.textContent = "";
-    buttonRow.append(
-      // Leaving a stacked dialog puts the parent back rather than closing anything.
-      textE(
-        "button",
-        {
-          class: "btn cbi-button",
-          click: close
-        },
-        _("Back")
-      ),
-      " ",
-      ...(() => {
-        saveButton = textE(
-          "button",
-          {
-            class: "btn cbi-button cbi-button-positive important",
-            click: save
-          },
-          options.saveLabel || _("Save")
-        );
-        const action = options.secondaryAction;
-        return action ? [
-          textE(
-            "span",
-            {
-              style: "display: inline-flex; align-items: center; gap: 4px"
-            },
-            [
-              renderButton({
-                classNames: ["cbi-button", "cbi-button-neutral"],
-                icon: action.icon,
-                text: action.label,
-                onClick: () => action.run(save)
-              }),
-              saveButton
-            ]
-          )
-        ] : [saveButton];
-      })()
-    );
-    heading.appendChild(titleNode);
-    activeMap.classList.add("hidden");
-    activeMap.parentNode.insertBefore(nodes, activeMap.nextElementSibling);
-    bindInlineValidation(nodes, map);
-  });
-}
-function showChildItemSettingsModal(section_id, itemValue, option2, settings) {
-  const value = `${itemValue || ""}`.trim();
-  const existing = isExistingChildItem(
-    section_id,
-    value,
-    settings.typeName,
-    settings.ownerOption
-  );
-  const inputValue = childItemInputValue(
-    section_id,
-    value,
-    settings.typeName,
-    settings.valueOption,
-    settings.ownerOption
-  );
-  const defaults = typeof settings.defaults === "function" ? settings.defaults(inputValue, existing) : Object.assign({}, settings.defaults || {});
-  const initialSettings = existing ? readChildSettings(value, settings.keys, defaults) : Object.assign(
-    {},
-    // An item still being added has nothing to restore and takes fresh defaults.
-    inputValue ? pendingChildSettings(option2, section_id, inputValue, defaults) : defaults
-  );
-  const data = {
-    settings: Object.assign({}, initialSettings)
-  };
-  const map = new form.JSONMap(data);
-  const itemSection = map.section(form.NamedSection, "settings");
-  itemSection.anonymous = true;
-  itemSection.addremove = false;
-  settings.addOptions(itemSection, {
-    parentSectionId: () => section_id,
-    ownerId: () => value || section_id,
-    itemValue: () => inputValue,
-    listOption: option2,
-    validateName: settings.validateName
-  });
-  return renderStackedJsonSettingsModal(
-    settings.title(inputValue),
-    map,
-    (nextSettings) => {
-      if (existing) {
-        const diff = changedSettings(
-          initialSettings,
-          nextSettings,
-          settings.keys
-        );
-        if (hasChangedSettings(diff)) {
-          applyChildItemSettings(value, diff);
-        }
-        if (typeof settings.afterSave === "function") {
-          settings.afterSave(value, inputValue, nextSettings, existing);
-        }
-        return;
-      }
-      const nextInputValue = `${nextSettings[settings.valueOption ?? ""] || inputValue || ""}`.trim();
-      const store2 = childPendingSettingsStore(option2, section_id);
-      if (nextInputValue !== inputValue) {
-        delete store2[inputValue];
-        setDynamicListItemValue(settings.itemNode, nextInputValue);
-      }
-      store2[nextInputValue] = nextSettings;
-      if (typeof settings.afterSave === "function") {
-        settings.afterSave(value, nextInputValue, nextSettings, existing);
-      }
-    }
-  );
-}
-function setModalOptionValue(map, option2, value) {
-  map.data.set(map.config, "settings", option2.option, value);
-  const element3 = typeof option2.getUIElement === "function" ? option2.getUIElement("settings") : null;
-  if (element3 && typeof element3.setValue === "function") {
-    element3.setValue(value);
-    element3.triggerValidation();
-  }
-}
-
-// src/forkop/tabs/sections/constants.ts
-var RULE_SET_ITEM_SETTINGS_KEY = "rule_set_settings";
-var ROUTING_ACTIONS = ["connection", "bypass", "block", "desync"];
-var JSON_ENDPOINT_PLACEHOLDER = [
-  "{",
-  '  "type": "wireguard",',
-  '  "tag": "my-endpoint",',
-  '  "address": ["10.0.0.2/32"],',
-  '  "private_key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="',
-  "}"
-].join("\n");
-var CONNECTION_OUTBOUND_SOURCES = [
-  "connection_link",
-  "subscription_url",
-  "interfaces",
-  "tunnels",
-  "outbound_jsons"
-];
-
-// src/forkop/tabs/sections/references.ts
-function missingConnectionOutbound(modalMap, section_id) {
-  const action = modalOptionFormValue(modalMap, section_id, "action");
-  if (action !== "connection") {
-    return false;
-  }
-  return !CONNECTION_OUTBOUND_SOURCES.some(
-    (optionName) => normalizeDynamicListItems(
-      modalOptionFormValue(modalMap, section_id, optionName)
-    ).length > 0
-  );
-}
-function missingDnsMatcher(modalMap, section_id) {
-  if (modalOptionFormValue(modalMap, section_id, "action") !== "dns") {
-    return false;
-  }
-  const value = (name) => modalOptionFormValue(modalMap, section_id, name);
-  return !parseCommentAwareListTokens(value("_dns_destinations")).length && !["community_lists", "_dns_rule_set", "fully_routed_ips"].some(
-    (name) => normalizeDynamicListItems(value(name)).length > 0
-  );
-}
-function isDetourTargetSection(section2, currentSectionId) {
-  const sectionName = getUciSectionName(section2);
-  const action = section2 && section2.action || "";
-  return !!sectionName && sectionName !== currentSectionId && section2.enabled !== "0" && DETOUR_TARGET_ACTIONS.includes(action);
-}
-function getOutboundDetourTargetSections(currentSectionId) {
-  return (uci.sections(FORKOP_UCI_PACKAGE, "section") || []).filter(
-    (section2) => isDetourTargetSection(section2, currentSectionId)
-  );
-}
-function refreshOutboundDetourSectionOptionValues(option2, sectionId) {
-  option2.keylist = [];
-  option2.vallist = [];
-  getOutboundDetourTargetSections(sectionId).forEach((targetSection) => {
-    option2.value(
-      getUciSectionName(targetSection),
-      getUciSectionLabel(targetSection)
-    );
-  });
-}
-function tailscaleDetourSectionValue(detour, currentSectionId) {
-  const wanted = `${detour || ""}`.trim();
-  if (!wanted) {
-    return "";
-  }
-  const target2 = getOutboundDetourTargetSections(currentSectionId).find(
-    (section2) => getUciSectionLabel(section2) === wanted
-  );
-  return target2 ? getUciSectionName(target2) : wanted;
-}
-function tailscaleDetourTag(sectionId) {
-  sectionId = `${sectionId || ""}`.trim();
-  if (!sectionId) {
-    return "";
-  }
-  const target2 = (uci.sections(FORKOP_UCI_PACKAGE, "section") || []).find(
-    (section2) => getUciSectionName(section2) === sectionId
-  );
-  return target2 ? getUciSectionLabel(target2) : sectionId;
-}
-function refreshDnsDetourSectionOptionValues(option2, sectionId) {
-  option2.keylist = [];
-  option2.vallist = [];
-  (uci.sections(FORKOP_UCI_PACKAGE, "section") || []).filter((section2) => isDetourTargetSection(section2, sectionId)).forEach((targetSection) => {
-    option2.value(
-      getUciSectionName(targetSection),
-      getUciSectionLabel(targetSection)
-    );
-  });
-}
-function dependsOnRoutingAction(option2) {
-  ROUTING_ACTIONS.forEach((action) => option2.depends("action", action));
-  return option2;
-}
-function dependsOnRuleConditions(option2) {
-  const routingConditions = [
-    "destinations",
-    "community_lists",
-    "rule_set",
-    "ports"
-  ];
-  ROUTING_ACTIONS.forEach(
-    (action) => routingConditions.forEach(
-      (condition) => option2.depends({ action, [condition]: /\S/ })
-    )
-  );
-  ["_dns_destinations", "community_lists", "rule_set", "_dns_rule_set"].forEach(
-    (condition) => option2.depends({ action: "dns", [condition]: /\S/ })
-  );
-  return option2;
-}
-function subscriptionDownloadTargetChoices(section_id) {
-  return (uci.sections(FORKOP_UCI_PACKAGE, "section") || []).filter((section2) => isDetourTargetSection(section2, section_id)).map((section2) => ({
-    value: getUciSectionName(section2),
-    label: getUciSectionLabel(section2)
-  }));
-}
-function desyncSectionProblem(map, sectionId) {
-  if (modalOptionFormValue(map, sectionId, "action") !== "desync") return true;
-  const hasSources = [
-    ...CONNECTION_OUTBOUND_SOURCES,
-    "urltest",
-    "fallback_group"
-  ].some(
-    (name) => normalizeDynamicListItems(
-      modalOptionFormValue(map, sectionId, name) ?? uci.get(FORKOP_UCI_PACKAGE, sectionId, name)
-    ).length > 0
-  );
-  const cascade = ["detour", "detour_section"].some(
-    (name) => uci.get(FORKOP_UCI_PACKAGE, sectionId, name)
-  );
-  return hasSources || cascade ? _(
-    "Desync needs a direct socket. Remove connection sources and cascades before changing this section to Desync, or create a new section."
-  ) : true;
-}
-
-// src/forkop/tabs/sections/desync/program.ts
-var nextSuggestionId = 0;
-function createProgramEditor(capabilities, read, write2, report2, draft2) {
-  const root = textE("div", { class: "fkp-desync__program" });
-  const schema = capabilities.schema;
-  let signature = "";
-  let ownChange = false;
-  const invalid = /* @__PURE__ */ new Set();
-  const label = (key) => ({
-    name: _("Profile name"),
-    network: _("Transport"),
-    ports: _("Destination ports"),
-    payload: _("Payload types"),
-    out_range: _("Outgoing packet range"),
-    kind: _("Operation"),
-    pos: _("Split positions"),
-    blob: _("Fake payload"),
-    repeats: _("Fake packet repetitions"),
-    delay: _("Delay (for example 100ms)"),
-    ip_ttl: _("Fake packet TTL"),
-    ip_autottl: _("Automatic TTL"),
-    tls_mod: _("TLS modifications"),
-    host: _("Fake HTTP Host"),
-    ip_fragment: _("IP fragment size"),
-    ipv6_ext: _("IPv6 extension"),
-    increment: _("Padding increment (bytes)"),
-    min: _("Minimum padding (bytes)"),
-    max: _("Maximum padding (bytes)"),
-    pattern: _("Padding pattern")
-  })[key] || key;
-  function button(text8, action, disabled = false) {
-    return textE(
-      "button",
-      {
-        type: "button",
-        class: "btn cbi-button",
-        disabled: disabled ? true : null,
-        click: () => {
-          try {
-            action();
-          } catch (reason) {
-            report2(reason);
-          }
-        }
-      },
-      text8
-    );
-  }
-  function change(action, rebuild = false) {
-    try {
-      if (rebuild && invalid.size)
-        throw new Error(
-          _("Correct invalid fields before changing profile structure")
-        );
-      const options = read();
-      if (!Array.isArray(options.profiles)) return;
-      action(options.profiles);
-      ownChange = true;
-      write2(options);
-      ownChange = false;
-      if (rebuild) {
-        signature = "";
-        sync(options);
-      }
-    } finally {
-      ownChange = false;
-    }
-  }
-  function fields2(value, definition, path, update, primary) {
-    definition = resolveSchema(definition, schema);
-    const main = [], advanced = [];
-    for (const [key, unresolved] of Object.entries(
-      definition.properties || {}
-    )) {
-      if (key === "stages") continue;
-      const allowed = typeof value.kind === "string" ? capabilities.stage_parameters?.[value.kind] : void 0;
-      if (allowed && !allowed.includes(key) && value[key] === void 0)
-        continue;
-      const node = resolveSchema(unresolved, schema);
-      const array = node.type === "array";
-      const json = node.type === "object" || array && resolveSchema(node.items || {}, schema).type !== "string";
-      const choices = node.enum?.map(String) || (node.type === "boolean" ? ["true", "false"] : void 0);
-      const control = choices ? textE("select", { class: "cbi-input-select" }, [
-        ...!definition.required?.includes(key) ? [textE("option", { value: "" }, _("Core defaults"))] : [],
-        ...choices.map(
-          (choice) => textE(
-            "option",
-            { value: choice },
-            choice === "true" ? _("Enabled") : choice === "false" ? _("Disabled") : choice
-          )
-        )
-      ]) : textE("input", {
-        type: node.type === "integer" || node.type === "number" ? "number" : "text",
-        class: "cbi-input-text"
-      });
-      const fieldPath = `${path}.${key}`;
-      const error = textE("small", { role: "alert", class: "fkp-desync__error" });
-      control.value = value[key] === void 0 ? "" : array && !json ? value[key].join(", ") : json ? JSON.stringify(value[key]) : String(value[key]);
-      control.setAttribute("aria-label", label(key));
-      if (node.minimum !== void 0)
-        control.setAttribute("min", String(node.minimum));
-      if (node.maximum !== void 0)
-        control.setAttribute("max", String(node.maximum));
-      if (array)
-        control.setAttribute("placeholder", _("Comma-separated values"));
-      const updateControl = () => {
-        try {
-          if ((node.type === "integer" || node.type === "number") && control.validity?.badInput)
-            throw new Error(_("Value is outside the supported range"));
-          const text8 = control.value.trim();
-          const remove = text8 === "" && !definition.required?.includes(key);
-          if (!remove && (node.type === "integer" || node.type === "number") && (!text8 || !Number.isFinite(Number(text8)) || node.type === "integer" && !Number.isInteger(Number(text8)) || node.minimum !== void 0 && Number(text8) < node.minimum || node.maximum !== void 0 && Number(text8) > node.maximum))
-            throw new Error(_("Value is outside the supported range"));
-          const next = remove ? void 0 : json ? JSON.parse(text8) : array ? text8.split(",").map((item) => item.trim()).filter(Boolean) : node.type === "boolean" ? text8 === "true" : node.type === "integer" || node.type === "number" ? Number(text8) : text8;
-          invalid.delete(fieldPath);
-          draft2(fieldPath);
-          update(key, next, remove);
-          error.textContent = "";
-          control.setAttribute("aria-invalid", "false");
-        } catch (reason) {
-          const message2 = reason instanceof Error ? reason.message : String(reason);
-          invalid.add(fieldPath);
-          draft2(fieldPath, `${fieldPath}: ${message2}`);
-          error.textContent = message2;
-          control.setAttribute("aria-invalid", "true");
-        }
-      };
-      if (!choices) control.addEventListener("input", updateControl);
-      control.addEventListener("change", updateControl);
-      const field2 = desyncField(label(key), control);
-      field2.append(error);
-      if (["blob", "pattern", "seqovl_pattern"].includes(key) && capabilities.blobs?.length) {
-        const id = `desync-blob-${++nextSuggestionId}`;
-        control.setAttribute("list", id);
-        field2.append(
-          textE(
-            "datalist",
-            { id },
-            capabilities.blobs.map((name) => textE("option", { value: name }))
-          )
-        );
-      }
-      (primary.includes(key) ? main : advanced).push(field2);
-    }
-    return [
-      textE("div", { class: "fkp-desync__fields" }, main),
-      ...advanced.length ? [
-        desyncPanel(_("Packet modifiers"), [
-          textE("div", { class: "fkp-desync__fields" }, advanced)
-        ])
-      ] : []
-    ];
-  }
-  function sync(options) {
-    const next = JSON.stringify(options.profiles);
-    if (ownChange) {
-      signature = next;
-      return;
-    }
-    if (next === signature) return;
-    signature = next;
-    invalid.clear();
-    if (!Array.isArray(options.profiles)) {
-      root.replaceChildren(
-        textE(
-          "p",
-          {},
-          _(
-            "Profiles are inherited from the selected preset. Choose Custom settings to edit its TCP and UDP stages."
-          )
-        )
-      );
-      return;
-    }
-    const profiles = options.profiles;
-    const profileSchema = resolveSchema(
-      schema.properties.profiles,
-      schema
-    ).items;
-    const stageSchema = resolveSchema(
-      resolveSchema(profileSchema, schema).properties.stages,
-      schema
-    ).items;
-    const cards = profiles.map((profile, index) => {
-      const stages = Array.isArray(profile.stages) ? profile.stages : [];
-      const modifyProfile = (key, value, remove) => change((list3) => {
-        if (remove) delete list3[index][key];
-        else list3[index][key] = value;
-      });
-      const card = textE("section", { class: "fkp-desync__result" }, [
-        textE(
-          "h5",
-          { class: "fkp-desync__result-title" },
-          _("Profile %d").format(index + 1)
-        ),
-        ...fields2(profile, profileSchema, `profiles[${index}]`, modifyProfile, [
-          "name",
-          "network",
-          "ports",
-          "payload",
-          "out_range"
-        ]),
-        textE(
-          "ol",
-          { class: "fkp-desync__stages" },
-          stages.map(
-            (stage, stageIndex) => textE("li", { class: "fkp-desync__stage" }, [
-              textE(
-                "h6",
-                { class: "fkp-desync__heading" },
-                _("Stage %d").format(stageIndex + 1)
-              ),
-              ...fields2(
-                stage,
-                stageSchema,
-                `profiles[${index}].stages[${stageIndex}]`,
-                (key, value, remove) => change((list3) => {
-                  const target2 = list3[index].stages[stageIndex];
-                  if (remove) delete target2[key];
-                  else target2[key] = value;
-                }, key === "kind"),
-                ["kind", "pos", "blob", "repeats"]
-              ),
-              desyncActions([
-                button(
-                  _("Move stage up"),
-                  () => change((list3) => {
-                    const items = list3[index].stages;
-                    [items[stageIndex - 1], items[stageIndex]] = [
-                      items[stageIndex],
-                      items[stageIndex - 1]
-                    ];
-                  }, true),
-                  stageIndex === 0
-                ),
-                button(
-                  _("Remove stage"),
-                  () => change(
-                    (list3) => list3[index].stages.splice(
-                      stageIndex,
-                      1
-                    ),
-                    true
-                  ),
-                  stages.length <= 1
-                )
-              ])
-            ])
-          )
-        ),
-        desyncActions([
-          button(
-            _("Add stage"),
-            () => change((list3) => {
-              const items = list3[index].stages;
-              if (profile.network === "udp")
-                items.push({ kind: "fake", blob: "quic_initial" });
-              else if (items.some(
-                (item) => ["oob", "disoob"].includes(String(item.kind))
-              ))
-                items.unshift({ kind: "tlsrec", pos: "midsld" });
-              else {
-                const terminal = items.findIndex(
-                  (item) => item.kind === "split"
-                );
-                items.splice(terminal < 0 ? items.length : terminal, 0, {
-                  kind: "fake",
-                  blob: "tls_google",
-                  tcp_md5: true
-                });
-              }
-            }, true),
-            stages.length >= 16 || stages.length > 1 && stages.some(
-              (item) => ["oob", "disoob"].includes(String(item.kind))
-            )
-          ),
-          button(
-            _("Move profile up"),
-            () => change((list3) => {
-              [list3[index - 1], list3[index]] = [list3[index], list3[index - 1]];
-            }, true),
-            index === 0
-          ),
-          button(
-            _("Remove profile"),
-            () => change((list3) => list3.splice(index, 1), true)
-          )
-        ])
-      ]);
-      return card;
-    });
-    root.replaceChildren(
-      ...!profiles.length ? [
-        textE(
-          "p",
-          {},
-          _(
-            "No packet transformations. Add a profile to configure TCP or UDP."
-          )
-        )
-      ] : [],
-      ...cards,
-      desyncActions(
-        ["tcp", "udp"].map(
-          (network2) => button(
-            network2 === "tcp" ? _("Add TCP profile") : _("Add UDP profile"),
-            () => change(
-              (list3) => list3.push({
-                network: network2,
-                payload: network2 === "tcp" ? ["tls_client_hello", "http_req"] : ["quic_initial"],
-                stages: [
-                  network2 === "tcp" ? { kind: "split", pos: "midsld" } : { kind: "fake", blob: "quic_initial" }
-                ]
-              }),
-              true
-            ),
-            profiles.length >= 32
-          )
-        )
-      )
-    );
-  }
-  return { root, sync };
-}
-
-// src/forkop/tabs/sections/desync/results.ts
-function summarizeDesyncResults(probes) {
-  const groups = /* @__PURE__ */ new Map();
-  for (const probe of probes) {
-    const key = probe.candidate === void 0 ? JSON.stringify(probe.options) : String(probe.candidate);
-    const group = groups.get(key) || [];
-    group.push(probe);
-    groups.set(key, group);
-  }
-  return [...groups.values()].map((group) => {
-    const passed = group.filter((result) => result.success);
-    const representative = passed[0] || group[0];
-    const mean = (key) => {
-      const values = passed.map((result) => result[key]).filter(
-        (value) => typeof value === "number" && Number.isFinite(value)
-      );
-      return values.length ? Math.round(
-        values.reduce((sum, value) => sum + value, 0) / values.length * 100
-      ) / 100 : void 0;
-    };
-    const tested = (protocol) => {
-      const attempts = group.filter(
-        (result) => result.protocol === protocol || protocol === "tls" && result.tls_version
-      );
-      return attempts.length ? attempts.some((result) => result.success) : void 0;
-    };
-    return {
-      ...representative,
-      success: passed.length > 0,
-      latency_ms: mean("latency_ms"),
-      throughput_bps: mean("throughput_bps"),
-      stability: Math.round(passed.length / group.length * 100),
-      tls: tested("tls"),
-      http: tested("http"),
-      quic: tested("quic"),
-      error: passed.length ? void 0 : group.find((result) => result.error)?.error
-    };
-  });
-}
-
-// src/forkop/tabs/sections/desync/candidates.ts
-function probeCandidateLimit(capabilities) {
-  return Math.max(1, Math.min(32, capabilities.probe_limits?.candidates ?? 8));
-}
-function probeTransportEligible(options, protocol, target2 = "") {
-  if (Array.isArray(options.profiles))
-    return options.profiles.some((profile) => {
-      if (!profile || typeof profile !== "object") return false;
-      const p = profile;
-      if (p.network !== (protocol === "quic" ? "udp" : "tcp")) return false;
-      const payload = p.payload;
-      return !payload?.length || protocol === "http" && !target2 && payload.includes("http_req") || payload.includes("all") || payload.includes(
-        protocol === "quic" ? "quic_initial" : protocol === "http" && target2.startsWith("http:") ? "http_req" : "tls_client_hello"
-      );
-    });
-  if (protocol === "quic")
-    return ["auto", "quic"].includes(String(options.udp_mode)) && options.quic_desync !== false;
-  return options.mode !== "none" || protocol === "http" && !!options.http_mod;
-}
-function probeCandidatePresets(capabilities, protocol, target2, extended = false) {
-  const kind = protocol === "http" && target2.startsWith("http:") ? "http_plain" : protocol;
-  const names2 = new Set(capabilities.probe_presets?.[kind] || []);
-  if (extended) {
-    const families = /* @__PURE__ */ new Set();
-    for (const entry of capabilities.preset_descriptions || []) {
-      if (["auto", "custom"].includes(entry.name)) continue;
-      if (capabilities.unsupported_modes?.[String(entry.options.mode)])
-        continue;
-      if (!probeTransportEligible(entry.options, protocol, target2)) continue;
-      if (kind === "http_plain" && (entry.options.mode === "tlsrec" || entry.options.tlsrec_first === true))
-        continue;
-      if (entry.family !== void 0) {
-        if (families.has(entry.family)) continue;
-        families.add(entry.family);
-      }
-      names2.add(entry.name);
-    }
-  }
-  return [...names2].slice(0, probeCandidateLimit(capabilities));
-}
-
-// src/forkop/tabs/sections/desync/catalogue.ts
-function renderProbeCatalogue(capabilities, protocol, apply) {
-  const limit = probeCandidateLimit(capabilities);
-  const entries = (capabilities.preset_descriptions || []).filter(
-    (entry) => !["auto", "custom"].includes(entry.name) && !capabilities.unsupported_modes?.[String(entry.options.mode)]
-  );
-  const selected = /* @__PURE__ */ new Set();
-  const search = textE("input", { type: "search", class: "cbi-input-text" });
-  const family = textE("select", { class: "cbi-input-select" }, [
-    textE("option", { value: "" }, _("All profile families")),
-    textE("option", { value: "selected" }, _("Selected profiles")),
-    textE("option", { value: "base" }, _("Built-in profiles")),
-    ...[
-      ...new Set(
-        entries.map((entry) => entry.family).filter((value) => value !== void 0)
-      )
-    ].map(
-      (value) => textE(
-        "option",
-        { value: String(value) },
-        _("Profile family %s").format(String(value))
-      )
-    )
-  ]);
-  const count = textE("p", { role: "status", "aria-live": "polite" });
-  const list3 = textE("div", { class: "fkp-desync__catalogue" });
-  let shown2 = 30;
-  const more = textE(
-    "button",
-    {
-      type: "button",
-      class: "btn cbi-button",
-      click: () => {
-        shown2 += 30;
-        render7();
-      }
-    },
-    _("Show more profiles")
-  );
-  const use = textE(
-    "button",
-    {
-      type: "button",
-      class: "btn cbi-button",
-      click: () => apply([...selected])
-    },
-    _("Use selected profiles")
-  );
-  const clear = textE(
-    "button",
-    {
-      type: "button",
-      class: "btn cbi-button",
-      click: () => {
-        selected.clear();
-        render7();
-      }
-    },
-    _("Clear selection")
-  );
-  function render7() {
-    const eligible = entries.filter(
-      (entry) => probeTransportEligible(entry.options, protocol.value)
-    );
-    const names2 = new Set(eligible.map((entry) => entry.name));
-    for (const name of selected) if (!names2.has(name)) selected.delete(name);
-    const query = search.value.trim().toLowerCase();
-    const matches = eligible.filter(
-      (entry) => (!query || `${entry.name} ${entry.title}`.toLowerCase().includes(query)) && (!family.value || (family.value === "selected" ? selected.has(entry.name) : family.value === "base" ? entry.family === void 0 : String(entry.family) === family.value))
-    );
-    count.textContent = _("%d selected of %d; %d matching profiles").format(
-      selected.size,
-      limit,
-      matches.length
-    );
-    list3.replaceChildren(
-      ...matches.slice(0, shown2).map((entry) => {
-        const input = textE("input", {
-          type: "checkbox",
-          value: entry.name,
-          "aria-label": entry.name
-        });
-        input.checked = selected.has(entry.name);
-        input.disabled = !input.checked && selected.size >= limit;
-        input.addEventListener("change", () => {
-          if (input.checked && selected.size < limit) selected.add(entry.name);
-          else selected.delete(entry.name);
-          count.textContent = _(
-            "%d selected of %d; %d matching profiles"
-          ).format(selected.size, limit, matches.length);
-          for (const node of list3.querySelectorAll("input"))
-            node.disabled = !node.checked && selected.size >= limit;
-          use.disabled = selected.size === 0;
-          clear.disabled = selected.size === 0;
-          if (family.value === "selected") render7();
-        });
-        return textE(
-          "label",
-          { class: "fkp-desync__catalogue-row", title: entry.title },
-          [
-            input,
-            textE("span", {}, [
-              textE("strong", {}, entry.name),
-              textE("small", {}, entry.title)
-            ])
-          ]
-        );
-      })
-    );
-    more.hidden = matches.length <= shown2;
-    use.disabled = selected.size === 0;
-    clear.disabled = selected.size === 0;
-  }
-  for (const input of [search, family])
-    input.addEventListener(input === search ? "input" : "change", () => {
-      shown2 = 30;
-      render7();
-    });
-  protocol.addEventListener("change", () => {
-    shown2 = 30;
-    render7();
-  });
-  render7();
-  return desyncPanel(_("Choose candidates from the catalogue"), [
-    textE("div", { class: "fkp-desync__fields" }, [
-      desyncField(_("Search candidate profiles"), search),
-      desyncField(_("Profile family"), family)
-    ]),
-    count,
-    list3,
-    desyncActions([more, clear, use])
-  ]);
-}
-
-// src/forkop/tabs/sections/desync/pending.ts
-function createPending() {
-  let active;
-  return {
-    isPending: () => active?.current() ?? false,
-    begin(current) {
-      const operation = {
-        current,
-        finish: () => {
-          if (active === operation) active = void 0;
-        }
-      };
-      active = operation;
-      return operation;
-    }
-  };
-}
-
-// src/forkop/tabs/sections/desync/tools.ts
-function renderDesyncTools(section2, read, apply, capabilities, strategyLabels, getRevision, beginStrategy) {
-  const error = textE("p", {
-    role: "alert",
-    class: "fkp-desync__error"
-  });
-  const target2 = textE("input", {
-    type: "text",
-    placeholder: "example.org:443",
-    class: "cbi-input-text"
-  });
-  const protocol = textE(
-    "select",
-    {},
-    (capabilities.protocols || []).map(
-      (name) => textE(
-        "option",
-        {
-          value: name,
-          disabled: capabilities.protocols && !capabilities.protocols.includes(name) ? true : null
-        },
-        name.toUpperCase()
-      )
-    )
-  );
-  const candidates = textE("textarea", {
-    rows: 4,
-    class: "cbi-input-textarea",
-    placeholder: '[{"preset":"split"},{"preset":"flowseal-general"}]'
-  });
-  const probeMode = textE("select", {}, [
-    textE("option", { value: "single" }, _("Fixed strategies")),
-    ...capabilities.probe_modes?.includes("adaptive") ? [textE("option", { value: "adaptive" }, _("Adaptive"))] : [],
-    ...capabilities.probe_modes?.includes("sweep") ? [textE("option", { value: "sweep" }, _("Sweep with direct baseline"))] : []
-  ]);
-  const sni = textE("input", { type: "text", class: "cbi-input-text" });
-  const httpHost = textE("input", { type: "text", class: "cbi-input-text" });
-  const hostField2 = desyncField(_("HTTP Host override"), httpHost);
-  const refreshProtocol = () => {
-    hostField2.hidden = protocol.value !== "http" || !capabilities.probe_modes?.includes("single");
-    target2.placeholder = protocol.value === "http" ? "https://example.org/" : "example.org:443";
-  };
-  protocol.addEventListener("change", refreshProtocol);
-  refreshProtocol();
-  let candidateRevision = 0;
-  const pendingCandidate = createPending();
-  candidates.addEventListener("input", () => {
-    candidateRevision++;
-  });
-  candidates.addEventListener("change", () => {
-    candidateRevision++;
-  });
-  const candidateLimit = probeCandidateLimit(capabilities);
-  const setCandidates = (presets) => {
-    candidateRevision++;
-    candidates.value = JSON.stringify(
-      presets.map((preset) => ({ preset, auto_tune: false })),
-      null,
-      2
-    );
-  };
-  const chooseDefaults = button(_("Use protocol defaults"), async () => {
-    setCandidates(
-      probeCandidatePresets(capabilities, protocol.value, target2.value.trim())
-    );
-  });
-  const chooseFamilies = button(
-    _("Use a sample of profile families"),
-    async () => {
-      setCandidates(
-        probeCandidatePresets(
-          capabilities,
-          protocol.value,
-          target2.value.trim(),
-          true
-        )
-      );
-    }
-  );
-  const catalogue = renderProbeCatalogue(capabilities, protocol, setCandidates);
-  const refreshMode = () => {
-    const adaptive = probeMode.value === "adaptive";
-    chooseDefaults.disabled = adaptive;
-    chooseFamilies.disabled = adaptive;
-    catalogue.hidden = adaptive;
-  };
-  probeMode.addEventListener("change", refreshMode);
-  refreshMode();
-  const useCurrent = textE(
-    "button",
-    {
-      type: "button",
-      class: "btn cbi-button",
-      click: async () => {
-        const current = ++candidateRevision;
-        const revision = getRevision();
-        const mode = probeMode.value;
-        const previous = candidates.value;
-        const operation = pendingCandidate.begin(
-          () => revision === getRevision() && mode === probeMode.value && current === candidateRevision && candidates.value === previous
-        );
-        try {
-          const fixed = mode === "adaptive" ? { ...await desyncApi.validate(read()), auto_tune: true } : await desyncApi.custom(read());
-          delete fixed.fallback;
-          if (!operation.current() || !root.isConnected) return;
-          candidates.value = JSON.stringify([fixed], null, 2);
-          error.textContent = "";
-        } catch (reason) {
-          if (operation.current()) report2(reason);
-        } finally {
-          operation.finish();
-        }
-      }
-    },
-    _("Test the current form strategy")
-  );
-  const timeout = numeric("5", "1", "15");
-  const repetitionLimit = Math.max(
-    1,
-    Math.min(5, capabilities.probe_limits?.repetitions ?? 3)
-  );
-  const repetitions = numeric("2", "1", String(repetitionLimit));
-  const budget = numeric("60", "1", "120");
-  const bytes = numeric("65536", "1024", "1048576");
-  const verifyBytes = numeric("0", "0", "1048576");
-  const status = textE("p", {
-    role: "status",
-    "aria-live": "polite",
-    "aria-label": _("Test progress")
-  });
-  const results = textE("div", { class: "fkp-desync__results" });
-  const resultSearch = textE("input", { type: "search", class: "cbi-input-text" });
-  const resultFilter = textE("select", {}, [
-    textE("option", { value: "" }, _("All results")),
-    textE("option", { value: "success" }, _("Successful only")),
-    textE("option", { value: "failed" }, _("Failed only"))
-  ]);
-  let resultPage = 0;
-  const resultCount = textE("p", { role: "status", "aria-live": "polite" });
-  const previousResults = textE(
-    "button",
-    {
-      type: "button",
-      class: "btn cbi-button",
-      click: () => {
-        resultPage--;
-        refreshResults();
-      }
-    },
-    _("Previous results")
-  );
-  const nextResults = textE(
-    "button",
-    {
-      type: "button",
-      class: "btn cbi-button",
-      click: () => {
-        resultPage++;
-        refreshResults();
-      }
-    },
-    _("Next results")
-  );
-  const resultControls = textE("div", {}, [
-    textE("div", { class: "fkp-desync__fields" }, [
-      desyncField(_("Search test results"), resultSearch),
-      desyncField(_("Show results"), resultFilter)
-    ]),
-    resultCount
-  ]);
-  for (const input of [resultSearch, resultFilter])
-    input.addEventListener(input === resultSearch ? "input" : "change", () => {
-      resultPage = 0;
-      refreshResults();
-    });
-  let job;
-  let pending = false;
-  let timer;
-  const root = textE("div", { class: "fkp-desync__tools" });
-  const poll = async () => {
-    if (!job || job.state !== "running") return;
-    const currentJob = job;
-    if (!root.isConnected) {
-      void desyncApi.cancel(job.id).catch(() => void 0);
-      return;
-    }
-    try {
-      const progress = await desyncApi.progress(currentJob.id);
-      if (job !== currentJob || pending) return;
-      update(progress);
-    } catch (reason) {
-      if (job !== currentJob || pending) return;
-      report2(reason);
-    }
-    if (job.state === "running") schedulePoll(1500);
-  };
-  function schedulePoll(delay) {
-    if (timer) clearTimeout(timer);
-    timer = setTimeout(() => {
-      timer = void 0;
-      void poll();
-    }, delay);
-  }
-  function update(value) {
-    if (job?.id !== value.id) resultPage = 0;
-    job = value;
-    const state = {
-      running: _("Running"),
-      completed: _("Completed"),
-      cancelled: _("Cancelled"),
-      failed: _("Failed")
-    }[job.state] || job.state;
-    status.textContent = `${state}: ${job.completed ?? job.results?.length ?? 0}/${job.total ?? "?"}${job.error ? ` \u2014 ${job.error}` : ""}`;
-    if (job.improved_over_direct !== void 0)
-      status.textContent += ` \u2014 ${job.improved_over_direct ? _("Desync improved reliability over direct") : _("No reliability improvement over direct")}`;
-    status.setAttribute(
-      "class",
-      job.state === "failed" || job.error ? "fkp-desync__failure" : ""
-    );
-    start.disabled = pending || job.state === "running";
-    cancel.disabled = pending || job.state !== "running";
-    refreshResults();
-  }
-  function refreshResults() {
-    const query = resultSearch.value.trim().toLowerCase();
-    const items = summarizeDesyncResults(job?.results || []).filter(
-      (item) => (!resultFilter.value || item.success === (resultFilter.value === "success")) && (!query || `${JSON.stringify(item.options)} ${item.error || ""} ${item.selected_strategy || ""}`.toLowerCase().includes(query))
-    ).sort(
-      (a, b) => Number(!!b.baseline) - Number(!!a.baseline) || (b.stability || 0) - (a.stability || 0)
-    );
-    const pages = Math.max(1, Math.ceil(items.length / 8));
-    resultPage = Math.max(0, Math.min(resultPage, pages - 1));
-    resultControls.hidden = !job?.results?.length;
-    resultCount.textContent = _("%d results; page %d of %d").format(
-      items.length,
-      resultPage + 1,
-      pages
-    );
-    previousResults.hidden = pages <= 1;
-    nextResults.hidden = pages <= 1;
-    previousResults.disabled = resultPage === 0;
-    nextResults.disabled = resultPage === pages - 1;
-    results.replaceChildren(
-      renderResults(items.slice(resultPage * 8, (resultPage + 1) * 8))
-    );
-  }
-  function report2(reason) {
-    error.textContent = reason instanceof Error ? reason.message : String(reason);
-  }
-  function button(label, action) {
-    const node = textE(
-      "button",
-      {
-        type: "button",
-        class: "btn cbi-button",
-        click: () => {
-          error.textContent = "";
-          node.disabled = true;
-          void action().catch(report2).finally(() => {
-            node.disabled = false;
-          });
-        }
-      },
-      label
-    );
-    return node;
-  }
-  function renderResults(items) {
-    const metric = (value, suffix = "") => typeof value === "number" ? `${value}${suffix}` : _("Not measured");
-    const check = (value) => typeof value === "boolean" ? value ? _("Success") : _("Failed") : _("Not tested");
-    const measurement2 = (label, value, failed2 = false) => textE("div", {}, [
-      textE("dt", {}, label),
-      textE("dd", { class: failed2 ? "fkp-desync__failure" : "" }, value)
-    ]);
-    return textE(
-      "ul",
-      { class: "fkp-desync__result-list" },
-      items.map((item) => {
-        const choose = button(_("Use this strategy"), async () => {
-          const operation = beginStrategy();
-          try {
-            const options = await desyncApi.custom(item.options);
-            if (!operation.current() || !root.isConnected) return;
-            const valid = validateDesync(options, capabilities);
-            if (valid !== true) throw new Error(valid);
-            apply(options);
-            status.setAttribute("class", "");
-            status.textContent = _(
-              "Custom strategy copied to this form. Save the section and apply configuration to activate it."
-            );
-          } catch (reason) {
-            if (operation.current()) report2(reason);
-          } finally {
-            operation.finish();
-          }
-        });
-        choose.disabled = !item.success || item.baseline === true;
-        const name = String(
-          item.options.preset && item.options.preset !== "custom" ? item.options.preset : item.options.mode || "custom"
-        );
-        const verified = item.verification === "connectivity" ? void 0 : item.verified;
-        return textE("li", { class: "fkp-desync__result" }, [
-          textE(
-            "h5",
-            { class: "fkp-desync__result-title" },
-            item.baseline ? _("Direct connection (baseline)") : job?.probe_mode === "adaptive" ? _("Adaptive") : strategyLabels[name] || name
-          ),
-          textE("dl", { class: "fkp-desync__metrics" }, [
-            measurement2(
-              _("Result"),
-              item.error || check(item.success),
-              !!item.error || !item.success
-            ),
-            measurement2(_("Latency"), metric(item.latency_ms, " ms")),
-            measurement2(_("Successful probes"), metric(item.stability, "%"))
-          ]),
-          desyncPanel(_("Probe details"), [
-            ...job?.probe_mode === "adaptive" ? [
-              textE(
-                "p",
-                {},
-                _(
-                  "Stability measures Adaptive across repetitions. The selected manual recipe comes from one successful repetition."
-                )
-              )
-            ] : [],
-            textE("dl", { class: "fkp-desync__metrics" }, [
-              ...["tls", "http", "quic"].map(
-                (protocol2) => measurement2(
-                  protocol2.toUpperCase(),
-                  check(item[protocol2]),
-                  item[protocol2] === false
-                )
-              ),
-              measurement2(_("Speed"), metric(item.throughput_bps, " B/s")),
-              ...item.verified !== void 0 ? [
-                measurement2(
-                  _("Verified delivery"),
-                  check(verified),
-                  verified === false
-                )
-              ] : [],
-              ...item.selected_strategy ? [measurement2(_("Selected strategy"), item.selected_strategy)] : [],
-              ...item.error_kind ? [measurement2(_("Error kind"), item.error_kind, !item.success)] : [],
-              ...item.stage ? [measurement2(_("Failure stage"), item.stage, !item.success)] : [],
-              ...item.redirect_url ? [measurement2(_("Redirect URL"), item.redirect_url)] : [],
-              ...item.server_name ? [measurement2(_("Server name (SNI)"), item.server_name)] : [],
-              ...item.http_host ? [measurement2(_("HTTP Host"), item.http_host)] : [],
-              ...item.selected ? [measurement2(_("Selected by Sweep"), _("Yes"))] : []
-            ])
-          ]),
-          desyncPanel(_("Strategy settings (JSON)"), [
-            textE(
-              "pre",
-              { class: "fkp-desync__result-json" },
-              JSON.stringify(item.options, null, 2)
-            )
-          ]),
-          desyncActions([choose])
-        ]);
-      })
-    );
-  }
-  const start = textE(
-    "button",
-    {
-      type: "button",
-      class: "btn cbi-button cbi-button-positive",
-      click: () => {
-        if (pending || job?.state === "running") return;
-        if (pendingCandidate.isPending()) {
-          report2(_("Resolving strategy\u2026"));
-          return;
-        }
-        error.textContent = "";
-        void (async () => {
-          const destination = target2.value.trim();
-          if (!validTarget(destination, protocol.value)) {
-            target2.focus();
-            throw new Error(_("Enter a test target (host:port or URL)"));
-          }
-          if (probeMode.value === "adaptive" && protocol.value === "quic")
-            throw new Error(
-              _("Adaptive probes are TCP-only; use Sweep for QUIC")
-            );
-          if (!validServerName(sni.value.trim())) {
-            sni.focus();
-            throw new Error(_("Invalid probe server name or HTTP Host"));
-          }
-          const host = protocol.value === "http" ? httpHost.value.trim() : "";
-          if (!validHttpHost(host)) {
-            httpHost.focus();
-            throw new Error(_("Invalid probe server name or HTTP Host"));
-          }
-          let strategies;
-          if (candidates.value.trim()) {
-            const value = JSON.parse(candidates.value);
-            if (!Array.isArray(value) || !value.length || value.length > candidateLimit)
-              throw new Error(
-                _("Provide 1 to %d candidate JSON objects").format(
-                  candidateLimit
-                )
-              );
-            strategies = value.map(
-              (value2) => importDesync(JSON.stringify(value2), capabilities)
-            );
-          } else if (probeMode.value === "adaptive") {
-            strategies = [{ preset: "auto", auto_tune: true }];
-          } else {
-            const kind = protocol.value === "http" && destination.startsWith("http:") ? "http_plain" : protocol.value;
-            const presets = capabilities.probe_presets?.[kind];
-            if (!presets?.length)
-              throw new Error(_("Enter candidates for this protocol"));
-            strategies = presets.map((preset) => ({
-              preset,
-              auto_tune: false
-            }));
-          }
-          if (probeMode.value === "adaptive" && strategies.length !== 1)
-            throw new Error(_("Adaptive probes require one strategy"));
-          for (const options of strategies) {
-            if (options.fallback)
-              throw new Error(
-                _("Probe candidates cannot use a fallback outbound")
-              );
-            const preset = capabilities.preset_descriptions?.find(
-              (entry) => entry.name === options.preset && !["auto", "custom"].includes(entry.name)
-            );
-            if (preset && !probeTransportEligible(
-              { ...preset.options, ...options },
-              protocol.value
-            ))
-              throw new Error(_("Enter candidates for this protocol"));
-            if (probeMode.value !== "adaptive" && (options.preset === "auto" || options.auto_tune === true || options.adaptive !== void 0))
-              throw new Error(
-                _("Tuner candidates must be fixed manual strategies")
-              );
-            options.auto_tune = probeMode.value === "adaptive";
-            const valid = validateDesync(options, capabilities);
-            if (valid !== true) throw new Error(valid);
-          }
-          for (const input of [timeout, repetitions, budget, bytes]) {
-            if (!input.checkValidity() || !input.value) {
-              input.reportValidity();
-              return;
-            }
-          }
-          if (capabilities.probe_modes?.includes("transfer") && (!verifyBytes.checkValidity() || !verifyBytes.value || +verifyBytes.value > +bytes.value || protocol.value === "quic" && +verifyBytes.value > 0))
-            throw new Error(
-              _(
-                "Transfer verification must fit the download limit and requires TCP."
-              )
-            );
-          pending = true;
-          start.disabled = true;
-          status.setAttribute("class", "");
-          status.textContent = _("Starting isolated strategy tests\u2026");
-          try {
-            update(
-              await desyncApi.start({
-                section: section2,
-                target: destination,
-                protocol: protocol.value,
-                candidates: strategies,
-                timeout: +timeout.value,
-                repetitions: +repetitions.value,
-                max_duration: +budget.value,
-                max_bytes: +bytes.value,
-                ...+verifyBytes.value > 0 ? { verify_bytes: +verifyBytes.value } : {},
-                ...probeMode.value !== "single" ? { probe_mode: probeMode.value } : {},
-                ...sni.value.trim() ? { sni: sni.value.trim() } : {},
-                ...host ? { http_host: host } : {}
-              })
-            );
-            schedulePoll(1e3);
-          } finally {
-            pending = false;
-            start.disabled = job?.state === "running";
-            cancel.disabled = job?.state !== "running";
-          }
-        })().catch(report2);
-      }
-    },
-    _("Find a strategy")
-  );
-  const cancel = textE(
-    "button",
-    {
-      type: "button",
-      class: "btn cbi-button",
-      disabled: true,
-      click: () => {
-        if (!job || pending) return;
-        pending = true;
-        cancel.disabled = true;
-        if (timer) clearTimeout(timer);
-        timer = void 0;
-        void desyncApi.cancel(job.id).then(update).catch(report2).finally(() => {
-          pending = false;
-          start.disabled = job?.state === "running";
-          cancel.disabled = job?.state !== "running";
-          if (job?.state === "running") schedulePoll(500);
-        });
-      }
-    },
-    _("Cancel tests")
-  );
-  root.append(
-    textE(
-      "p",
-      {},
-      _(
-        "Tests use isolated connections. Active sections keep their configuration. Speed is measured only for suitable download targets; unavailable metrics are shown as not tested."
-      )
-    ),
-    textE("div", { class: "fkp-desync__fields" }, [
-      desyncField(_("Test target"), target2),
-      desyncField(_("Protocol"), protocol),
-      ...capabilities.probe_modes?.length ? [desyncField(_("Probe mode"), probeMode)] : [],
-      desyncField(_("Server name (SNI)"), sni),
-      hostField2
-    ]),
-    textE(
-      "p",
-      {},
-      _(
-        "For an IP target, set SNI or HTTP Host to the real domain. SNI also overrides HTTP Host unless set separately. Redirects fail; test the final URL."
-      )
-    ),
-    textE(
-      "p",
-      {},
-      _(
-        "Adaptive uses one strategy and its retry limits. Sweep compares fixed strategies with direct on the same IP; results arrive after the comparison."
-      )
-    ),
-    desyncField(
-      _("Candidates (JSON array; empty uses protocol defaults)"),
-      candidates
-    ),
-    desyncActions([useCurrent, chooseDefaults, chooseFamilies]),
-    catalogue,
-    desyncGroup(_("Test limits"), [
-      textE("div", { class: "fkp-desync__fields" }, [
-        desyncField(_("Timeout per probe (seconds)"), timeout),
-        desyncField(_("Repetitions"), repetitions),
-        desyncField(_("Total time limit (seconds)"), budget),
-        desyncField(_("Download limit (bytes)"), bytes),
-        ...capabilities.probe_modes?.includes("transfer") ? [
-          desyncField(
-            _("Verify response body (bytes, 0 checks connectivity)"),
-            verifyBytes
-          )
-        ] : []
-      ]),
-      textE(
-        "p",
-        {},
-        _(
-          "At most %d candidates and %d trials each, plus a direct baseline in Sweep. One connection at a time."
-        ).format(candidateLimit, repetitionLimit)
-      )
-    ]),
-    desyncActions([start, cancel]),
-    status,
-    resultControls,
-    results,
-    desyncActions([previousResults, nextResults])
-  );
-  refreshResults();
-  return { error, testing: root };
-}
-function numeric(value, min, max) {
-  return textE("input", {
-    type: "number",
-    step: "1",
-    value,
-    min,
-    max,
-    required: true,
-    class: "cbi-input-text"
-  });
-}
-function validTarget(value, protocol) {
-  if (!value || /[\s\r\n]/.test(value)) return false;
-  if (protocol === "http") {
-    if (!/^https?:\/\//.test(value) || value.includes("#")) return false;
-    try {
-      const url = new URL(value);
-      return ["http:", "https:"].includes(url.protocol) && !url.username && !url.password && !!url.hostname;
-    } catch {
-      return false;
-    }
-  }
-  const match = /^(?:[A-Za-z0-9._-]+|\[[A-Fa-f0-9:]+\]):([0-9]+)$/.exec(value);
-  return !!match && +match[1] >= 1 && +match[1] <= 65535;
-}
-function validServerName(value) {
-  return value.length <= 253 && !/[\s/@?#\\]/.test(value) && ![...value].some(
-    (char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127
-  );
-}
-function validHttpHost(value) {
-  if (!value) return true;
-  if (!validServerName(value)) return false;
-  try {
-    const url = new URL(`http://${value}`);
-    return !!url.hostname && url.pathname === "/" && url.port !== "0";
-  } catch {
-    return false;
-  }
-}
-
-// src/forkop/tabs/sections/desync/widget.ts
-var editorValidators = /* @__PURE__ */ new WeakMap();
-var editorRevisions = /* @__PURE__ */ new WeakMap();
-function validateDesyncEditor(node) {
-  return node && editorValidators.get(node)?.() || true;
-}
-function getDesyncEditorRevision(node) {
-  return node ? editorRevisions.get(node)?.() : void 0;
-}
-function renderDesyncEditor(sourceNode, source, sectionId, capabilities, sectionChoices = []) {
-  var _a;
-  const programs = capabilities.editor_version === 2;
-  const fallbackChoices = capabilities.schema?.properties?.fallback ? sectionChoices : void 0;
-  const errorId2 = `desync-error-${sectionId}`;
-  const presetDescriptionId = `desync-preset-description-${sectionId}`;
-  const presetDescription = textE("small", {
-    id: presetDescriptionId,
-    hidden: true
-  });
-  const error = textE("p", {
-    id: errorId2,
-    class: "fkp-desync__error",
-    role: "alert",
-    tabindex: "-1"
-  });
-  const choiceLabels = {
-    auto: _("Automatic selection (auto)"),
-    custom: _("Custom settings (custom)"),
-    none: _("Disabled (none)"),
-    split: _("TCP segmentation (split)"),
-    disorder: _("Out-of-order segments (disorder)"),
-    tlsrec: _("TLS record fragmentation (tlsrec)"),
-    fake: _("Fake packets (fake)"),
-    fake_split: _("Fake packets + segmentation (fake_split)"),
-    oob: _("TCP urgent data (oob)"),
-    multi_split: _("Multiple segments (multi_split)"),
-    fake_disorder: _("Fake packets + reordering (fake_disorder)"),
-    multi_disorder: _("Multiple reordered segments (multi_disorder)"),
-    disoob: _("Reordering + urgent data (disoob)"),
-    hostfakesplit: _("Fake HTTP Host + segmentation (hostfakesplit)"),
-    chain: _("Zapret stage chain (chain)"),
-    quic: _("QUIC only (quic)"),
-    stun: _("STUN only (stun)"),
-    GT1: _("Game traffic profile 1 (GT1)"),
-    GT2: _("Game traffic profile 2 (GT2)"),
-    GT3: _("Game traffic profile 3 (GT3)"),
-    GT4: _("Game traffic profile 4 (GT4)"),
-    true: _("Enabled"),
-    false: _("Disabled"),
-    before: _("Before real segments (before)"),
-    between: _("Between real segments (between)"),
-    before_between: _("Before and between real segments (before_between)"),
-    original: _("Original ClientHello (original)"),
-    compact: _("Compact ClientHello (compact)"),
-    legacy: _("Legacy decoy (legacy)"),
-    replace: _("Replace host (replace)")
-  };
-  const descriptions = capabilities.preset_descriptions || [];
-  const families = [
-    ...new Set(
-      descriptions.map((entry) => entry.family).filter((family) => family !== void 0)
-    )
-  ];
-  for (const entry of descriptions) {
-    const label = entry.title === entry.name ? entry.name : `${entry.name}: ${entry.title}`;
-    choiceLabels[_a = entry.name] || (choiceLabels[_a] = label.length > 60 ? `${label.slice(0, 59)}\u2026` : label);
-  }
-  const controls2 = /* @__PURE__ */ new Map();
-  const jsonFields = /* @__PURE__ */ new Set();
-  const drafts = /* @__PURE__ */ new Map();
-  let revision = 0;
-  let exchangeRevision = 0;
-  const pendingStrategy = createPending();
-  let updating = false;
-  let editedKey;
-  function beginStrategy(current = ++revision, transfer2) {
-    return pendingStrategy.begin(
-      () => revision === current && (transfer2 === void 0 || exchangeRevision === transfer2)
-    );
-  }
-  function draftProblem() {
-    return pendingStrategy.isPending() ? _("Resolving strategy\u2026") : drafts.values().next().value || true;
-  }
-  editorValidators.set(sourceNode, draftProblem);
-  editorRevisions.set(sourceNode, () => revision);
-  function read() {
-    const invalid = draftProblem();
-    if (invalid !== true) throw new Error(invalid);
-    return importDesync(source.value, capabilities);
-  }
-  function report2(reason, fieldKey) {
-    const message2 = reason instanceof Error ? reason.message : String(reason);
-    error.textContent = [
-      ...new Set([...drafts.values(), message2].filter(Boolean))
-    ].join("\n");
-    const key = fieldKey || message2.split(":", 1)[0].replace(/^strategy\./, "").split(/[.[]/, 1)[0];
-    for (const [name, control] of controls2) {
-      control.setAttribute(
-        "aria-invalid",
-        String(drafts.has(name) || name === key)
-      );
-    }
-  }
-  let programEditor;
-  function sync() {
-    try {
-      const options = importDesync(source.value, capabilities);
-      for (const [key, control] of controls2) {
-        if (drafts.has(key) || key === editedKey) continue;
-        const parts = key.split(".");
-        const value = parts.length === 2 ? options[parts[0]]?.[parts[1]] : options[key];
-        if (key === "fallback" && typeof value === "string" && value && !fallbackChoices?.includes(value) && !Array.from(control.querySelectorAll("option")).some(
-          (option2) => option2.value === value
-        ))
-          control.append(
-            textE(
-              "option",
-              { value },
-              _("%s (section is unavailable)").format(value)
-            )
-          );
-        control.value = value === void 0 ? key === "preset" ? programs && Array.isArray(options.profiles) ? "custom" : "auto" : "" : jsonFields.has(key) || typeof value === "object" ? JSON.stringify(value) : String(value);
-      }
-      programEditor?.sync(options);
-      presetDescription.textContent = descriptions.find(
-        (entry) => entry.name === controls2.get("preset")?.value
-      )?.title || "";
-      presetDescription.hidden = !presetDescription.textContent;
-      const valid = validateDesync(options, capabilities);
-      report2(valid === true ? "" : valid);
-    } catch (reason) {
-      report2(reason);
-    }
-  }
-  function set(options, key) {
-    const encoded = JSON.stringify(options, null, 2);
-    importDesync(encoded, capabilities);
-    revision++;
-    if (!key) drafts.clear();
-    editedKey = key;
-    updating = true;
-    try {
-      source.value = encoded;
-      source.dispatchEvent(new Event("input", { bubbles: true }));
-      source.dispatchEvent(new Event("change", { bubbles: true }));
-      sync();
-    } finally {
-      updating = false;
-      editedKey = void 0;
-    }
-  }
-  function row2(key, label, kind = "text", choices) {
-    const rootSchema = capabilities.schema;
-    const path = key.split(".");
-    const parentSchema = path.length === 2 && rootSchema?.properties?.[path[0]] && rootSchema ? resolveSchema(rootSchema.properties[path[0]], rootSchema) : rootSchema;
-    const fieldSchema = parentSchema?.properties?.[path[path.length - 1]];
-    const definition = fieldSchema && rootSchema ? resolveSchema(fieldSchema, rootSchema) : void 0;
-    if (definition?.enum) choices = definition.enum.map(String);
-    if (programs && key === "preset") choices = [...choices || [], "custom"];
-    if (definition?.type === "boolean") kind = "boolean";
-    if (definition?.type === "integer" || definition?.type === "number")
-      kind = "number";
-    if (definition?.type === "object" || definition?.type === "array")
-      kind = "json";
-    if (definition?.anyOf || definition?.oneOf || definition?.allOf)
-      kind = "json";
-    const control = choices || kind === "boolean" ? textE("select", { class: "cbi-input-select" }, [
-      ...key === "preset" ? programs ? [] : [
-        textE(
-          "option",
-          { value: "" },
-          _("Core defaults (empty preset)")
-        )
-      ] : [
-        textE(
-          "option",
-          { value: "" },
-          key === "fallback" ? _("Disabled") : programs ? _("Core defaults") : _("Inherit preset")
-        )
-      ],
-      ...(key === "preset" ? (choices || []).filter(
-        (value) => !descriptions.find((entry) => entry.name === value)?.family
-      ) : choices || ["true", "false"]).map(
-        (value) => textE(
-          "option",
-          {
-            value,
-            title: key === "preset" ? descriptions.find((entry) => entry.name === value)?.title : void 0
-          },
-          key === "fallback" ? value : key === "udp_mode" && value === "auto" ? _("QUIC and STUN (auto)") : choiceLabels[value] || value
-        )
-      ),
-      ...key === "preset" ? families.map(
-        (family) => textE(
-          "optgroup",
-          { label: _("Profile family %s").format(String(family)) },
-          descriptions.filter((entry) => entry.family === family).map(
-            (entry) => textE(
-              "option",
-              { value: entry.name, title: entry.title },
-              choiceLabels[entry.name]
-            )
-          )
-        )
-      ) : []
-    ]) : kind === "json" ? textE("textarea", { rows: 2, class: "cbi-input-textarea" }) : textE("input", {
-      type: kind === "number" ? "number" : "text",
-      class: "cbi-input-text"
-    });
-    if (kind === "number" && definition) {
-      if (definition.minimum !== void 0)
-        control.setAttribute("min", String(definition.minimum));
-      if (definition.maximum !== void 0)
-        control.setAttribute("max", String(definition.maximum));
-    }
-    control.setAttribute("aria-label", label);
-    control.setAttribute(
-      "aria-describedby",
-      key === "preset" ? `${errorId2} ${presetDescriptionId}` : errorId2
-    );
-    controls2.set(key, control);
-    if (kind === "json" && !choices) jsonFields.add(key);
-    const update = async () => {
-      const current = ++revision;
-      let operation;
-      try {
-        const options = importDesync(source.value, capabilities);
-        if (kind === "number" && control.validity?.badInput)
-          throw new Error(_("%s: needs a whole number").format(key));
-        const value = control.value.trim();
-        if (key === "preset" && value === "custom") {
-          for (const [name, problem] of drafts)
-            if (name !== key) throw new Error(problem);
-          control.value = String(options.preset ?? "auto");
-          operation = beginStrategy(current);
-          const fixed = await desyncApi.custom(options);
-          if (revision !== current) return;
-          drafts.delete(key);
-          set(fixed);
-          return;
-        }
-        const parent = path.length === 2 ? { ...options[path[0]] || {} } : options;
-        const leaf = path[path.length - 1];
-        if (!value && !["preset", "udp_out_range"].includes(key))
-          delete parent[leaf];
-        else
-          parent[leaf] = kind === "boolean" ? value === "true" : kind === "number" ? Number(value) : kind === "json" ? JSON.parse(value) : value;
-        if (path.length === 2) {
-          if (Object.keys(parent).length) options[path[0]] = parent;
-          else delete options[path[0]];
-        }
-        if (programs && key === "preset") {
-          delete options.profiles;
-          for (const path2 of drafts.keys())
-            if (path2.startsWith("profiles[")) drafts.delete(path2);
-        }
-        if (key === "preset" && value === "auto") options.auto_tune = true;
-        drafts.delete(key);
-        set(options, key);
-      } catch (reason) {
-        if (revision !== current) return;
-        const message2 = reason instanceof Error ? reason.message : String(reason);
-        drafts.set(
-          key,
-          message2.startsWith(`${key}:`) ? message2 : `${key}: ${message2}`
-        );
-        report2(drafts.get(key), key);
-      } finally {
-        operation?.finish();
-      }
-    };
-    if (!choices && kind !== "boolean")
-      control.addEventListener("input", update);
-    control.addEventListener("change", update);
-    const unavailable = capabilities.unsupported?.[key] || (capabilities.parameters && !capabilities.parameters.includes(path[0]) ? _("Unsupported by the installed core") : "");
-    const field2 = desyncField(label, control);
-    if (key === "preset") field2.append(presetDescription);
-    if (unavailable || capabilities.requirements?.[key]) {
-      field2.append(
-        textE("small", {}, unavailable || capabilities.requirements[key])
-      );
-    }
-    return field2;
-  }
-  const fields2 = (children2) => textE("div", { class: "fkp-desync__fields" }, children2);
-  const preset = textE(
-    "div",
-    { class: "fkp-desync__preset" },
-    row2("preset", _("Strategy profile"), "text", capabilities.presets || [])
-  );
-  function legacyGroups() {
-    const manual = desyncGroup(_("TCP and TLS"), [
-      textE(
-        "p",
-        {},
-        _(
-          "Empty fields use the selected profile. To keep a fixed strategy, disable automatic selection in Adaptive mode."
-        )
-      ),
-      fields2([
-        row2("mode", _("TCP mode"), "text", capabilities.modes || []),
-        row2("chain", _("Zapret stages (JSON array)"), "json"),
-        row2("split_pos", _("Split positions")),
-        row2("delay", _("Delay (for example 100ms)")),
-        row2("fake_sni", _("Fake SNI")),
-        row2("fake_host", _("Fake HTTP Host")),
-        row2("repeats", _("Fake packet repetitions"), "number"),
-        row2("ttl", _("Fake packet TTL"), "number")
-      ]),
-      textE(
-        "p",
-        {},
-        _(
-          "Split positions accept byte offsets and markers: sni, midsld+1, host+1, endhost-1, sniext+1, extlen."
-        )
-      ),
-      textE(
-        "p",
-        {},
-        _(
-          "Zapret profiles contain ordered TCP stages. To edit a profile, select Custom settings and change the stage JSON. Configure TCP transformations inside each stage; UDP and Adaptive settings remain separate."
-        )
-      )
-    ]);
-    const advancedTcp = desyncGroup(_("Advanced TCP settings"), [
-      textE(
-        "p",
-        {},
-        _(
-          "Unsupported settings are rejected with a reason. Desync requires its own direct socket and cannot connect through another outbound."
-        )
-      ),
-      fields2([
-        row2("fooling", _("Fooling methods")),
-        row2("tlsrec_first", _("Split TLS records first"), "boolean"),
-        row2("tlsrec_pos", _("TLS record split positions")),
-        row2("segment_order", _("TCP segment order")),
-        row2("http_mod", _("HTTP modifications")),
-        row2("fake_placement", _("Fake packet placement"), "text", [
-          "before",
-          "between",
-          "before_between"
-        ]),
-        row2("fake_delay", _("Fake packet delay (for example 100ms)")),
-        row2("fake_tls_random", _("Randomize fake TLS"), "boolean"),
-        row2(
-          "fake_tls_size",
-          _("Fake TLS size (bytes, 0 keeps original)"),
-          "number"
-        ),
-        row2("fake_tls_template", _("Fake TLS template"), "text", [
-          "original",
-          "compact"
-        ]),
-        row2("hostfake_mode", _("Host fake mode"), "text", [
-          "legacy",
-          "replace"
-        ]),
-        row2("seqovl", _("Sequence overlap (bytes)"), "number"),
-        row2("autottl", _("Automatic TTL"), "boolean"),
-        row2("fake_payload", _("Fake TCP payload (base64)")),
-        row2("fake_sni_pool", _("Fake SNI pool (JSON array)"), "json"),
-        row2("ipfrag", _("IP fragment size"), "number"),
-        row2("syndata", _("SYN data (base64)")),
-        row2("wsize", _("TCP window size"), "number"),
-        row2("wscale", _("TCP window scale"), "number")
-      ]),
-      textE(
-        "p",
-        {},
-        _(
-          "TLS record positions require tlsrec or splitting TLS records first. Segment order accepts forward, reverse, sni_last or a permutation such as 2,1,3 and requires Linux raw TCP. HTTP modifications accept unique hcsmix, dcsmix, rmspace tokens separated by commas."
-        )
-      ),
-      textE(
-        "p",
-        {},
-        _(
-          "Fake settings require a fake TCP mode. Interleaving requires segmentation. An explicit fake delay of 0s disables the inherited delay. Host replacement requires hostfakesplit and cannot use a custom payload or fake TLS transformations."
-        )
-      )
-    ]);
-    const udp = desyncGroup(_("UDP and QUIC"), [
-      fields2([
-        row2("udp_mode", _("UDP mode"), "text", [
-          "none",
-          "quic",
-          "stun",
-          "auto"
-        ]),
-        row2("udp_repeats", _("UDP fake repetitions"), "number"),
-        row2("udp_ttl", _("UDP fake TTL"), "number"),
-        row2("quic_desync", _("Enable QUIC desync"), "boolean"),
-        row2(
-          "quic_repeats",
-          _("QUIC fake repetitions (0 inherits UDP repetitions)"),
-          "number"
-        ),
-        row2("udplen", _("UDP padding length"), "number")
-      ]),
-      textE(
-        "p",
-        {},
-        _(
-          "QUIC desync is enabled by default in UDP modes quic and auto. False skips QUIC fake packets and resizing while auto mode still handles STUN. QUIC repetitions 1\u201316 override only QUIC series; 0 uses UDP repetitions."
-        )
-      )
-    ]);
-    const adaptive = desyncGroup(_("Adaptive mode"), [
-      textE(
-        "p",
-        {},
-        _(
-          "Adaptive chooses strategies for future connections and retries only eligible initial TLS data within configured limits. Learning uses cache.db when available and otherwise stays in memory."
-        )
-      ),
-      fields2([row2("auto_tune", _("Automatic strategy selection"), "boolean")])
-    ]);
-    const advancedUdp = desyncGroup(_("Advanced UDP settings"), [
-      fields2([
-        row2("udp_fake_payload", _("Fake UDP payload (base64)")),
-        row2("udp_out_range", _("UDP packet range (inclusive)")),
-        row2("udp_keep_socket", _("Keep UDP socket"), "boolean"),
-        row2("quic_split_pos", _("QUIC CRYPTO split positions")),
-        row2("quic_order", _("QUIC CRYPTO frame order"))
-      ]),
-      textE(
-        "p",
-        {},
-        _(
-          "True sends fake packets through the retained UDP session socket. False opens a temporary raw injector for each fake series on Linux with CAP_NET_RAW. Both preserve the same source address and port; the session socket receives replies."
-        )
-      ),
-      textE(
-        "p",
-        {},
-        _(
-          "QUIC CRYPTO transformations require UDP mode quic or auto and enabled QUIC desync. Positions use CRYPTO stream offsets or semantic markers. Order accepts forward, reverse, sni_last or a permutation and requires split positions. Frames are reordered within one Initial packet."
-        )
-      )
-    ]);
-    const advancedAdaptive = desyncGroup(_("Adaptive mode"), [
-      row2("adaptive", _("Adaptive limits (JSON object)"), "json"),
-      textE(
-        "p",
-        {},
-        _(
-          "Adaptive keys: max_attempts, max_concurrent, max_entries, ttl, timeout, max_buffer, network_id. Durations include a unit, for example 5s or 24h."
-        )
-      )
-    ]);
-    return {
-      manual,
-      advancedTcp,
-      udp,
-      adaptive,
-      advancedUdp,
-      advancedAdaptive
-    };
-  }
-  const exchange = textE("textarea", {
-    rows: 5,
-    class: "cbi-input-textarea",
-    "aria-label": _("Strategy import or export")
-  });
-  exchange.addEventListener("input", () => {
-    exchangeRevision++;
-  });
-  const importButton = textE(
-    "button",
-    {
-      type: "button",
-      class: "btn cbi-button",
-      click: async () => {
-        const current = ++revision;
-        const transfer2 = ++exchangeRevision;
-        let operation;
-        try {
-          importDesync(exchange.value, capabilities);
-          operation = beginStrategy(current, transfer2);
-          const options = await desyncApi.import(exchange.value);
-          if (revision !== current || exchangeRevision !== transfer2) return;
-          const valid = validateDesync(options, capabilities);
-          if (valid !== true) throw new Error(valid);
-          set(options);
-        } catch (reason) {
-          if (revision !== current || exchangeRevision !== transfer2) return;
-          report2(reason);
-          error.focus();
-        } finally {
-          operation?.finish();
-        }
-      }
-    },
-    _("Import strategy")
-  );
-  const exportButton = (label, stringify) => textE(
-    "button",
-    {
-      type: "button",
-      class: "btn cbi-button",
-      click: async () => {
-        const current = revision;
-        const transfer2 = ++exchangeRevision;
-        try {
-          let options = read();
-          if (options.strategy !== void 0)
-            options = await desyncApi.import(JSON.stringify(options));
-          if (revision !== current || exchangeRevision !== transfer2) return;
-          exchange.value = stringify(options);
-          exchange.focus();
-          exchange.select();
-        } catch (reason) {
-          if (revision === current && exchangeRevision === transfer2)
-            report2(reason);
-        }
-      }
-    },
-    label
-  );
-  const transfer = desyncGroup(_("Import and export"), [
-    textE(
-      "p",
-      {},
-      _(
-        "Import a JSON object or a key=value strategy. Import replaces the form strategy; explicit JSON fields override imported strategy values."
-      )
-    ),
-    exchange,
-    desyncActions([
-      importButton,
-      exportButton(_("Export JSON"), (value) => JSON.stringify(value, null, 2)),
-      exportButton(_("Export string"), exportDesync)
-    ]),
-    desyncGroup(_("Strategy JSON"), [sourceNode])
-  ]);
-  source.addEventListener("input", () => {
-    if (!updating) {
-      revision++;
-      drafts.clear();
-    }
-    sync();
-  });
-  const tools = renderDesyncTools(
-    sectionId,
-    read,
-    set,
-    capabilities,
-    choiceLabels,
-    () => revision,
-    beginStrategy
-  );
-  const transferPanel = desyncPanel(_("Import and export"), [transfer]);
-  const recovery = desyncPanel(_("Previous strategy"), [
-    textE(
-      "p",
-      {},
-      _(
-        "This strategy uses fields from an older core. Export the original JSON before selecting a new preset. Your saved configuration changes only after Save and Apply."
-      )
-    ),
-    textE(
-      "button",
-      {
-        type: "button",
-        class: "btn cbi-button",
-        click: () => {
-          exchange.value = source.value;
-          transferPanel.open = true;
-          exchange.focus();
-          exchange.select();
-        }
-      },
-      _("Export original JSON")
-    ),
-    textE(
-      "button",
-      {
-        type: "button",
-        class: "btn cbi-button",
-        click: () => {
-          exchange.value = source.value;
-          set({ preset: "auto" });
-          recovery.hidden = true;
-        }
-      },
-      _("Use automatic selection")
-    )
-  ]);
-  recovery.hidden = true;
-  if (programs) {
-    try {
-      importDesync(source.value, capabilities);
-    } catch {
-      recovery.hidden = false;
-      recovery.open = true;
-    }
-  }
-  let groups;
-  if (programs) {
-    programEditor = createProgramEditor(
-      capabilities,
-      () => importDesync(source.value, capabilities),
-      (options) => set(options, "profiles"),
-      report2,
-      (path, problem) => {
-        if (problem) drafts.set(path, problem);
-        else drafts.delete(path);
-        revision++;
-      }
-    );
-    groups = [
-      desyncGroup(_("Transport profiles"), [
-        textE(
-          "p",
-          {},
-          _(
-            "Profiles match transport, ports and payload types. Stages run in order; the first matching profile handles the connection."
-          )
-        ),
-        programEditor.root
-      ]),
-      desyncGroup(_("Adaptive mode"), [
-        textE(
-          "p",
-          {},
-          _(
-            "TCP and UDP learn independently. Handshakes and verified data delivery are tracked separately."
-          )
-        ),
-        fields2([
-          row2("auto_tune", _("Automatic strategy selection"), "boolean"),
-          ...fallbackChoices ? [row2("fallback", _("Fallback section"), "text", fallbackChoices)] : [],
-          row2("adaptive.udp", _("Learn UDP strategies"), "boolean"),
-          row2("adaptive.relearn", _("Background relearning"), "boolean"),
-          row2(
-            "adaptive.quic_fallback",
-            _("Fall back from blocked QUIC"),
-            "boolean"
-          )
-        ]),
-        textE(
-          "p",
-          {},
-          _(
-            "QUIC fallback rejects new blocked QUIC flows so applications can retry over TCP."
-          )
-        ),
-        ...fallbackChoices ? [
-          textE(
-            "p",
-            {},
-            _(
-              "When Adaptive cannot reach a destination, future connections to that host and port use the fallback section. Other destinations keep using Desync. Requires automatic strategy selection."
-            )
-          )
-        ] : []
-      ]),
-      desyncPanel(_("Learning limits"), [
-        fields2([
-          row2("adaptive.max_attempts", _("Maximum attempts"), "number"),
-          row2("adaptive.max_concurrent", _("Concurrent probes"), "number"),
-          row2("adaptive.max_entries", _("Learned destination limit"), "number"),
-          row2("adaptive.ttl", _("Learning lifetime (for example 24h)")),
-          row2("adaptive.timeout", _("Learning timeout (for example 10s)")),
-          row2("adaptive.max_buffer", _("Retry buffer (bytes)"), "number"),
-          row2(
-            "adaptive.verify_bytes",
-            _("Delivery verification (bytes)"),
-            "number"
-          ),
-          row2("adaptive.network_id", _("Network identifier")),
-          row2(
-            "adaptive.candidates",
-            _("Candidate presets (JSON array)"),
-            "json"
-          ),
-          row2(
-            "adaptive.programs",
-            _("Additional programs (JSON array)"),
-            "json"
-          )
-        ])
-      ]),
-      desyncPanel(_("Socket controls"), [
-        textE(
-          "p",
-          {},
-          _(
-            "Socket controls apply before connecting and require Linux. Empty fields use core defaults."
-          )
-        ),
-        fields2([
-          row2("socket.observe_ttl", _("Observe server TTL"), "boolean"),
-          row2("socket.wsize", _("TCP window size"), "number"),
-          row2("socket.wscale", _("TCP window scale"), "number"),
-          row2("socket.syndata", _("SYN payload blob")),
-          row2("socket.syn_ttl", _("SYN TTL"), "number")
-        ])
-      ]),
-      transferPanel
-    ];
-  } else {
-    const legacy = legacyGroups();
-    groups = [
-      legacy.manual,
-      legacy.udp,
-      legacy.adaptive,
-      desyncPanel(_("Advanced settings"), [
-        legacy.advancedTcp,
-        legacy.advancedUdp,
-        legacy.advancedAdaptive,
-        transfer
-      ])
-    ];
-  }
-  const extra = Object.keys(capabilities.schema?.properties || {}).filter(
-    (key) => !controls2.has(key) && ![
-      "strategy",
-      ...programs ? ["profiles", "adaptive", "socket"] : []
-    ].includes(key)
-  ).map((key) => row2(key, key));
-  sync();
-  const parameters = textE("div", {}, [
-    recovery,
-    preset,
-    ...groups,
-    ...extra.length ? [desyncGroup(_("Additional core settings"), extra)] : []
-  ]);
-  return textE("div", { class: "fkp-desync" }, [
-    error,
-    tools.error,
-    desyncTabs(`desync-${sectionId}`, [
-      { key: "parameters", label: _("Parameters"), content: parameters },
-      { key: "testing", label: _("Strategy testing"), content: tools.testing }
-    ])
-  ]);
-}
-
-// src/forkop/tabs/sections/desync/form.ts
-function fallbackSectionTags(sectionId) {
-  return subscriptionDownloadTargetChoices(sectionId).map(
-    (choice) => choice.label.trim() || choice.value
-  );
-}
-function fallbackProblem(options, sectionId) {
-  return !options.fallback || fallbackSectionTags(sectionId).some((tag) => tag === options.fallback) ? true : _("Select an enabled fallback section other than this section");
-}
-function addDesyncOptions(section2) {
-  let capabilities;
-  const support = /* @__PURE__ */ new Map();
-  const option2 = section2.taboption(
-    "settings",
-    form.TextValue,
-    "desync_options",
-    _("Desync"),
-    _(
-      "Presets provide defaults; explicit options override them. Custom disables Adaptive. Normal section conditions, DNS and global QUIC blocking still apply."
-    )
-  );
-  option2.modalonly = true;
-  option2.retain = true;
-  option2.rows = 8;
-  option2.depends("action", "desync");
-  option2.load = async function(sectionId) {
-    let requested;
-    try {
-      requested = capabilities || (capabilities = desyncApi.capabilities());
-      const result = await requested;
-      support.set(sectionId, result);
-      if (!result.supported && capabilities === requested)
-        capabilities = void 0;
-    } catch (reason) {
-      if (capabilities === requested) capabilities = void 0;
-      support.set(sectionId, {
-        supported: false,
-        reason: _("Cannot verify Desync support: %s").format(
-          reason instanceof Error ? reason.message : String(reason)
-        )
-      });
-    }
-    const saved = String(
-      uci.get(FORKOP_UCI_PACKAGE, sectionId, "desync_options") || "{}"
-    );
-    try {
-      let options = loadDesync(saved, support.get(sectionId));
-      if (options.strategy !== void 0 && support.get(sectionId)?.supported)
-        options = await desyncApi.import(saved);
-      return JSON.stringify(options, null, 2);
-    } catch {
-      return saved;
-    }
-  };
-  option2.validate = required(function(sectionId, value) {
-    try {
-      const draft2 = validateDesyncEditor(this.getUIElement?.(sectionId)?.node);
-      if (draft2 !== true) return draft2;
-      const options = importDesync(value, support.get(sectionId));
-      const valid = validateDesync(
-        options,
-        support.get(sectionId) || {
-          supported: false,
-          reason: _("Desync support has not been verified")
-        }
-      );
-      return valid === true ? fallbackProblem(options, sectionId) : valid;
-    } catch (reason) {
-      return reason instanceof Error ? reason.message : String(reason);
-    }
-  });
-  option2.write = async function(sectionId, value) {
-    const node = this.getUIElement?.(sectionId)?.node;
-    const revision = getDesyncEditorRevision(node);
-    const draft2 = validateDesyncEditor(node);
-    if (draft2 !== true) throw new Error(draft2);
-    const options = importDesync(String(value || "{}"), support.get(sectionId));
-    const valid = validateDesync(options, support.get(sectionId));
-    if (valid !== true) throw new Error(valid);
-    const fallback = fallbackProblem(options, sectionId);
-    if (fallback !== true) throw new Error(fallback);
-    await desyncApi.validate(options);
-    if (this.getUIElement?.(sectionId)?.node !== node || getDesyncEditorRevision(node) !== revision)
-      throw new Error(_("Strategy changed during validation. Save again."));
-    uci.set(
-      FORKOP_UCI_PACKAGE,
-      sectionId,
-      "desync_options",
-      JSON.stringify(options)
-    );
-  };
-  option2.remove = function() {
-  };
-  const baseRender = option2.renderWidget;
-  option2.renderWidget = async function(sectionId, index, value) {
-    const sourceNode = await baseRender.call(this, sectionId, index, value);
-    const source = sourceNode.tagName === "TEXTAREA" ? sourceNode : sourceNode.querySelector("textarea");
-    if (!source) return sourceNode;
-    return renderDesyncEditor(
-      sourceNode,
-      source,
-      sectionId,
-      support.get(sectionId) || { supported: false },
-      support.get(sectionId)?.schema?.properties?.fallback ? fallbackSectionTags(sectionId) : []
-    );
-  };
-}
-
-// src/validators/validateOutboundJson.ts
-function validateOutboundJson(value, usedTags = []) {
-  const normalized = `${value || ""}`.trim();
-  if (!normalized.length) {
-    return message.required();
-  }
-  let parsed;
-  try {
-    parsed = JSON.parse(normalized);
-  } catch {
-    return message.invalidJson();
-  }
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    return message.invalidJson();
-  }
-  const tag = parsed.tag;
-  if (typeof tag !== "string" || !tag.trim()) {
-    return message.noTag();
-  }
-  return usedTags.some((usedTag) => `${usedTag || ""}`.trim() === tag.trim()) ? message.nameTaken() : true;
-}
-
-// src/validators/validateDns.ts
-var DNS_SCHEMES = /* @__PURE__ */ new Set(["udp", "tcp", "tls", "https", "quic", "h3"]);
-function validateDNS(value, ipOnly = false) {
-  const normalized = `${value || ""}`.trim();
-  if (!normalized) {
-    return message.required();
-  }
-  const invalid = _("Invalid DNS server");
-  if (/[\s@?#]/.test(normalized)) {
-    return invalid;
-  }
-  const schemeMatch = normalized.match(/^([a-z][a-z0-9+.-]*):\/\//i);
-  const scheme = schemeMatch?.[1].toLowerCase() || "udp";
-  if (!DNS_SCHEMES.has(scheme)) {
-    return _("Protocol %s is not supported").format(`${scheme}://`);
-  }
-  const endpoint = schemeMatch ? normalized.slice(schemeMatch[0].length) : normalized;
-  const slash = endpoint.indexOf("/");
-  const authority = slash >= 0 ? endpoint.slice(0, slash) : endpoint;
-  const path = slash >= 0 ? endpoint.slice(slash) : "";
-  if (path && scheme !== "https" && scheme !== "h3") {
-    return _("A path only with https:// and h3://");
-  }
-  const parsedHostPort = parseHostPort(authority);
-  const host = parsedHostPort ? parsedHostPort.host : unbracketHost(authority);
-  if (parsedHostPort && !isValidPort(parsedHostPort.port)) {
-    return message.invalidPort();
-  }
-  if (validateIP(host) === true) {
-    return true;
-  }
-  if (ipOnly) {
-    return _("IP address only");
-  }
-  return validateDomain(host) === true ? true : invalid;
-}
-
-// src/forkop/cbi/dnsServers.ts
-var MULTIPLE_DNS_SENTINEL = "__forkop_multiple_dns__";
-function siblingValues(map, name, section_id) {
-  const lookup = map.lookupOption(name, section_id);
-  return lookup ? optionListValues(lookup[0], lookup[1]) : [];
-}
-function dnsServerPrefixes() {
-  return [
-    "udp://",
-    "tcp://",
-    "tls://",
-    "https://",
-    ...coreHas("quic") ? ["quic://", "h3://"] : []
-  ].join(", ");
-}
-var PUBLIC_RESOLVERS = [
-  { address: "77.88.8.8", name: "Yandex" },
-  { address: "1.1.1.1", name: "Cloudflare" },
-  { address: "8.8.8.8", name: "Google" },
-  { address: "9.9.9.9", name: "Quad9" },
-  { address: "94.140.14.14", name: "AdGuard", filtered: true }
-];
-function offerPublicResolvers(option2, options = {}) {
-  PUBLIC_RESOLVERS.forEach(({ address, name, filtered }) => {
-    if (options.bootstrap && filtered) {
-      return;
-    }
-    const servers2 = options.bootstrap ? [address] : [address, `https://${address}/dns-query`];
-    servers2.forEach((server2) => option2.value(server2, `${server2} (${name})`));
-  });
-}
-function configureDnsServerList(option2, options = {}) {
-  const check = requiredList(function(_section_id, value) {
-    const server2 = value.trim();
-    if (options.networkDefault && server2 === "network") return true;
-    const validation = validateDNS(server2, options.ipOnly);
-    return validation === true ? validateCoreFeature(/^(quic|h3):\/\//i.test(server2) ? "quic" : "") : validation;
-  });
-  option2.rmempty = false;
-  option2.validate = function(section_id, value) {
-    return options.appliesTo && !options.appliesTo(this, section_id) ? true : check.call(this, section_id, value);
-  };
-}
-function configureDnsQueryMode(modeOption, dnsServerOptionName, options = {}) {
-  modeOption.value("parallel", _("Parallel"));
-  modeOption.value("sequential", _("Sequential"));
-  modeOption.default = "parallel";
-  modeOption.rmempty = false;
-  modeOption.retain = true;
-  modeOption.depends(
-    Object.assign({}, options.alsoDependsOn, {
-      [dnsServerOptionName]: MULTIPLE_DNS_SENTINEL
-    })
-  );
-  modeOption.checkDepends = function(section_id) {
-    const satisfied = Object.entries(options.alsoDependsOn || {}).every(
-      ([name, expected]) => {
-        const lookup = this.map.lookupOption(name, section_id);
-        return lookup ? lookup[0].formvalue(lookup[1]) === expected : false;
-      }
-    );
-    const servers2 = siblingValues(this.map, dnsServerOptionName, section_id);
-    return satisfied && (servers2.length > 1 || options.networkDefault === true && servers2.includes("network"));
-  };
-}
-
-// src/forkop/cbi/grid.ts
-var GRID_SWITCH_COLUMN_WIDTH = "6rem";
-var GRID_KIND_COLUMN_WIDTH = "8rem";
-function getRuleEditButtonText() {
-  const label = _("Edit rule action");
-  return label === "Edit rule action" ? "Edit" : label;
-}
-function loadVisibleTableOptions(sectionRef) {
-  const tasks = [];
-  sectionRef.cfgsections().forEach((sectionId) => {
-    sectionRef.children.forEach((option2) => {
-      if (option2.disable || option2.modalonly) {
-        return;
-      }
-      tasks.push(
-        Promise.resolve(option2.load.call(option2, sectionId)).then(
-          (value) => {
-            option2.cfgvalue(sectionId, value);
-          }
-        )
-      );
-    });
-  });
-  return Promise.all(tasks);
-}
-
-// src/forkop/cbi/dynamicList.ts
-var CONNECTIONS_DYNLIST_STYLE_ID = "fkp-connections-dynlist-styles";
-function ensureConnectionsDynamicListStyles() {
-  if (document.getElementById(CONNECTIONS_DYNLIST_STYLE_ID)) {
-    return;
-  }
-  document.head.appendChild(
-    textE(
-      "style",
-      { id: CONNECTIONS_DYNLIST_STYLE_ID },
-      `
-.fkp-connections-dynlist {
-  column-gap: 4px;
-  display: inline-grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-}
-
-.fkp-connections-dynlist > .item {
-  grid-column: 1;
-  min-inline-size: 0;
-}
-
-.fkp-connections-dynlist > .fkp-dynlist-settings {
-  align-items: center;
-  align-self: stretch;
-  height: auto;
-  box-sizing: border-box;
-  display: inline-flex;
-  grid-column: 2;
-  inline-size: 2.5em !important;
-  justify-content: center;
-  line-height: 1;
-  margin: 0;
-  min-height: 0;
-  min-inline-size: 0;
-  padding: 0;
-  user-select: none;
-}
-
-.fkp-connections-dynlist > .fkp-dynlist-settings > svg {
-  block-size: 16px;
-  display: block;
-  inline-size: 16px;
-}
-
-.fkp-connections-dynlist > .add-item {
-  grid-column: 1 / -1;
-}
-
-.fkp-connections-dynlist > .add-item > .cbi-dropdown {
-  width: 100%;
-  max-width: none;
-}
-
-.fkp-button-add-dynlist.cbi-input-invalid {
-  box-shadow: none;
-}
-
-.fkp-interface-dynlist-label {
-  align-items: center;
-  display: inline-flex;
-  gap: 0.25em;
-  max-width: 100%;
-  vertical-align: middle;
-}
-
-.fkp-interface-dynlist-label > img {
-  flex: 0 0 auto;
-  height: 1.35em;
-  width: auto;
-}
-
-.fkp-interface-dynlist-label > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-body.modal-overlay-active > #modal_overlay > .modal.cbi-modal > .cbi-map.flash {
-  animation: none !important;
-}
-
-`
-    )
-  );
-}
-var SettingsUIDynamicList = ui.DynamicList.extend({
-  render() {
-    ensureConnectionsDynamicListStyles();
-    const node = ui.DynamicList.prototype.render.call(this);
-    node.classList.add("fkp-connections-dynlist");
-    node.addEventListener("cbi-dynlist-change", () => {
-      this.syncSettingsButtons(node);
-    });
-    node.addEventListener("touchstart", () => this.syncSettingsButtons(node));
-    node.addEventListener("touchmove", () => this.syncSettingsButtons(node));
-    return node;
-  },
-  syncSettingsButtons(dl) {
-    Array.from(dl.children).forEach((item) => {
-      const button = item.fkpDynamicListSettingsButton;
-      if (item.classList.contains("item") && button && button.parentNode === dl && item.nextElementSibling !== button) {
-        item.after(button);
-      }
-    });
-  },
-  addItem(dl, value, text8, flash) {
-    if (flash && typeof this.options.createItem === "function") {
-      value = this.options.createItem(value);
-      if (!value) return;
-      text8 = null;
-    } else if (flash && typeof this.options.hasEquivalentValue === "function" && this.options.hasEquivalentValue(value, dl)) {
-      this.dispatchCbiDynlistChange(dl, value);
-      return;
-    }
-    const itemText = typeof this.options.itemLabel === "function" ? this.options.itemLabel(value, text8) : text8;
-    ui.DynamicList.prototype.addItem.call(this, dl, value, itemText, flash);
-    const item = findDynamicListItemByValue(dl, value);
-    const hasSettings = typeof this.options.hasSettings === "function" ? this.options.hasSettings(value) : true;
-    if (!item || item.fkpDynamicListSettingsButton || !hasSettings) {
-      return;
-    }
-    const settingsButton = textE(
-      "button",
-      {
-        type: "button",
-        class: "btn cbi-button cbi-button-neutral fkp-dynlist-settings",
-        title: _("Settings"),
-        "aria-label": _("Settings"),
-        disabled: this.options.disabled ? "" : null,
-        click: (event) => {
-          event.preventDefault();
-          event.stopPropagation();
-          if (this.options.disabled) {
-            return;
-          }
-          if (typeof this.options.settingsHandler === "function") {
-            this.options.settingsHandler(
-              dynamicListItemCurrentValue(item, value),
-              item,
-              this,
-              {}
-            );
-          }
-        }
-      },
-      renderSettingsIcon24()
-    );
-    item.fkpDynamicListSettingsButton = settingsButton;
-    item.after(settingsButton);
-  },
-  removeItem(dl, item) {
-    const settingsButton = item && item.fkpDynamicListSettingsButton;
-    if (settingsButton && settingsButton.parentNode === dl) {
-      settingsButton.remove();
-    }
-    return ui.DynamicList.prototype.removeItem.call(this, dl, item);
-  },
-  handleClick(event) {
-    if (event.target.closest(".fkp-dynlist-settings")) {
-      return;
-    }
-    return ui.DynamicList.prototype.handleClick.call(this, event);
-  },
-  handleKeydown(event) {
-    const dl = event.currentTarget;
-    const item = event.target.closest(".item");
-    const isBackspace = event.key === "Backspace" || event.keyCode === 8;
-    const isDelete = event.key === "Delete" || event.keyCode === 46;
-    if (!this.options.disabled && item && item.parentNode === dl && (isBackspace || isDelete)) {
-      const items = Array.from(dl.children).filter(
-        (node) => node.classList.contains("item")
-      );
-      const index = items.indexOf(item);
-      const nextItem = items[index + (isBackspace ? -1 : 1)];
-      if (nextItem) {
-        nextItem.focus();
-      } else if (isDelete) {
-        dl.querySelector(".add-item > *")?.focus();
-      }
-      this.removeItem(dl, item);
-      event.preventDefault();
-      return;
-    }
-    return ui.DynamicList.prototype.handleKeydown.call(this, event);
-  }
-});
-var ButtonAddSettingsUIDynamicList = SettingsUIDynamicList.extend({
-  render() {
-    const node = SettingsUIDynamicList.prototype.render.call(this);
-    node.classList.add("fkp-button-add-dynlist");
-    const input = node.querySelector('.add-item > input[type="text"]');
-    input?.remove();
-    node.querySelector(".add-item")?.classList.toggle("hidden", this.options.addable === false);
-    updateButtonAddDynamicListLayout(node, this.options.addButtonLabel);
-    node.addEventListener("cbi-dynlist-change", () => {
-      updateButtonAddDynamicListLayout(node, this.options.addButtonLabel);
-    });
-    const control = node.querySelector(".add-item > .fkp-button-add-control");
-    const showValidity = (invalid) => control?.classList.toggle("cbi-input-invalid", invalid);
-    node.addEventListener("validation-failure", () => showValidity(true));
-    node.addEventListener("validation-success", () => showValidity(false));
-    showValidity(node.classList.contains("cbi-input-invalid"));
-    return node;
-  },
-  addButtonItem(_dl) {
-    if (typeof this.options.settingsHandler === "function") {
-      this.options.settingsHandler("", null, this, { adding: true });
-    }
-  },
-  handleClick(event) {
-    if (!this.options.disabled && event.target.closest(".add-item > .fkp-button-add-control")) {
-      event.preventDefault();
-      event.stopPropagation();
-      this.addButtonItem(event.currentTarget);
-      return;
-    }
-    return SettingsUIDynamicList.prototype.handleClick.call(this, event);
-  },
-  handleKeydown(event) {
-    if (!this.options.disabled && event.target.closest(
-      ".add-item > .fkp-button-add-control"
-    ) && (event.key === "Enter" || event.key === " ")) {
-      event.preventDefault();
-      event.stopPropagation();
-      this.addButtonItem(event.currentTarget);
-      return;
-    }
-    return ui.DynamicList.prototype.handleKeydown.call(this, event);
-  }
-});
-function validateSettingsList(option2, sectionId, value) {
-  const result = option2.validate(sectionId, value);
-  return result === true && typeof option2.validateItemsOnSave === "function" ? option2.validateItemsOnSave(
-    option2.childType ? option2.childOwner(sectionId) : sectionId,
-    option2.formvalue(sectionId) ?? option2.cfgvalue(sectionId),
-    option2,
-    sectionId
-  ) : result;
-}
-var SettingsDynamicList = form.DynamicList.extend({
-  // ------------------------------------------------ what one entry is called
-  //
-  // A saved entry is a child section id and shows what that section stores under
-  // childValueOption; a draft is its own text, which its dialog may have renamed. A list without
-  // childValueOption shows the section id itself.
-  inputValueForItem(ownerId, value) {
-    if (!this.childType || !this.childValueOption) {
-      return `${value || ""}`.trim();
-    }
-    const inputValue = childItemInputValue(
-      ownerId,
-      value,
-      this.childType,
-      this.childValueOption,
-      this.ownerOption
-    );
-    const staged = childPendingSettingsStore(this, ownerId)[inputValue];
-    const renamed = staged ? staged[this.childValueOption] : null;
-    return renamed ? `${renamed}` : inputValue;
-  },
-  stagedChildSettings(ownerId, value) {
-    const staged = childPendingSettingsStore(this, ownerId)[this.inputValueForItem(ownerId, value)];
-    return staged ? Object.assign({}, staged) : null;
-  },
-  clearStagedChildSettings(ownerId) {
-    clearChildPendingSettings(this, ownerId);
-  },
-  childItemOptions(ownerId) {
-    return {
-      typeName: this.childType,
-      valueOption: this.childValueOption,
-      ownerOption: this.ownerOption,
-      createId: this.createId,
-      defaults: this.childDefaults,
-      stagedSettings: (itemValue) => this.stagedChildSettings(ownerId, itemValue)
-    };
-  },
-  // The typed entry becomes its section at once and the list holds the id, so two entries may
-  // hold the same text.
-  createTypedItem(section_id, inputValue) {
-    const ownerId = this.childOwner(section_id);
-    return createChildItem(ownerId, this.childItemOptions(ownerId), inputValue).value;
-  },
-  // A list whose entry must be well formed first, a subscription address, says so itself.
-  hasItemSettings(ownerId, value) {
-    return this.inputValueForItem(ownerId, value).length > 0;
-  },
-  childOwner(section_id) {
-    return typeof this.childOwnerId === "function" ? `${this.childOwnerId(section_id) || ""}`.trim() : section_id;
-  },
-  parentSection(section_id) {
-    return typeof this.parentSectionId === "function" ? `${this.parentSectionId(section_id) || ""}`.trim() : section_id;
-  },
-  load(section_id) {
-    if (this.childType) {
-      return getChildItemIds(
-        this.childOwner(section_id),
-        this.childType,
-        this.ownerOption
-      );
-    }
-    return form.DynamicList.prototype.load.call(this, section_id);
-  },
-  renderWidget(section_id, _option_index, cfgvalue) {
-    const value = cfgvalue != null ? cfgvalue : this.default;
-    const choices = this.transformChoices();
-    const WidgetClass = this.buttonAdd ? ButtonAddSettingsUIDynamicList : SettingsUIDynamicList;
-    const widget = new WidgetClass(L.toArray(value), choices, {
-      id: this.cbid(section_id),
-      sort: this.keylist,
-      allowduplicates: this.allowduplicates,
-      optional: this.optional || this.rmempty,
-      datatype: this.datatype,
-      placeholder: this.placeholder,
-      validate: (value2) => validateSettingsList(this, section_id, value2),
-      disabled: this.readonly != null ? this.readonly : this.map.readonly,
-      addButtonLabel: typeof this.addButtonLabel === "function" ? this.addButtonLabel(section_id) : this.addButtonLabel,
-      addable: typeof this.addable === "function" ? this.addable(section_id) : true,
-      settingsHandler: (itemValue, _item, widget2, context) => {
-        if (typeof this.renderItemSettingsModal === "function") {
-          const ownerId = this.childOwner(section_id);
-          this.renderItemSettingsModal(
-            ownerId,
-            `${itemValue}`,
-            this,
-            widget2,
-            _item,
-            Object.assign({}, context || {}, {
-              parentSectionId: this.parentSection(section_id),
-              ownerId
-            })
-          );
-        }
-      },
-      itemLabel: (itemValue, text8) => {
-        if (typeof this.renderListItemLabel === "function") {
-          return this.renderListItemLabel(
-            this.childOwner(section_id),
-            `${itemValue}`,
-            text8
-          );
-        }
-        return text8;
-      },
-      hasSettings: (itemValue) => this.hasItemSettings(this.childOwner(section_id), `${itemValue}`),
-      createItem: this.entriesAreSections && !this.buttonAdd ? (inputValue) => this.createTypedItem(section_id, inputValue) : null,
-      hasEquivalentValue: (itemValue, dl) => {
-        const inputValueForItem = (value2) => `${this.inputValueForItem(this.childOwner(section_id), `${value2 || ""}`) || ""}`.trim();
-        const normalized = inputValueForItem(itemValue);
-        return Boolean(
-          normalized && dynamicListItemValues(dl).some(
-            (existingValue) => inputValueForItem(existingValue) === normalized
-          )
-        );
-      }
-    });
-    const node = widget.render();
-    if (typeof this.onListChange === "function") {
-      node.addEventListener("cbi-dynlist-change", () => {
-        this.onListChange(section_id, dynamicListItemValues(node));
-      });
-    }
-    return node;
-  },
-  // Written on every save: an entry added and taken out again leaves the list as loaded, and
-  // only the write deletes its section.
-  parse(section_id) {
-    this.forcewrite = this.entriesAreSections === true;
-    if (this.isActive(section_id) && typeof this.validateItemsOnSave === "function") {
-      const result = this.validateItemsOnSave(
-        this.childType ? this.childOwner(section_id) : section_id,
-        this.formvalue(section_id),
-        this,
-        section_id
-      );
-      if (result !== true) {
-        const title = this.stripTags(this.title).trim() || this.option;
-        return Promise.reject(new TypeError(`${title}: ${result}`));
-      }
-    }
-    return form.DynamicList.prototype.parse.call(this, section_id);
-  },
-  write(section_id, value) {
-    if (this.childType) {
-      const ownerId = this.childOwner(section_id);
-      const { itemIds, resolved } = materializeChildItems(
-        ownerId,
-        this.childItemOptions(ownerId),
-        value
-      );
-      adoptMaterializedChildItems(this, section_id, resolved);
-      cleanupRemovedChildItems(
-        ownerId,
-        this.childType,
-        itemIds,
-        this.ownerOption,
-        this.removeNestedChildItems
-      );
-      if (typeof this.afterMaterializeChildItems === "function") {
-        this.afterMaterializeChildItems(ownerId, itemIds);
-      }
-      uci.unset(FORKOP_UCI_PACKAGE, section_id, this.option);
-      this.clearStagedChildSettings(ownerId);
-      return;
-    }
-    return form.DynamicList.prototype.write.call(this, section_id, value);
-  },
-  remove(section_id) {
-    if (this.childType) {
-      if (this.isActive(section_id)) {
-        cleanupRemovedChildItems(
-          this.childOwner(section_id),
-          this.childType,
-          [],
-          this.ownerOption,
-          this.removeNestedChildItems
-        );
-      }
-      uci.unset(FORKOP_UCI_PACKAGE, section_id, this.option);
-      return;
-    }
-    return form.DynamicList.prototype.remove.call(this, section_id);
-  }
-});
-var ButtonAddSettingsDynamicList = SettingsDynamicList.extend({
-  buttonAdd: true
-});
-
-// src/helpers/getProxyUrlName.ts
-function getProxyUrlName(url) {
-  const link = `${url ?? ""}`;
-  const scheme = link.includes("://") ? link.slice(0, link.indexOf("://")).toLowerCase() : "";
-  if (scheme === "vmess") {
-    const name = vmessName(link.slice("vmess://".length));
-    if (name) {
-      return name;
-    }
-  }
-  const marker = link.indexOf("#");
-  if (marker >= 0) {
-    return percentDecode(link.slice(marker + 1));
-  }
-  return scheme === "tt" ? trustTunnelLinkName(link.slice("tt://".length)) : "";
-}
-function vmessName(source) {
-  let payload = source;
-  if (!payload.startsWith("{")) {
-    const encoded = payload.split(/[@?#]/, 1)[0].replace(/-/g, "+").replace(/_/g, "/");
-    try {
-      payload = new TextDecoder().decode(
-        Uint8Array.from(
-          atob(encoded.padEnd(Math.ceil(encoded.length / 4) * 4, "=")),
-          (character) => character.charCodeAt(0)
-        )
-      );
-    } catch {
-      return "";
-    }
-  }
-  try {
-    const name = JSON.parse(payload)?.ps;
-    return name ? `${name}` : "";
-  } catch {
-    return "";
-  }
-}
-function percentDecode(value) {
-  const bytes = [];
-  const encoder = new TextEncoder();
-  for (let i = 0; i < value.length; ) {
-    const hex2 = value.slice(i + 1, i + 3);
-    if (value[i] === "%" && /^[0-9A-Fa-f]{2}$/.test(hex2)) {
-      bytes.push(parseInt(hex2, 16));
-      i += 3;
-      continue;
-    }
-    const character = String.fromCodePoint(value.codePointAt(i));
-    bytes.push(...encoder.encode(character));
-    i += character.length;
-  }
-  return new TextDecoder().decode(new Uint8Array(bytes));
-}
-
-// src/helpers/nextNumberedName.ts
-function nextNumberedName(prefix, taken, separator = " #") {
-  const marker = `${prefix}${separator}`;
-  const highest = Math.max(
-    0,
-    ...taken.map((name) => {
-      const label = `${name}`.trim();
-      const digits = label.slice(marker.length);
-      return label.startsWith(marker) && /^\d+$/.test(digits) ? Number(digits) : 0;
-    })
-  );
-  return `${marker}${highest + 1}`;
-}
-
-// src/validators/encryptedSubscription.ts
-var ENCRYPTED_SUBSCRIPTION_SOURCE = /^\s*(?=\S{1,16400}\s*$)(?:incy:\/\/crypt1\/[a-z0-9_-]+\/*|happ:\/\/crypt[2345]?\/[a-z0-9_+=:/-]+)\s*$/i;
-
 // src/forkop/tabs/sections/validators.ts
 function validateRegex(value) {
   if (!value || !value.length) {
@@ -26948,6 +24402,375 @@ function validateSubscriptionUrlEntry(_section_id, value) {
   }
   const validation = isRemoteSubscriptionSource(parsed.url) ? validateUrl(`${parsed.url}`) : validatePath(`${parsed.url}`);
   return validation === true ? true : message.urlOrPath();
+}
+
+// src/forkop/tabs/sections/healthCheck.ts
+function validateExpectedStatus(value) {
+  const normalized = `${value || ""}`.trim();
+  if (!normalized || normalized === "*") {
+    return true;
+  }
+  const parts = normalized.replaceAll(",", "/").split("/");
+  const valid = parts.length <= 28 && parts.every((part2) => {
+    if (!part2.trim()) {
+      return true;
+    }
+    const codes = part2.split("-").map((bound) => bound.trim().replace(/[[\] ]/g, ""));
+    return codes.length <= 2 && codes.every(
+      (code) => /^[0-9]+$/.test(code) && Number(code) >= 100 && Number(code) <= 599
+    ) && (codes.length === 1 || Number(codes[0]) <= Number(codes[1]));
+  });
+  return valid ? true : _("Format: *, 204, 200-299");
+}
+function addExpectedStatusOption(itemSection) {
+  const o = itemSection.option(
+    form.Value,
+    "expected_status",
+    _("Expected status"),
+    _(
+      "HTTP status codes of a successful check. * is any response, or values and ranges: 204/200-299"
+    )
+  );
+  o.default = "*";
+  o.validate = function(_itemId, value) {
+    return validateExpectedStatus(value);
+  };
+}
+function addGroupHealthCheckTailOptions(itemSection, idleTimeoutDefault, intervalOption) {
+  let o = itemSection.option(
+    form.Value,
+    "idle_timeout",
+    _("Idle timeout"),
+    _("How long until health checks stop when the group is unused")
+  );
+  o.default = idleTimeoutDefault;
+  o.validate = function(itemId, value) {
+    const duration = validateRequiredSingBoxDuration(value);
+    if (duration !== true) {
+      return duration;
+    }
+    const intervalValue = currentOptionValue(this, itemId, intervalOption);
+    const interval = singBoxDurationSeconds(intervalValue);
+    return interval != null && interval > singBoxDurationSeconds(value) ? _("Idle timeout must be at least the check interval (%s)").format(
+      intervalValue
+    ) : true;
+  };
+  o = itemSection.option(
+    form.Flag,
+    "interrupt_exist_connections",
+    _("Interrupt connections"),
+    _("Drop every active connection when the selected server changes")
+  );
+  o.default = "0";
+  o.rmempty = false;
+}
+
+// src/helpers/getProxyUrlName.ts
+function getProxyUrlName(url) {
+  const link = `${url ?? ""}`;
+  const scheme = link.includes("://") ? link.slice(0, link.indexOf("://")).toLowerCase() : "";
+  if (scheme === "vmess") {
+    const name = vmessName(link.slice("vmess://".length));
+    if (name) {
+      return name;
+    }
+  }
+  const marker = link.indexOf("#");
+  if (marker >= 0) {
+    return percentDecode(link.slice(marker + 1));
+  }
+  return scheme === "tt" ? trustTunnelLinkName(link.slice("tt://".length)) : "";
+}
+function vmessName(source) {
+  let payload = source;
+  if (!payload.startsWith("{")) {
+    const encoded = payload.split(/[@?#]/, 1)[0].replace(/-/g, "+").replace(/_/g, "/");
+    try {
+      payload = new TextDecoder().decode(
+        Uint8Array.from(
+          atob(encoded.padEnd(Math.ceil(encoded.length / 4) * 4, "=")),
+          (character) => character.charCodeAt(0)
+        )
+      );
+    } catch {
+      return "";
+    }
+  }
+  try {
+    const name = JSON.parse(payload)?.ps;
+    return name ? `${name}` : "";
+  } catch {
+    return "";
+  }
+}
+function percentDecode(value) {
+  const bytes = [];
+  const encoder = new TextEncoder();
+  for (let i = 0; i < value.length; ) {
+    const hex2 = value.slice(i + 1, i + 3);
+    if (value[i] === "%" && /^[0-9A-Fa-f]{2}$/.test(hex2)) {
+      bytes.push(parseInt(hex2, 16));
+      i += 3;
+      continue;
+    }
+    const character = String.fromCodePoint(value.codePointAt(i));
+    bytes.push(...encoder.encode(character));
+    i += character.length;
+  }
+  return new TextDecoder().decode(new Uint8Array(bytes));
+}
+
+// src/validators/validateOutboundJson.ts
+function validateOutboundJson(value, usedTags = []) {
+  const normalized = `${value || ""}`.trim();
+  if (!normalized.length) {
+    return message.required();
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(normalized);
+  } catch {
+    return message.invalidJson();
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return message.invalidJson();
+  }
+  const tag = parsed.tag;
+  if (typeof tag !== "string" || !tag.trim()) {
+    return message.noTag();
+  }
+  return usedTags.some((usedTag) => `${usedTag || ""}`.trim() === tag.trim()) ? message.nameTaken() : true;
+}
+
+// src/forkop/tabs/sections/outboundJson.ts
+function parseOutboundJsonObject(value) {
+  try {
+    const parsed = JSON.parse(`${value || ""}`);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
+  } catch (_error) {
+    return null;
+  }
+}
+function outboundJsonDisplayTag(value) {
+  const parsed = parseOutboundJsonObject(value);
+  const tag = parsed && typeof parsed.tag === "string" ? parsed.tag.trim() : "";
+  return tag || "";
+}
+function outboundJsonListItemLabel(value) {
+  return textE(
+    "span",
+    { class: "fkp-dynlist-label" },
+    outboundJsonDisplayTag(value) || _("JSON outbound")
+  );
+}
+var JSON_OUTBOUND_PLACEHOLDER = [
+  "{",
+  '  "type": "socks",',
+  '  "tag": "my-outbound",',
+  '  "server": "127.0.0.1",',
+  '  "server_port": 1080',
+  "}"
+].join("\n");
+function showOutboundJsonSettingsModal(section_id, itemValue, _option, widget, itemNode, context = {}) {
+  const data = {
+    settings: {
+      outbound_json: `${itemValue || ""}`
+    }
+  };
+  const map = new form.JSONMap(data);
+  const itemSection = map.section(form.NamedSection, "settings");
+  itemSection.anonymous = true;
+  itemSection.addremove = false;
+  const jsonOption = itemSection.option(
+    form.TextValue,
+    "outbound_json",
+    _("JSON outbound")
+  );
+  jsonOption.placeholder = JSON_OUTBOUND_PLACEHOLDER;
+  jsonOption.rows = 12;
+  jsonOption.wrap = "soft";
+  jsonOption.textarea = true;
+  jsonOption.modalonly = true;
+  jsonOption.validate = function(_itemId, value) {
+    const usedTags = widget && widget.node ? Array.from(widget.node.querySelectorAll(".item")).filter((item) => item !== itemNode).map(
+      (item) => outboundJsonDisplayTag(dynamicListItemCurrentValue(item, ""))
+    ).filter(Boolean) : [];
+    const validation = validateOutboundJson(`${value || ""}`, usedTags);
+    return validation === true ? validateSectionChildName(
+      section_id,
+      "json",
+      outboundJsonDisplayTag(value)
+    ) : validation;
+  };
+  configureTextareaOption(jsonOption);
+  const tag = context.adding ? "" : outboundJsonDisplayTag(itemValue);
+  return renderStackedJsonSettingsModal(
+    tag ? _("JSON outbound: %s").format(tag) : _("JSON outbound"),
+    map,
+    (settings) => {
+      const value = `${settings.outbound_json || ""}`.trim();
+      if (context.adding) {
+        addDynamicListItem(widget, value);
+        return;
+      }
+      setDynamicListItemValue(itemNode, value);
+      updateDynamicListItemLabel(itemNode, outboundJsonDisplayTag(value));
+      if (widget && widget.node) {
+        widget.dispatchCbiDynlistChange(widget.node, value);
+      }
+    },
+    { singleField: true }
+  );
+}
+function validateOutboundJsonItemsBeforeSave(_section_id, values) {
+  const items = Array.isArray(values) ? values : values ? [values] : [];
+  const tags = [];
+  for (const value of items) {
+    const validation = validateOutboundJson(`${value || ""}`, tags);
+    if (validation !== true) {
+      return message.item(outboundJsonDisplayTag(value), validation);
+    }
+    const tag = outboundJsonDisplayTag(value);
+    tags.push(tag);
+  }
+  return true;
+}
+
+// src/forkop/tabs/sections/constants.ts
+var RULE_SET_ITEM_SETTINGS_KEY = "rule_set_settings";
+var ROUTING_ACTIONS = ["connection", "bypass", "block", "desync"];
+var JSON_ENDPOINT_PLACEHOLDER = [
+  "{",
+  '  "type": "wireguard",',
+  '  "tag": "my-endpoint",',
+  '  "address": ["10.0.0.2/32"],',
+  '  "private_key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="',
+  "}"
+].join("\n");
+var CONNECTION_OUTBOUND_SOURCES = [
+  "connection_link",
+  "subscription_url",
+  "interfaces",
+  "tunnels",
+  "outbound_jsons"
+];
+
+// src/forkop/tabs/sections/references.ts
+function missingConnectionOutbound(modalMap, section_id) {
+  const action = modalOptionFormValue(modalMap, section_id, "action");
+  if (action !== "connection") {
+    return false;
+  }
+  return !CONNECTION_OUTBOUND_SOURCES.some(
+    (optionName) => normalizeDynamicListItems(
+      modalOptionFormValue(modalMap, section_id, optionName)
+    ).length > 0
+  );
+}
+function missingDnsMatcher(modalMap, section_id) {
+  if (modalOptionFormValue(modalMap, section_id, "action") !== "dns") {
+    return false;
+  }
+  const value = (name) => modalOptionFormValue(modalMap, section_id, name);
+  return !parseCommentAwareListTokens(value("_dns_destinations")).length && !["community_lists", "_dns_rule_set", "fully_routed_ips"].some(
+    (name) => normalizeDynamicListItems(value(name)).length > 0
+  );
+}
+function isDetourTargetSection(section2, currentSectionId) {
+  const sectionName = getUciSectionName(section2);
+  const action = section2 && section2.action || "";
+  return !!sectionName && sectionName !== currentSectionId && section2.enabled !== "0" && DETOUR_TARGET_ACTIONS.includes(action);
+}
+function getOutboundDetourTargetSections(currentSectionId) {
+  return (uci.sections(FORKOP_UCI_PACKAGE, "section") || []).filter(
+    (section2) => isDetourTargetSection(section2, currentSectionId)
+  );
+}
+function refreshOutboundDetourSectionOptionValues(option2, sectionId) {
+  option2.keylist = [];
+  option2.vallist = [];
+  getOutboundDetourTargetSections(sectionId).forEach((targetSection) => {
+    option2.value(
+      getUciSectionName(targetSection),
+      getUciSectionLabel(targetSection)
+    );
+  });
+}
+function tailscaleDetourSectionValue(detour, currentSectionId) {
+  const wanted = `${detour || ""}`.trim();
+  if (!wanted) {
+    return "";
+  }
+  const target2 = getOutboundDetourTargetSections(currentSectionId).find(
+    (section2) => getUciSectionLabel(section2) === wanted
+  );
+  return target2 ? getUciSectionName(target2) : wanted;
+}
+function tailscaleDetourTag(sectionId) {
+  sectionId = `${sectionId || ""}`.trim();
+  if (!sectionId) {
+    return "";
+  }
+  const target2 = (uci.sections(FORKOP_UCI_PACKAGE, "section") || []).find(
+    (section2) => getUciSectionName(section2) === sectionId
+  );
+  return target2 ? getUciSectionLabel(target2) : sectionId;
+}
+function refreshDnsDetourSectionOptionValues(option2, sectionId) {
+  option2.keylist = [];
+  option2.vallist = [];
+  (uci.sections(FORKOP_UCI_PACKAGE, "section") || []).filter((section2) => isDetourTargetSection(section2, sectionId)).forEach((targetSection) => {
+    option2.value(
+      getUciSectionName(targetSection),
+      getUciSectionLabel(targetSection)
+    );
+  });
+}
+function dependsOnRoutingAction(option2) {
+  ROUTING_ACTIONS.forEach((action) => option2.depends("action", action));
+  return option2;
+}
+function dependsOnRuleConditions(option2) {
+  const routingConditions = [
+    "destinations",
+    "community_lists",
+    "rule_set",
+    "ports"
+  ];
+  ROUTING_ACTIONS.forEach(
+    (action) => routingConditions.forEach(
+      (condition) => option2.depends({ action, [condition]: /\S/ })
+    )
+  );
+  ["_dns_destinations", "community_lists", "rule_set", "_dns_rule_set"].forEach(
+    (condition) => option2.depends({ action: "dns", [condition]: /\S/ })
+  );
+  return option2;
+}
+function subscriptionDownloadTargetChoices(section_id) {
+  return (uci.sections(FORKOP_UCI_PACKAGE, "section") || []).filter((section2) => isDetourTargetSection(section2, section_id)).map((section2) => ({
+    value: getUciSectionName(section2),
+    label: getUciSectionLabel(section2)
+  }));
+}
+function desyncSectionProblem(map, sectionId) {
+  if (modalOptionFormValue(map, sectionId, "action") !== "desync") return true;
+  const hasSources = [
+    ...CONNECTION_OUTBOUND_SOURCES,
+    "urltest",
+    "speedtest",
+    "fallback_group"
+  ].some(
+    (name) => normalizeDynamicListItems(
+      modalOptionFormValue(map, sectionId, name) ?? uci.get(FORKOP_UCI_PACKAGE, sectionId, name)
+    ).length > 0
+  );
+  const cascade = ["detour", "detour_section"].some(
+    (name) => uci.get(FORKOP_UCI_PACKAGE, sectionId, name)
+  );
+  return hasSources || cascade ? _(
+    "Desync needs a direct socket. Remove connection sources and cascades before changing this section to Desync, or create a new section."
+  ) : true;
 }
 
 // src/validators/fields.ts
@@ -29612,6 +27435,79 @@ function validateOpenConnectSettings(settings) {
   return true;
 }
 
+// src/forkop/tabs/sections/coreSupport.ts
+var CONNECTION_URI_TYPES = [
+  ["vless", "vless"],
+  ["vmess", "vmess"],
+  ["shadowsocks", "shadowsocks"],
+  ["trojan", "trojan"],
+  ["socks", "socks"],
+  ["http", "http"],
+  ["tuic", "tuic"],
+  ["hysteria", "hysteria2"],
+  ["naiveproxy", "naive"],
+  ["mieru", "mieru"],
+  ["anytls", "anytls"],
+  ["trusttunnel", "trusttunnel"]
+];
+function connectionUriDescription() {
+  return _("Supported URIs: %s").format(
+    CONNECTION_URI_TYPES.filter(
+      ([, type]) => coreSupportsType(type, ["outbound"])
+    ).map(([name]) => name).concat(coreHas("wireguard") ? ["phobos"] : []).join(", ")
+  );
+}
+function validateConnectionUriCore(link) {
+  return validateCoreFeature(
+    linkCoreFeatures(link).find((feature) => !coreHas(feature)) || ""
+  );
+}
+function tunnelKindCoreFeature(kind) {
+  return kind === "json" ? "" : coreFeatureOfType(kind, [kind === "ssh" ? "outbound" : "endpoint"]);
+}
+function tunnelKindAvailable(kind) {
+  if (kind === "json") {
+    return coreHasAnyEndpoint();
+  }
+  const feature = tunnelKindCoreFeature(kind);
+  return !feature || coreHas(feature);
+}
+function tunnelCoreFeature(kind, endpointJson) {
+  if (kind !== "json") {
+    return tunnelKindCoreFeature(kind);
+  }
+  const type = parseOutboundJsonObject(endpointJson)?.type;
+  return typeof type === "string" ? coreFeatureOfType(type.trim().toLowerCase(), ["endpoint"]) : "";
+}
+function sectionMissingCoreFeatures(sectionId) {
+  const missing = /* @__PURE__ */ new Set();
+  if (uci.get(FORKOP_UCI_PACKAGE, sectionId, "action") === "desync" && !coreHas("desync"))
+    missing.add("desync");
+  (uci.sections(FORKOP_UCI_PACKAGE, "tunnel") || []).filter((tunnel) => tunnel.section === sectionId).forEach((tunnel) => {
+    const feature = tunnelCoreFeature(
+      `${tunnel.kind || "wireguard"}`.toLowerCase(),
+      tunnel.endpoint_json
+    );
+    if (feature && !coreHas(feature)) {
+      missing.add(feature);
+    }
+  });
+  (uci.sections(FORKOP_UCI_PACKAGE, "connection_link") || []).filter((link) => link.section === sectionId).forEach(
+    (link) => linkCoreFeatures(`${link.uri || ""}`).filter((feature) => !coreHas(feature)).forEach((feature) => missing.add(feature))
+  );
+  return [...missing];
+}
+function coreFilterTypeChoices(choices, selected) {
+  return choices.filter(
+    (choice) => coreSupportsType(choice.value) || selected.includes(choice.value)
+  ).map(
+    (choice) => coreSupportsType(choice.value) ? choice : {
+      value: choice.value,
+      label: `${choice.label} (${missingCoreFeatureNote(coreFeatureOfType(choice.value))})`
+    }
+  );
+}
+
 // src/forkop/tabs/sections/wireguardMode.ts
 var WIREGUARD_TUNNEL_KINDS = ["wireguard", "amneziawg", "phobos"];
 var WIREGUARD_MODE_TUNNEL_KINDS = [...WIREGUARD_TUNNEL_KINDS, "warp"];
@@ -30132,7 +28028,7 @@ function providerServerNameMap(value) {
       (Array.isArray(proxies) ? proxies : []).forEach((proxy) => {
         proxy = plainObject(proxy);
         const type = `${proxy.type || ""}`.toLowerCase();
-        if (["selector", "urltest", "fallback"].includes(type)) {
+        if (["selector", "urltest", "speedtest", "fallback"].includes(type)) {
           return;
         }
         let name = `${proxy.name || ""}`.trim();
@@ -30320,6 +28216,7 @@ function currentLiveDynamicListValues(section_id, optionName) {
 var GROUP_OUTBOUND_TYPES = [
   "selector",
   "urltest",
+  "speedtest",
   "fallback",
   "dns",
   "block"
@@ -30381,6 +28278,9 @@ function sectionChildNames(section_id) {
   currentGroupNames(section_id, "urltest", "urltest").forEach(
     (name) => add("urltest", name, false)
   );
+  currentGroupNames(section_id, "speedtest", "speedtest").forEach(
+    (name) => add("speedtest", name, false)
+  );
   currentGroupNames(section_id, "fallback_group", "fallback_group").forEach(
     (name) => add("fallback", name, false)
   );
@@ -30410,14 +28310,17 @@ function validateSectionChildListName(section_id, kind, widget, itemNode, value)
 }
 function currentUrlTestNameChoices(section_id) {
   return Array.from(
-    new Set(currentGroupNames(section_id, "urltest", "urltest"))
+    /* @__PURE__ */ new Set([
+      ...currentGroupNames(section_id, "urltest", "urltest"),
+      ...currentGroupNames(section_id, "speedtest", "speedtest")
+    ])
   ).map((name) => ({ value: name, label: name }));
 }
 function addUrlTestMemberOption(itemSection, parentSectionForItem, modes) {
   const option2 = itemSection.option(
     form.DynamicList,
     "include_groups",
-    _("Add URLTest"),
+    _("Add URLTest or SpeedTest"),
     _("The group joins as the single node it has selected")
   );
   modes.map((mode) => mode.value).filter((mode) => mode !== "direct").forEach((mode) => option2.depends("server_filter_mode", mode));
@@ -30456,404 +28359,6 @@ function refreshLiveChoiceWidgets(section_id) {
 }
 function refreshAllLiveChoiceWidgets() {
   Array.from(liveChoiceRefreshers.keys()).forEach(refreshLiveChoiceWidgets);
-}
-
-// src/forkop/tabs/sections/outboundJson.ts
-function parseOutboundJsonObject(value) {
-  try {
-    const parsed = JSON.parse(`${value || ""}`);
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
-  } catch (_error) {
-    return null;
-  }
-}
-function outboundJsonDisplayTag(value) {
-  const parsed = parseOutboundJsonObject(value);
-  const tag = parsed && typeof parsed.tag === "string" ? parsed.tag.trim() : "";
-  return tag || "";
-}
-function outboundJsonListItemLabel(value) {
-  return textE(
-    "span",
-    { class: "fkp-dynlist-label" },
-    outboundJsonDisplayTag(value) || _("JSON outbound")
-  );
-}
-var JSON_OUTBOUND_PLACEHOLDER = [
-  "{",
-  '  "type": "socks",',
-  '  "tag": "my-outbound",',
-  '  "server": "127.0.0.1",',
-  '  "server_port": 1080',
-  "}"
-].join("\n");
-function showOutboundJsonSettingsModal(section_id, itemValue, _option, widget, itemNode, context = {}) {
-  const data = {
-    settings: {
-      outbound_json: `${itemValue || ""}`
-    }
-  };
-  const map = new form.JSONMap(data);
-  const itemSection = map.section(form.NamedSection, "settings");
-  itemSection.anonymous = true;
-  itemSection.addremove = false;
-  const jsonOption = itemSection.option(
-    form.TextValue,
-    "outbound_json",
-    _("JSON outbound")
-  );
-  jsonOption.placeholder = JSON_OUTBOUND_PLACEHOLDER;
-  jsonOption.rows = 12;
-  jsonOption.wrap = "soft";
-  jsonOption.textarea = true;
-  jsonOption.modalonly = true;
-  jsonOption.validate = function(_itemId, value) {
-    const usedTags = widget && widget.node ? Array.from(widget.node.querySelectorAll(".item")).filter((item) => item !== itemNode).map(
-      (item) => outboundJsonDisplayTag(dynamicListItemCurrentValue(item, ""))
-    ).filter(Boolean) : [];
-    const validation = validateOutboundJson(`${value || ""}`, usedTags);
-    return validation === true ? validateSectionChildName(
-      section_id,
-      "json",
-      outboundJsonDisplayTag(value)
-    ) : validation;
-  };
-  configureTextareaOption(jsonOption);
-  const tag = context.adding ? "" : outboundJsonDisplayTag(itemValue);
-  return renderStackedJsonSettingsModal(
-    tag ? _("JSON outbound: %s").format(tag) : _("JSON outbound"),
-    map,
-    (settings) => {
-      const value = `${settings.outbound_json || ""}`.trim();
-      if (context.adding) {
-        addDynamicListItem(widget, value);
-        return;
-      }
-      setDynamicListItemValue(itemNode, value);
-      updateDynamicListItemLabel(itemNode, outboundJsonDisplayTag(value));
-      if (widget && widget.node) {
-        widget.dispatchCbiDynlistChange(widget.node, value);
-      }
-    },
-    { singleField: true }
-  );
-}
-function validateOutboundJsonItemsBeforeSave(_section_id, values) {
-  const items = Array.isArray(values) ? values : values ? [values] : [];
-  const tags = [];
-  for (const value of items) {
-    const validation = validateOutboundJson(`${value || ""}`, tags);
-    if (validation !== true) {
-      return message.item(outboundJsonDisplayTag(value), validation);
-    }
-    const tag = outboundJsonDisplayTag(value);
-    tags.push(tag);
-  }
-  return true;
-}
-
-// src/forkop/tabs/sections/coreSupport.ts
-var CONNECTION_URI_TYPES = [
-  ["vless", "vless"],
-  ["vmess", "vmess"],
-  ["shadowsocks", "shadowsocks"],
-  ["trojan", "trojan"],
-  ["socks", "socks"],
-  ["http", "http"],
-  ["tuic", "tuic"],
-  ["hysteria", "hysteria2"],
-  ["naiveproxy", "naive"],
-  ["mieru", "mieru"],
-  ["anytls", "anytls"],
-  ["trusttunnel", "trusttunnel"]
-];
-function connectionUriDescription() {
-  return _("Supported URIs: %s").format(
-    CONNECTION_URI_TYPES.filter(
-      ([, type]) => coreSupportsType(type, ["outbound"])
-    ).map(([name]) => name).concat(coreHas("wireguard") ? ["phobos"] : []).join(", ")
-  );
-}
-function validateConnectionUriCore(link) {
-  return validateCoreFeature(
-    linkCoreFeatures(link).find((feature) => !coreHas(feature)) || ""
-  );
-}
-function tunnelKindCoreFeature(kind) {
-  return kind === "json" ? "" : coreFeatureOfType(kind, [kind === "ssh" ? "outbound" : "endpoint"]);
-}
-function tunnelKindAvailable(kind) {
-  if (kind === "json") {
-    return coreHasAnyEndpoint();
-  }
-  const feature = tunnelKindCoreFeature(kind);
-  return !feature || coreHas(feature);
-}
-function tunnelCoreFeature(kind, endpointJson) {
-  if (kind !== "json") {
-    return tunnelKindCoreFeature(kind);
-  }
-  const type = parseOutboundJsonObject(endpointJson)?.type;
-  return typeof type === "string" ? coreFeatureOfType(type.trim().toLowerCase(), ["endpoint"]) : "";
-}
-function sectionMissingCoreFeatures(sectionId) {
-  const missing = /* @__PURE__ */ new Set();
-  if (uci.get(FORKOP_UCI_PACKAGE, sectionId, "action") === "desync" && !coreHas("desync"))
-    missing.add("desync");
-  (uci.sections(FORKOP_UCI_PACKAGE, "tunnel") || []).filter((tunnel) => tunnel.section === sectionId).forEach((tunnel) => {
-    const feature = tunnelCoreFeature(
-      `${tunnel.kind || "wireguard"}`.toLowerCase(),
-      tunnel.endpoint_json
-    );
-    if (feature && !coreHas(feature)) {
-      missing.add(feature);
-    }
-  });
-  (uci.sections(FORKOP_UCI_PACKAGE, "connection_link") || []).filter((link) => link.section === sectionId).forEach(
-    (link) => linkCoreFeatures(`${link.uri || ""}`).filter((feature) => !coreHas(feature)).forEach((feature) => missing.add(feature))
-  );
-  return [...missing];
-}
-function coreFilterTypeChoices(choices, selected) {
-  return choices.filter(
-    (choice) => coreSupportsType(choice.value) || selected.includes(choice.value)
-  ).map(
-    (choice) => coreSupportsType(choice.value) ? choice : {
-      value: choice.value,
-      label: `${choice.label} (${missingCoreFeatureNote(coreFeatureOfType(choice.value))})`
-    }
-  );
-}
-
-// src/forkop/tabs/sections/actions.ts
-function getRuleConfiguredAction(section_id) {
-  const action = uci.get(FORKOP_UCI_PACKAGE, section_id, "action");
-  return action ? `${action}` : null;
-}
-function getRuleResolvedAction(section_id) {
-  return getRuleConfiguredAction(section_id) || "connection";
-}
-function getActionOptionLabel(action) {
-  switch (`${action}`) {
-    case "block":
-      return "Block";
-    case "bypass":
-      return "Bypass";
-    case "connection":
-      return "Connection";
-    case "desync":
-      return _("Desync");
-    case "dns":
-      return "DNS";
-    default:
-      return `${action}`;
-  }
-}
-function getRuleActionDisplayValue(section_id) {
-  return getActionOptionLabel(getRuleResolvedAction(section_id));
-}
-function getRuleActionDisplayMarkup(section_id) {
-  const label = escapeHtml(getRuleActionDisplayValue(section_id));
-  const notes = sectionMissingCoreFeatures(section_id).map(
-    (feature) => escapeHtml(missingCoreFeatureNote(feature))
-  );
-  return notes.length ? `${label} (${notes.join("; ")})` : label;
-}
-function populateActionOptionValues(option2, currentAction) {
-  delete option2.keylist;
-  delete option2.vallist;
-  option2.value("connection", getActionOptionLabel("connection"));
-  option2.value("bypass", "Bypass");
-  option2.value("block", "Block");
-  option2.value("dns", "DNS");
-  option2.value("desync", _("Desync"));
-  const stored = `${currentAction || ""}`.trim();
-  if (stored && !option2.keylist.includes(stored)) {
-    option2.value(stored, getActionOptionLabel(stored));
-  }
-}
-
-// src/forkop/tabs/sections/conditions.ts
-function makeDeviceOptionsExclusive(firstOption, secondOption) {
-  let changing = false;
-  const firstWidgets = {};
-  const secondWidgets = {};
-  function removeMatches(section_id, value, otherWidgets) {
-    if (changing) {
-      return;
-    }
-    const selected = new Set(normalizeOptionValues(value));
-    if (!selected.size) {
-      return;
-    }
-    const widget = otherWidgets[section_id];
-    if (!widget) {
-      return;
-    }
-    const current = normalizeOptionValues(widget.getValue());
-    const filtered = current.filter((item) => !selected.has(item));
-    if (stringArraysEqual(current, filtered)) {
-      return;
-    }
-    changing = true;
-    try {
-      widget.setValue(filtered);
-    } finally {
-      changing = false;
-    }
-  }
-  firstOption.onDeviceWidgetReady = function(section_id, widget) {
-    firstWidgets[section_id] = widget;
-  };
-  secondOption.onDeviceWidgetReady = function(section_id, widget) {
-    secondWidgets[section_id] = widget;
-  };
-  firstOption.onDeviceListChange = function(section_id, value) {
-    removeMatches(section_id, value, secondWidgets);
-  };
-  secondOption.onDeviceListChange = function(section_id, value) {
-    removeMatches(section_id, value, firstWidgets);
-  };
-}
-var DOMAIN_CONDITION_PLACEHOLDER = [
-  "example.com",
-  "full:api.example.com",
-  "keyword:google",
-  String.raw`regex:^ads\..*\.com$`
-].join("\n");
-var IP_CONDITION_PLACEHOLDER = [
-  "1.1.1.1",
-  "192.168.1.0/24",
-  "2606:4700::/32"
-].join("\n");
-var DESTINATION_CONDITION_PLACEHOLDER = [
-  DOMAIN_CONDITION_PLACEHOLDER,
-  IP_CONDITION_PLACEHOLDER
-].join("\n");
-var ADDRESS_SHAPE = /^[\d.]+(?:\/.*)?$|^[\da-f]*:[\da-f:.]*(?:\/.*)?$/i;
-function validateDomainCondition(item) {
-  const colonIndex = item.indexOf(":");
-  const prefix = colonIndex > 0 ? item.slice(0, colonIndex) : "";
-  const body = colonIndex > 0 ? item.slice(colonIndex + 1) : item;
-  if (prefix && !["full", "keyword", "regex"].includes(prefix)) {
-    return _("Prefixes: full:, keyword:, regex:");
-  }
-  if (prefix && !body.length) {
-    return _("Nothing after %s").format(`${prefix}:`);
-  }
-  if (prefix === "keyword") {
-    return true;
-  }
-  if (prefix === "regex") {
-    return validateRegex(body);
-  }
-  return body.includes("/") ? message.invalidDomain() : validateDomain(body, true);
-}
-function analyzeConditionText(value, validateItem) {
-  return analyzeTextListValue(value, validateItem, {
-    normalizeDuplicateValue: (item) => `${item}`.toLowerCase()
-  });
-}
-function analyzeDestinationText(value) {
-  return analyzeConditionText(
-    value,
-    (item) => ADDRESS_SHAPE.test(item) ? validateSubnet(item) : validateDomainCondition(item)
-  );
-}
-function analyzeDnsDestinationText(value) {
-  return analyzeConditionText(
-    value,
-    (item) => validateSubnet(item) === true ? _("Domains only") : validateDomainCondition(item)
-  );
-}
-function validatePortCondition(_section_id, value) {
-  const normalized = value ? `${value}`.trim() : "";
-  if (!normalized.length) {
-    return true;
-  }
-  const match = normalized.match(/^(\d+)(?:-(\d+))?$/);
-  if (!match) {
-    return _("Format: 80 or 1000-2000");
-  }
-  const start = Number.parseInt(match[1], 10);
-  const end = match[2] ? Number.parseInt(match[2], 10) : start;
-  if (start < 1 || start > 65535 || end < 1 || end > 65535) {
-    return message.invalidPort();
-  }
-  return start > end ? message.rangeReversed() : true;
-}
-function configureConditionListStorage(o, key) {
-  o.load = function(section_id) {
-    return getConfigListValues(section_id, key);
-  };
-  o.write = function(section_id, value) {
-    writeListOption(section_id, key, value);
-  };
-}
-function addDynamicConditionField(section2, config) {
-  const o = section2.taboption(
-    "conditions",
-    form.DynamicList,
-    config.key,
-    config.label,
-    config.description
-  );
-  o.modalonly = true;
-  if (config.placeholder) {
-    o.placeholder = config.placeholder;
-  }
-  if (config.dynamicValidate) {
-    o.validate = config.dynamicValidate;
-  }
-  configureConditionListStorage(o, config.key);
-  return o;
-}
-function addLocalDeviceSubnetDynamicField(section2, config) {
-  const o = section2.taboption(
-    "conditions",
-    form.DynamicList,
-    config.key,
-    config.label,
-    config.description
-  );
-  o.modalonly = true;
-  o.placeholder = _("Device or IP");
-  o.validate = function(_section_id, value) {
-    if (!value || value.length === 0) {
-      return true;
-    }
-    if (value === SYSTEM_DEVICE_VALUE) {
-      return true;
-    }
-    return validateSubnet(value);
-  };
-  configureConditionListStorage(o, config.key);
-  o.renderWidget = function(section_id, _option_index, cfgvalue) {
-    return createLocalDeviceDynamicListWidget(this, section_id, cfgvalue);
-  };
-  return o;
-}
-function addDestinationField(section2, name, label, placeholder, analyze, description) {
-  const o = section2.taboption(
-    "conditions",
-    form.TextValue,
-    name,
-    label,
-    description
-  );
-  o.ucioption = "destinations";
-  o.retain = true;
-  o.rows = 8;
-  o.wrap = "soft";
-  o.textarea = true;
-  o.modalonly = true;
-  o.placeholder = placeholder;
-  o.validate = function(_section_id, value) {
-    const analysis = analyze(value);
-    return analysis.valid ? true : `${analysis.message}`;
-  };
-  configureTextareaOption(o, analyze);
-  return o;
 }
 
 // src/forkop/tabs/sections/providers.ts
@@ -31108,65 +28613,2987 @@ function addServerFilterOptions(itemSection, parentSectionForItem, options = {})
   };
 }
 
-// src/forkop/tabs/sections/healthCheck.ts
-function validateExpectedStatus(value) {
-  const normalized = `${value || ""}`.trim();
-  if (!normalized || normalized === "*") {
-    return true;
+// src/forkop/tabs/sections/speedtest.ts
+function validateSpeedTestTolerance(value) {
+  const normalized = `${value ?? ""}`.trim();
+  if (!normalized) {
+    return message.required();
   }
-  const parts = normalized.replaceAll(",", "/").split("/");
-  const valid = parts.length <= 28 && parts.every((part2) => {
-    if (!part2.trim()) {
-      return true;
-    }
-    const codes = part2.split("-").map((bound) => bound.trim().replace(/[[\] ]/g, ""));
-    return codes.length <= 2 && codes.every(
-      (code) => /^[0-9]+$/.test(code) && Number(code) >= 100 && Number(code) <= 599
-    ) && (codes.length === 1 || Number(codes[0]) <= Number(codes[1]));
-  });
-  return valid ? true : _("Format: *, 204, 200-299");
+  return /^[0-9]+$/.test(normalized) && Number(normalized) <= 100 ? true : message.wholeNumber(0, 100);
 }
-function addExpectedStatusOption(itemSection) {
-  const o = itemSection.option(
-    form.Value,
-    "expected_status",
-    _("Expected status"),
-    _(
-      "HTTP status codes of a successful check. * is any response, or values and ranges: 204/200-299"
-    )
-  );
-  o.default = "*";
-  o.validate = function(_itemId, value) {
-    return validateExpectedStatus(value);
+function speedTestSettingsKeys() {
+  return [
+    "name",
+    "check_interval",
+    "probe_timeout",
+    "max_bytes",
+    "tolerance",
+    "testing_url",
+    "idle_timeout",
+    "interrupt_exist_connections",
+    "server_filter_mode",
+    "include_outbounds",
+    "include_regex",
+    "exclude_outbounds",
+    "exclude_types",
+    "exclude_regex"
+  ];
+}
+function speedTestChildDefaults() {
+  return {
+    check_interval: "15m",
+    tolerance: "20",
+    testing_url: DEFAULT_SPEED_TEST_URL,
+    probe_timeout: "10s",
+    max_bytes: "4194304",
+    idle_timeout: "30m",
+    interrupt_exist_connections: "0",
+    server_filter_mode: "all"
   };
 }
-function addGroupHealthCheckTailOptions(itemSection, idleTimeoutDefault, intervalOption) {
-  let o = itemSection.option(
+function defaultSpeedTestSettings(name) {
+  return { name: `${name || ""}`, ...speedTestChildDefaults() };
+}
+function addSpeedTestItemOptions(itemSection, options = {}) {
+  const parentSectionForItem = typeof options.parentSectionId === "function" ? options.parentSectionId : parentSectionIdForItem;
+  let o = itemSection.option(form.Value, "name", _("Group name"));
+  o.load = function(itemId) {
+    return optionMapValue(this, itemId, "name") || "";
+  };
+  o.validate = childItemNameCheck(options);
+  o = itemSection.option(
     form.Value,
-    "idle_timeout",
-    _("Idle timeout"),
-    _("How long until health checks stop when the group is unused")
+    "testing_url",
+    _("Download URL"),
+    _("Downloads through each server to measure its speed")
   );
-  o.default = idleTimeoutDefault;
-  o.validate = function(itemId, value) {
-    const duration = validateRequiredSingBoxDuration(value);
-    if (duration !== true) {
-      return duration;
-    }
-    const intervalValue = currentOptionValue(this, itemId, intervalOption);
-    const interval = singBoxDurationSeconds(intervalValue);
-    return interval != null && interval > singBoxDurationSeconds(value) ? _("Idle timeout must be at least the check interval (%s)").format(
-      intervalValue
-    ) : true;
+  o.default = DEFAULT_SPEED_TEST_URL;
+  SPEED_TEST_URL_OPTIONS.forEach(
+    ({ url, label }) => o.value(url, `${label} (${url})`)
+  );
+  o.validate = function(_itemId, value) {
+    return validateUrlField(value);
   };
   o = itemSection.option(
-    form.Flag,
-    "interrupt_exist_connections",
-    _("Interrupt connections"),
-    _("Drop every active connection when the selected server changes")
+    form.Value,
+    "check_interval",
+    _("Check interval"),
+    _("How often every server of the group is checked")
   );
-  o.default = "0";
-  o.rmempty = false;
+  o.default = "15m";
+  o.validate = function(_itemId, value) {
+    const valid = validateRequiredSingBoxDuration(value);
+    if (valid !== true) return valid;
+    return (singBoxDurationNanoseconds(value) ?? 0) >= 3e10 ? true : _("Use an interval of at least 30 seconds");
+  };
+  o = itemSection.option(
+    form.Value,
+    "probe_timeout",
+    _("Check timeout"),
+    _("Maximum time to check one server")
+  );
+  o.default = "10s";
+  o.validate = function(_itemId, value) {
+    const nanoseconds = singBoxDurationNanoseconds(value);
+    return nanoseconds != null && nanoseconds >= 1 && nanoseconds <= 6e10 ? true : _("Use a positive duration up to 1 minute");
+  };
+  o = itemSection.option(
+    form.Value,
+    "max_bytes",
+    _("Download size (bytes)"),
+    _(
+      "Maximum bytes per server per round. Total traffic is this limit multiplied by the number of servers"
+    )
+  );
+  o.default = "4194304";
+  o.value("262144", "256 KiB");
+  o.value("1048576", "1 MiB");
+  o.value("4194304", "4 MiB");
+  o.validate = function(_itemId, value) {
+    const normalized = `${value ?? ""}`.trim();
+    if (!normalized) return message.required();
+    const count = Number(normalized);
+    return /^[0-9]+$/.test(normalized) && count >= 16384 && count <= 4194304 ? true : message.wholeNumber(16384, 4194304);
+  };
+  o = itemSection.option(
+    form.Value,
+    "tolerance",
+    _("Speed difference (%)"),
+    _("Switch when another server is faster by more than this percentage")
+  );
+  o.default = "20";
+  o.validate = function(_itemId, value) {
+    return validateSpeedTestTolerance(value);
+  };
+  addGroupHealthCheckTailOptions(itemSection, "30m", "check_interval");
+  addServerFilterOptions(itemSection, parentSectionForItem, {
+    groupContext: true,
+    modeLabel: _("Server filter"),
+    modeDescription: _("Which servers end up in the group"),
+    modes: [
+      { value: "all", label: _("All servers") },
+      { value: "exclude", label: _("All except selected") },
+      { value: "include", label: _("Only selected") }
+    ],
+    ...groupServerFilterDescriptions()
+  });
+}
+function showSpeedTestSettingsModal(_section_id, itemValue, option2, widget, itemNode, context = {}) {
+  const defaultName = context.adding ? nextSectionChildName(_section_id, "SpeedTest") : "";
+  return showChildItemSettingsModal(_section_id, itemValue, option2, {
+    typeName: "speedtest",
+    valueOption: "name",
+    keys: speedTestSettingsKeys(),
+    itemNode,
+    defaults: () => defaultSpeedTestSettings(defaultName),
+    addOptions: addSpeedTestItemOptions,
+    validateName: (value) => validateSectionChildListName(
+      _section_id,
+      "speedtest",
+      widget,
+      itemNode,
+      value
+    ),
+    title: (name) => {
+      const normalized = `${name || ""}`.trim();
+      return !normalized || /^speedtest-[a-z0-9]+-\d+$/.test(normalized) ? _("SpeedTest settings") : _("SpeedTest: %s").format(normalized);
+    },
+    afterSave: (itemId, inputValue, settings, existing) => {
+      const displayName = `${settings.name || inputValue || ""}`.trim();
+      if (existing) {
+        updateDynamicListItemLabel(itemNode, displayName);
+        return;
+      }
+      if (context.adding) {
+        addDynamicListItem(widget, displayName, displayName);
+      } else {
+        updateDynamicListItemLabel(itemNode, displayName);
+      }
+    }
+  });
+}
+function validateSpeedTestItemsBeforeSave(section_id, values, option2) {
+  const store2 = childPendingSettingsStore(option2, section_id);
+  for (const value of normalizeDynamicListItems(values)) {
+    const itemId = `${value || ""}`;
+    let name = "";
+    if (isExistingChildItem(section_id, itemId, "speedtest")) {
+      name = `${uci.get(FORKOP_UCI_PACKAGE, itemId, "name") || ""}`;
+    } else if (store2[itemId]) {
+      name = `${store2[itemId].name || ""}`;
+    }
+    if (!`${name || ""}`.trim()) {
+      return message.item(_("SpeedTest"), message.fixSettings());
+    }
+  }
+  return true;
+}
+
+// src/forkop/tabs/sections/desync/program.ts
+var nextSuggestionId = 0;
+function createProgramEditor(capabilities, read, write2, report2, draft2) {
+  const root = textE("div", { class: "fkp-desync__program" });
+  const schema = capabilities.schema;
+  let signature = "";
+  let ownChange = false;
+  const invalid = /* @__PURE__ */ new Set();
+  const label = (key) => ({
+    name: _("Profile name"),
+    network: _("Transport"),
+    ports: _("Destination ports"),
+    payload: _("Payload types"),
+    out_range: _("Outgoing packet range"),
+    kind: _("Operation"),
+    pos: _("Split positions"),
+    blob: _("Fake payload"),
+    repeats: _("Fake packet repetitions"),
+    delay: _("Delay (for example 100ms)"),
+    ip_ttl: _("Fake packet TTL"),
+    ip_autottl: _("Automatic TTL"),
+    tls_mod: _("TLS modifications"),
+    host: _("Fake HTTP Host"),
+    ip_fragment: _("IP fragment size"),
+    ipv6_ext: _("IPv6 extension"),
+    increment: _("Padding increment (bytes)"),
+    min: _("Minimum padding (bytes)"),
+    max: _("Maximum padding (bytes)"),
+    pattern: _("Padding pattern")
+  })[key] || key;
+  function button(text8, action, disabled = false) {
+    return textE(
+      "button",
+      {
+        type: "button",
+        class: "btn cbi-button",
+        disabled: disabled ? true : null,
+        click: () => {
+          try {
+            action();
+          } catch (reason) {
+            report2(reason);
+          }
+        }
+      },
+      text8
+    );
+  }
+  function change(action, rebuild = false) {
+    try {
+      if (rebuild && invalid.size)
+        throw new Error(
+          _("Correct invalid fields before changing profile structure")
+        );
+      const options = read();
+      if (!Array.isArray(options.profiles)) return;
+      action(options.profiles);
+      ownChange = true;
+      write2(options);
+      ownChange = false;
+      if (rebuild) {
+        signature = "";
+        sync(options);
+      }
+    } finally {
+      ownChange = false;
+    }
+  }
+  function fields2(value, definition, path, update, primary) {
+    definition = resolveSchema(definition, schema);
+    const main = [], advanced = [];
+    for (const [key, unresolved] of Object.entries(
+      definition.properties || {}
+    )) {
+      if (key === "stages") continue;
+      const allowed = typeof value.kind === "string" ? capabilities.stage_parameters?.[value.kind] : void 0;
+      if (allowed && !allowed.includes(key) && value[key] === void 0)
+        continue;
+      const node = resolveSchema(unresolved, schema);
+      const array = node.type === "array";
+      const json = node.type === "object" || array && resolveSchema(node.items || {}, schema).type !== "string";
+      const choices = node.enum?.map(String) || (node.type === "boolean" ? ["true", "false"] : void 0);
+      const control = choices ? textE("select", { class: "cbi-input-select" }, [
+        ...!definition.required?.includes(key) ? [textE("option", { value: "" }, _("Core defaults"))] : [],
+        ...choices.map(
+          (choice) => textE(
+            "option",
+            { value: choice },
+            choice === "true" ? _("Enabled") : choice === "false" ? _("Disabled") : choice
+          )
+        )
+      ]) : textE("input", {
+        type: node.type === "integer" || node.type === "number" ? "number" : "text",
+        class: "cbi-input-text"
+      });
+      const fieldPath = `${path}.${key}`;
+      const error = textE("small", { role: "alert", class: "fkp-desync__error" });
+      control.value = value[key] === void 0 ? "" : array && !json ? value[key].join(", ") : json ? JSON.stringify(value[key]) : String(value[key]);
+      control.setAttribute("aria-label", label(key));
+      if (node.minimum !== void 0)
+        control.setAttribute("min", String(node.minimum));
+      if (node.maximum !== void 0)
+        control.setAttribute("max", String(node.maximum));
+      if (array)
+        control.setAttribute("placeholder", _("Comma-separated values"));
+      const updateControl = () => {
+        try {
+          if ((node.type === "integer" || node.type === "number") && control.validity?.badInput)
+            throw new Error(_("Value is outside the supported range"));
+          const text8 = control.value.trim();
+          const remove = text8 === "" && !definition.required?.includes(key);
+          if (!remove && (node.type === "integer" || node.type === "number") && (!text8 || !Number.isFinite(Number(text8)) || node.type === "integer" && !Number.isInteger(Number(text8)) || node.minimum !== void 0 && Number(text8) < node.minimum || node.maximum !== void 0 && Number(text8) > node.maximum))
+            throw new Error(_("Value is outside the supported range"));
+          const next = remove ? void 0 : json ? JSON.parse(text8) : array ? text8.split(",").map((item) => item.trim()).filter(Boolean) : node.type === "boolean" ? text8 === "true" : node.type === "integer" || node.type === "number" ? Number(text8) : text8;
+          invalid.delete(fieldPath);
+          draft2(fieldPath);
+          update(key, next, remove);
+          error.textContent = "";
+          control.setAttribute("aria-invalid", "false");
+        } catch (reason) {
+          const message2 = reason instanceof Error ? reason.message : String(reason);
+          invalid.add(fieldPath);
+          draft2(fieldPath, `${fieldPath}: ${message2}`);
+          error.textContent = message2;
+          control.setAttribute("aria-invalid", "true");
+        }
+      };
+      if (!choices) control.addEventListener("input", updateControl);
+      control.addEventListener("change", updateControl);
+      const field2 = desyncField(label(key), control);
+      field2.append(error);
+      if (["blob", "pattern", "seqovl_pattern"].includes(key) && capabilities.blobs?.length) {
+        const id = `desync-blob-${++nextSuggestionId}`;
+        control.setAttribute("list", id);
+        field2.append(
+          textE(
+            "datalist",
+            { id },
+            capabilities.blobs.map((name) => textE("option", { value: name }))
+          )
+        );
+      }
+      (primary.includes(key) ? main : advanced).push(field2);
+    }
+    return [
+      textE("div", { class: "fkp-desync__fields" }, main),
+      ...advanced.length ? [
+        desyncPanel(_("Packet modifiers"), [
+          textE("div", { class: "fkp-desync__fields" }, advanced)
+        ])
+      ] : []
+    ];
+  }
+  function sync(options) {
+    const next = JSON.stringify(options.profiles);
+    if (ownChange) {
+      signature = next;
+      return;
+    }
+    if (next === signature) return;
+    signature = next;
+    invalid.clear();
+    if (!Array.isArray(options.profiles)) {
+      root.replaceChildren(
+        textE(
+          "p",
+          {},
+          _(
+            "Profiles are inherited from the selected preset. Choose Custom settings to edit its TCP and UDP stages."
+          )
+        )
+      );
+      return;
+    }
+    const profiles = options.profiles;
+    const profileSchema = resolveSchema(
+      schema.properties.profiles,
+      schema
+    ).items;
+    const stageSchema = resolveSchema(
+      resolveSchema(profileSchema, schema).properties.stages,
+      schema
+    ).items;
+    const cards = profiles.map((profile, index) => {
+      const stages = Array.isArray(profile.stages) ? profile.stages : [];
+      const modifyProfile = (key, value, remove) => change((list3) => {
+        if (remove) delete list3[index][key];
+        else list3[index][key] = value;
+      });
+      const card = textE("section", { class: "fkp-desync__result" }, [
+        textE(
+          "h5",
+          { class: "fkp-desync__result-title" },
+          _("Profile %d").format(index + 1)
+        ),
+        ...fields2(profile, profileSchema, `profiles[${index}]`, modifyProfile, [
+          "name",
+          "network",
+          "ports",
+          "payload",
+          "out_range"
+        ]),
+        textE(
+          "ol",
+          { class: "fkp-desync__stages" },
+          stages.map(
+            (stage, stageIndex) => textE("li", { class: "fkp-desync__stage" }, [
+              textE(
+                "h6",
+                { class: "fkp-desync__heading" },
+                _("Stage %d").format(stageIndex + 1)
+              ),
+              ...fields2(
+                stage,
+                stageSchema,
+                `profiles[${index}].stages[${stageIndex}]`,
+                (key, value, remove) => change((list3) => {
+                  const target2 = list3[index].stages[stageIndex];
+                  if (remove) delete target2[key];
+                  else target2[key] = value;
+                }, key === "kind"),
+                ["kind", "pos", "blob", "repeats"]
+              ),
+              desyncActions([
+                button(
+                  _("Move stage up"),
+                  () => change((list3) => {
+                    const items = list3[index].stages;
+                    [items[stageIndex - 1], items[stageIndex]] = [
+                      items[stageIndex],
+                      items[stageIndex - 1]
+                    ];
+                  }, true),
+                  stageIndex === 0
+                ),
+                button(
+                  _("Remove stage"),
+                  () => change(
+                    (list3) => list3[index].stages.splice(
+                      stageIndex,
+                      1
+                    ),
+                    true
+                  ),
+                  stages.length <= 1
+                )
+              ])
+            ])
+          )
+        ),
+        desyncActions([
+          button(
+            _("Add stage"),
+            () => change((list3) => {
+              const items = list3[index].stages;
+              if (profile.network === "udp")
+                items.push({ kind: "fake", blob: "quic_initial" });
+              else if (items.some(
+                (item) => ["oob", "disoob"].includes(String(item.kind))
+              ))
+                items.unshift({ kind: "tlsrec", pos: "midsld" });
+              else {
+                const terminal = items.findIndex(
+                  (item) => item.kind === "split"
+                );
+                items.splice(terminal < 0 ? items.length : terminal, 0, {
+                  kind: "fake",
+                  blob: "tls_google",
+                  tcp_md5: true
+                });
+              }
+            }, true),
+            stages.length >= 16 || stages.length > 1 && stages.some(
+              (item) => ["oob", "disoob"].includes(String(item.kind))
+            )
+          ),
+          button(
+            _("Move profile up"),
+            () => change((list3) => {
+              [list3[index - 1], list3[index]] = [list3[index], list3[index - 1]];
+            }, true),
+            index === 0
+          ),
+          button(
+            _("Remove profile"),
+            () => change((list3) => list3.splice(index, 1), true)
+          )
+        ])
+      ]);
+      return card;
+    });
+    root.replaceChildren(
+      ...!profiles.length ? [
+        textE(
+          "p",
+          {},
+          _(
+            "No packet transformations. Add a profile to configure TCP or UDP."
+          )
+        )
+      ] : [],
+      ...cards,
+      desyncActions(
+        ["tcp", "udp"].map(
+          (network2) => button(
+            network2 === "tcp" ? _("Add TCP profile") : _("Add UDP profile"),
+            () => change(
+              (list3) => list3.push({
+                network: network2,
+                payload: network2 === "tcp" ? ["tls_client_hello", "http_req"] : ["quic_initial"],
+                stages: [
+                  network2 === "tcp" ? { kind: "split", pos: "midsld" } : { kind: "fake", blob: "quic_initial" }
+                ]
+              }),
+              true
+            ),
+            profiles.length >= 32
+          )
+        )
+      )
+    );
+  }
+  return { root, sync };
+}
+
+// src/forkop/tabs/sections/desync/results.ts
+function summarizeDesyncResults(probes) {
+  const groups = /* @__PURE__ */ new Map();
+  for (const probe of probes) {
+    const key = probe.candidate === void 0 ? JSON.stringify(probe.options) : String(probe.candidate);
+    const group = groups.get(key) || [];
+    group.push(probe);
+    groups.set(key, group);
+  }
+  return [...groups.values()].map((group) => {
+    const passed = group.filter((result) => result.success);
+    const representative = passed[0] || group[0];
+    const mean = (key) => {
+      const values = passed.map((result) => result[key]).filter(
+        (value) => typeof value === "number" && Number.isFinite(value)
+      );
+      return values.length ? Math.round(
+        values.reduce((sum, value) => sum + value, 0) / values.length * 100
+      ) / 100 : void 0;
+    };
+    const tested = (protocol) => {
+      const attempts = group.filter(
+        (result) => result.protocol === protocol || protocol === "tls" && result.tls_version
+      );
+      return attempts.length ? attempts.some((result) => result.success) : void 0;
+    };
+    return {
+      ...representative,
+      success: passed.length > 0,
+      latency_ms: mean("latency_ms"),
+      throughput_bps: mean("throughput_bps"),
+      stability: Math.round(passed.length / group.length * 100),
+      tls: tested("tls"),
+      http: tested("http"),
+      quic: tested("quic"),
+      error: passed.length ? void 0 : group.find((result) => result.error)?.error
+    };
+  });
+}
+
+// src/forkop/tabs/sections/desync/candidates.ts
+function probeCandidateLimit(capabilities) {
+  return Math.max(1, Math.min(32, capabilities.probe_limits?.candidates ?? 8));
+}
+function probeTransportEligible(options, protocol, target2 = "") {
+  if (Array.isArray(options.profiles))
+    return options.profiles.some((profile) => {
+      if (!profile || typeof profile !== "object") return false;
+      const p = profile;
+      if (p.network !== (protocol === "quic" ? "udp" : "tcp")) return false;
+      const payload = p.payload;
+      return !payload?.length || protocol === "http" && !target2 && payload.includes("http_req") || payload.includes("all") || payload.includes(
+        protocol === "quic" ? "quic_initial" : protocol === "http" && target2.startsWith("http:") ? "http_req" : "tls_client_hello"
+      );
+    });
+  if (protocol === "quic")
+    return ["auto", "quic"].includes(String(options.udp_mode)) && options.quic_desync !== false;
+  return options.mode !== "none" || protocol === "http" && !!options.http_mod;
+}
+function probeCandidatePresets(capabilities, protocol, target2, extended = false) {
+  const kind = protocol === "http" && target2.startsWith("http:") ? "http_plain" : protocol;
+  const names2 = new Set(capabilities.probe_presets?.[kind] || []);
+  if (extended) {
+    const families = /* @__PURE__ */ new Set();
+    for (const entry of capabilities.preset_descriptions || []) {
+      if (["auto", "custom"].includes(entry.name)) continue;
+      if (capabilities.unsupported_modes?.[String(entry.options.mode)])
+        continue;
+      if (!probeTransportEligible(entry.options, protocol, target2)) continue;
+      if (kind === "http_plain" && (entry.options.mode === "tlsrec" || entry.options.tlsrec_first === true))
+        continue;
+      if (entry.family !== void 0) {
+        if (families.has(entry.family)) continue;
+        families.add(entry.family);
+      }
+      names2.add(entry.name);
+    }
+  }
+  return [...names2].slice(0, probeCandidateLimit(capabilities));
+}
+
+// src/forkop/tabs/sections/desync/catalogue.ts
+function renderProbeCatalogue(capabilities, protocol, apply) {
+  const limit = probeCandidateLimit(capabilities);
+  const entries = (capabilities.preset_descriptions || []).filter(
+    (entry) => !["auto", "custom"].includes(entry.name) && !capabilities.unsupported_modes?.[String(entry.options.mode)]
+  );
+  const selected = /* @__PURE__ */ new Set();
+  const search = textE("input", { type: "search", class: "cbi-input-text" });
+  const family = textE("select", { class: "cbi-input-select" }, [
+    textE("option", { value: "" }, _("All profile families")),
+    textE("option", { value: "selected" }, _("Selected profiles")),
+    textE("option", { value: "base" }, _("Built-in profiles")),
+    ...[
+      ...new Set(
+        entries.map((entry) => entry.family).filter((value) => value !== void 0)
+      )
+    ].map(
+      (value) => textE(
+        "option",
+        { value: String(value) },
+        _("Profile family %s").format(String(value))
+      )
+    )
+  ]);
+  const count = textE("p", { role: "status", "aria-live": "polite" });
+  const list3 = textE("div", { class: "fkp-desync__catalogue" });
+  let shown2 = 30;
+  const more = textE(
+    "button",
+    {
+      type: "button",
+      class: "btn cbi-button",
+      click: () => {
+        shown2 += 30;
+        render7();
+      }
+    },
+    _("Show more profiles")
+  );
+  const use = textE(
+    "button",
+    {
+      type: "button",
+      class: "btn cbi-button",
+      click: () => apply([...selected])
+    },
+    _("Use selected profiles")
+  );
+  const clear = textE(
+    "button",
+    {
+      type: "button",
+      class: "btn cbi-button",
+      click: () => {
+        selected.clear();
+        render7();
+      }
+    },
+    _("Clear selection")
+  );
+  function render7() {
+    const eligible = entries.filter(
+      (entry) => probeTransportEligible(entry.options, protocol.value)
+    );
+    const names2 = new Set(eligible.map((entry) => entry.name));
+    for (const name of selected) if (!names2.has(name)) selected.delete(name);
+    const query = search.value.trim().toLowerCase();
+    const matches = eligible.filter(
+      (entry) => (!query || `${entry.name} ${entry.title}`.toLowerCase().includes(query)) && (!family.value || (family.value === "selected" ? selected.has(entry.name) : family.value === "base" ? entry.family === void 0 : String(entry.family) === family.value))
+    );
+    count.textContent = _("%d selected of %d; %d matching profiles").format(
+      selected.size,
+      limit,
+      matches.length
+    );
+    list3.replaceChildren(
+      ...matches.slice(0, shown2).map((entry) => {
+        const input = textE("input", {
+          type: "checkbox",
+          value: entry.name,
+          "aria-label": entry.name
+        });
+        input.checked = selected.has(entry.name);
+        input.disabled = !input.checked && selected.size >= limit;
+        input.addEventListener("change", () => {
+          if (input.checked && selected.size < limit) selected.add(entry.name);
+          else selected.delete(entry.name);
+          count.textContent = _(
+            "%d selected of %d; %d matching profiles"
+          ).format(selected.size, limit, matches.length);
+          for (const node of list3.querySelectorAll("input"))
+            node.disabled = !node.checked && selected.size >= limit;
+          use.disabled = selected.size === 0;
+          clear.disabled = selected.size === 0;
+          if (family.value === "selected") render7();
+        });
+        return textE(
+          "label",
+          { class: "fkp-desync__catalogue-row", title: entry.title },
+          [
+            input,
+            textE("span", {}, [
+              textE("strong", {}, entry.name),
+              textE("small", {}, entry.title)
+            ])
+          ]
+        );
+      })
+    );
+    more.hidden = matches.length <= shown2;
+    use.disabled = selected.size === 0;
+    clear.disabled = selected.size === 0;
+  }
+  for (const input of [search, family])
+    input.addEventListener(input === search ? "input" : "change", () => {
+      shown2 = 30;
+      render7();
+    });
+  protocol.addEventListener("change", () => {
+    shown2 = 30;
+    render7();
+  });
+  render7();
+  return desyncPanel(_("Choose candidates from the catalogue"), [
+    textE("div", { class: "fkp-desync__fields" }, [
+      desyncField(_("Search candidate profiles"), search),
+      desyncField(_("Profile family"), family)
+    ]),
+    count,
+    list3,
+    desyncActions([more, clear, use])
+  ]);
+}
+
+// src/forkop/tabs/sections/desync/pending.ts
+function createPending() {
+  let active;
+  return {
+    isPending: () => active?.current() ?? false,
+    begin(current) {
+      const operation = {
+        current,
+        finish: () => {
+          if (active === operation) active = void 0;
+        }
+      };
+      active = operation;
+      return operation;
+    }
+  };
+}
+
+// src/forkop/tabs/sections/desync/tools.ts
+function renderDesyncTools(section2, read, apply, capabilities, strategyLabels, getRevision, beginStrategy) {
+  const error = textE("p", {
+    role: "alert",
+    class: "fkp-desync__error"
+  });
+  const target2 = textE("input", {
+    type: "text",
+    placeholder: "example.org:443",
+    class: "cbi-input-text"
+  });
+  const protocol = textE(
+    "select",
+    {},
+    (capabilities.protocols || []).map(
+      (name) => textE(
+        "option",
+        {
+          value: name,
+          disabled: capabilities.protocols && !capabilities.protocols.includes(name) ? true : null
+        },
+        name.toUpperCase()
+      )
+    )
+  );
+  const candidates = textE("textarea", {
+    rows: 4,
+    class: "cbi-input-textarea",
+    placeholder: '[{"preset":"split"},{"preset":"flowseal-general"}]'
+  });
+  const probeMode = textE("select", {}, [
+    textE("option", { value: "single" }, _("Fixed strategies")),
+    ...capabilities.probe_modes?.includes("adaptive") ? [textE("option", { value: "adaptive" }, _("Adaptive"))] : [],
+    ...capabilities.probe_modes?.includes("sweep") ? [textE("option", { value: "sweep" }, _("Sweep with direct baseline"))] : []
+  ]);
+  const sni = textE("input", { type: "text", class: "cbi-input-text" });
+  const httpHost = textE("input", { type: "text", class: "cbi-input-text" });
+  const hostField2 = desyncField(_("HTTP Host override"), httpHost);
+  const refreshProtocol = () => {
+    hostField2.hidden = protocol.value !== "http" || !capabilities.probe_modes?.includes("single");
+    target2.placeholder = protocol.value === "http" ? "https://example.org/" : "example.org:443";
+  };
+  protocol.addEventListener("change", refreshProtocol);
+  refreshProtocol();
+  let candidateRevision = 0;
+  const pendingCandidate = createPending();
+  candidates.addEventListener("input", () => {
+    candidateRevision++;
+  });
+  candidates.addEventListener("change", () => {
+    candidateRevision++;
+  });
+  const candidateLimit = probeCandidateLimit(capabilities);
+  const setCandidates = (presets) => {
+    candidateRevision++;
+    candidates.value = JSON.stringify(
+      presets.map((preset) => ({ preset, auto_tune: false })),
+      null,
+      2
+    );
+  };
+  const chooseDefaults = button(_("Use protocol defaults"), async () => {
+    setCandidates(
+      probeCandidatePresets(capabilities, protocol.value, target2.value.trim())
+    );
+  });
+  const chooseFamilies = button(
+    _("Use a sample of profile families"),
+    async () => {
+      setCandidates(
+        probeCandidatePresets(
+          capabilities,
+          protocol.value,
+          target2.value.trim(),
+          true
+        )
+      );
+    }
+  );
+  const catalogue = renderProbeCatalogue(capabilities, protocol, setCandidates);
+  const refreshMode = () => {
+    const adaptive = probeMode.value === "adaptive";
+    chooseDefaults.disabled = adaptive;
+    chooseFamilies.disabled = adaptive;
+    catalogue.hidden = adaptive;
+  };
+  probeMode.addEventListener("change", refreshMode);
+  refreshMode();
+  const useCurrent = textE(
+    "button",
+    {
+      type: "button",
+      class: "btn cbi-button",
+      click: async () => {
+        const current = ++candidateRevision;
+        const revision = getRevision();
+        const mode = probeMode.value;
+        const previous = candidates.value;
+        const operation = pendingCandidate.begin(
+          () => revision === getRevision() && mode === probeMode.value && current === candidateRevision && candidates.value === previous
+        );
+        try {
+          const fixed = mode === "adaptive" ? { ...await desyncApi.validate(read()), auto_tune: true } : await desyncApi.custom(read());
+          delete fixed.fallback;
+          if (!operation.current() || !root.isConnected) return;
+          candidates.value = JSON.stringify([fixed], null, 2);
+          error.textContent = "";
+        } catch (reason) {
+          if (operation.current()) report2(reason);
+        } finally {
+          operation.finish();
+        }
+      }
+    },
+    _("Test the current form strategy")
+  );
+  const timeout = numeric("5", "1", "15");
+  const repetitionLimit = Math.max(
+    1,
+    Math.min(5, capabilities.probe_limits?.repetitions ?? 3)
+  );
+  const repetitions = numeric("2", "1", String(repetitionLimit));
+  const budget = numeric("60", "1", "120");
+  const bytes = numeric("65536", "1024", "1048576");
+  const verifyBytes = numeric("0", "0", "1048576");
+  const status = textE("p", {
+    role: "status",
+    "aria-live": "polite",
+    "aria-label": _("Test progress")
+  });
+  const results = textE("div", { class: "fkp-desync__results" });
+  const resultSearch = textE("input", { type: "search", class: "cbi-input-text" });
+  const resultFilter = textE("select", {}, [
+    textE("option", { value: "" }, _("All results")),
+    textE("option", { value: "success" }, _("Successful only")),
+    textE("option", { value: "failed" }, _("Failed only"))
+  ]);
+  let resultPage = 0;
+  const resultCount = textE("p", { role: "status", "aria-live": "polite" });
+  const previousResults = textE(
+    "button",
+    {
+      type: "button",
+      class: "btn cbi-button",
+      click: () => {
+        resultPage--;
+        refreshResults();
+      }
+    },
+    _("Previous results")
+  );
+  const nextResults = textE(
+    "button",
+    {
+      type: "button",
+      class: "btn cbi-button",
+      click: () => {
+        resultPage++;
+        refreshResults();
+      }
+    },
+    _("Next results")
+  );
+  const resultControls = textE("div", {}, [
+    textE("div", { class: "fkp-desync__fields" }, [
+      desyncField(_("Search test results"), resultSearch),
+      desyncField(_("Show results"), resultFilter)
+    ]),
+    resultCount
+  ]);
+  for (const input of [resultSearch, resultFilter])
+    input.addEventListener(input === resultSearch ? "input" : "change", () => {
+      resultPage = 0;
+      refreshResults();
+    });
+  let job;
+  let pending = false;
+  let timer;
+  const root = textE("div", { class: "fkp-desync__tools" });
+  const poll = async () => {
+    if (!job || job.state !== "running") return;
+    const currentJob = job;
+    if (!root.isConnected) {
+      void desyncApi.cancel(job.id).catch(() => void 0);
+      return;
+    }
+    try {
+      const progress = await desyncApi.progress(currentJob.id);
+      if (job !== currentJob || pending) return;
+      update(progress);
+    } catch (reason) {
+      if (job !== currentJob || pending) return;
+      report2(reason);
+    }
+    if (job.state === "running") schedulePoll(1500);
+  };
+  function schedulePoll(delay) {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => {
+      timer = void 0;
+      void poll();
+    }, delay);
+  }
+  function update(value) {
+    if (job?.id !== value.id) resultPage = 0;
+    job = value;
+    const state = {
+      running: _("Running"),
+      completed: _("Completed"),
+      cancelled: _("Cancelled"),
+      failed: _("Failed")
+    }[job.state] || job.state;
+    status.textContent = `${state}: ${job.completed ?? job.results?.length ?? 0}/${job.total ?? "?"}${job.error ? ` \u2014 ${job.error}` : ""}`;
+    if (job.improved_over_direct !== void 0)
+      status.textContent += ` \u2014 ${job.improved_over_direct ? _("Desync improved reliability over direct") : _("No reliability improvement over direct")}`;
+    status.setAttribute(
+      "class",
+      job.state === "failed" || job.error ? "fkp-desync__failure" : ""
+    );
+    start.disabled = pending || job.state === "running";
+    cancel.disabled = pending || job.state !== "running";
+    refreshResults();
+  }
+  function refreshResults() {
+    const query = resultSearch.value.trim().toLowerCase();
+    const items = summarizeDesyncResults(job?.results || []).filter(
+      (item) => (!resultFilter.value || item.success === (resultFilter.value === "success")) && (!query || `${JSON.stringify(item.options)} ${item.error || ""} ${item.selected_strategy || ""}`.toLowerCase().includes(query))
+    ).sort(
+      (a, b) => Number(!!b.baseline) - Number(!!a.baseline) || (b.stability || 0) - (a.stability || 0)
+    );
+    const pages = Math.max(1, Math.ceil(items.length / 8));
+    resultPage = Math.max(0, Math.min(resultPage, pages - 1));
+    resultControls.hidden = !job?.results?.length;
+    resultCount.textContent = _("%d results; page %d of %d").format(
+      items.length,
+      resultPage + 1,
+      pages
+    );
+    previousResults.hidden = pages <= 1;
+    nextResults.hidden = pages <= 1;
+    previousResults.disabled = resultPage === 0;
+    nextResults.disabled = resultPage === pages - 1;
+    results.replaceChildren(
+      renderResults(items.slice(resultPage * 8, (resultPage + 1) * 8))
+    );
+  }
+  function report2(reason) {
+    error.textContent = reason instanceof Error ? reason.message : String(reason);
+  }
+  function button(label, action) {
+    const node = textE(
+      "button",
+      {
+        type: "button",
+        class: "btn cbi-button",
+        click: () => {
+          error.textContent = "";
+          node.disabled = true;
+          void action().catch(report2).finally(() => {
+            node.disabled = false;
+          });
+        }
+      },
+      label
+    );
+    return node;
+  }
+  function renderResults(items) {
+    const metric = (value, suffix = "") => typeof value === "number" ? `${value}${suffix}` : _("Not measured");
+    const check = (value) => typeof value === "boolean" ? value ? _("Success") : _("Failed") : _("Not tested");
+    const measurement2 = (label, value, failed2 = false) => textE("div", {}, [
+      textE("dt", {}, label),
+      textE("dd", { class: failed2 ? "fkp-desync__failure" : "" }, value)
+    ]);
+    return textE(
+      "ul",
+      { class: "fkp-desync__result-list" },
+      items.map((item) => {
+        const choose = button(_("Use this strategy"), async () => {
+          const operation = beginStrategy();
+          try {
+            const options = await desyncApi.custom(item.options);
+            if (!operation.current() || !root.isConnected) return;
+            const valid = validateDesync(options, capabilities);
+            if (valid !== true) throw new Error(valid);
+            apply(options);
+            status.setAttribute("class", "");
+            status.textContent = _(
+              "Custom strategy copied to this form. Save the section and apply configuration to activate it."
+            );
+          } catch (reason) {
+            if (operation.current()) report2(reason);
+          } finally {
+            operation.finish();
+          }
+        });
+        choose.disabled = !item.success || item.baseline === true;
+        const name = String(
+          item.options.preset && item.options.preset !== "custom" ? item.options.preset : item.options.mode || "custom"
+        );
+        const verified = item.verification === "connectivity" ? void 0 : item.verified;
+        return textE("li", { class: "fkp-desync__result" }, [
+          textE(
+            "h5",
+            { class: "fkp-desync__result-title" },
+            item.baseline ? _("Direct connection (baseline)") : job?.probe_mode === "adaptive" ? _("Adaptive") : strategyLabels[name] || name
+          ),
+          textE("dl", { class: "fkp-desync__metrics" }, [
+            measurement2(
+              _("Result"),
+              item.error || check(item.success),
+              !!item.error || !item.success
+            ),
+            measurement2(_("Latency"), metric(item.latency_ms, " ms")),
+            measurement2(_("Successful probes"), metric(item.stability, "%"))
+          ]),
+          desyncPanel(_("Probe details"), [
+            ...job?.probe_mode === "adaptive" ? [
+              textE(
+                "p",
+                {},
+                _(
+                  "Stability measures Adaptive across repetitions. The selected manual recipe comes from one successful repetition."
+                )
+              )
+            ] : [],
+            textE("dl", { class: "fkp-desync__metrics" }, [
+              ...["tls", "http", "quic"].map(
+                (protocol2) => measurement2(
+                  protocol2.toUpperCase(),
+                  check(item[protocol2]),
+                  item[protocol2] === false
+                )
+              ),
+              measurement2(_("Speed"), metric(item.throughput_bps, " B/s")),
+              ...item.verified !== void 0 ? [
+                measurement2(
+                  _("Verified delivery"),
+                  check(verified),
+                  verified === false
+                )
+              ] : [],
+              ...item.selected_strategy ? [measurement2(_("Selected strategy"), item.selected_strategy)] : [],
+              ...item.error_kind ? [measurement2(_("Error kind"), item.error_kind, !item.success)] : [],
+              ...item.stage ? [measurement2(_("Failure stage"), item.stage, !item.success)] : [],
+              ...item.redirect_url ? [measurement2(_("Redirect URL"), item.redirect_url)] : [],
+              ...item.server_name ? [measurement2(_("Server name (SNI)"), item.server_name)] : [],
+              ...item.http_host ? [measurement2(_("HTTP Host"), item.http_host)] : [],
+              ...item.selected ? [measurement2(_("Selected by Sweep"), _("Yes"))] : []
+            ])
+          ]),
+          desyncPanel(_("Strategy settings (JSON)"), [
+            textE(
+              "pre",
+              { class: "fkp-desync__result-json" },
+              JSON.stringify(item.options, null, 2)
+            )
+          ]),
+          desyncActions([choose])
+        ]);
+      })
+    );
+  }
+  const start = textE(
+    "button",
+    {
+      type: "button",
+      class: "btn cbi-button cbi-button-positive",
+      click: () => {
+        if (pending || job?.state === "running") return;
+        if (pendingCandidate.isPending()) {
+          report2(_("Resolving strategy\u2026"));
+          return;
+        }
+        error.textContent = "";
+        void (async () => {
+          const destination = target2.value.trim();
+          if (!validTarget(destination, protocol.value)) {
+            target2.focus();
+            throw new Error(_("Enter a test target (host:port or URL)"));
+          }
+          if (probeMode.value === "adaptive" && protocol.value === "quic")
+            throw new Error(
+              _("Adaptive probes are TCP-only; use Sweep for QUIC")
+            );
+          if (!validServerName(sni.value.trim())) {
+            sni.focus();
+            throw new Error(_("Invalid probe server name or HTTP Host"));
+          }
+          const host = protocol.value === "http" ? httpHost.value.trim() : "";
+          if (!validHttpHost(host)) {
+            httpHost.focus();
+            throw new Error(_("Invalid probe server name or HTTP Host"));
+          }
+          let strategies;
+          if (candidates.value.trim()) {
+            const value = JSON.parse(candidates.value);
+            if (!Array.isArray(value) || !value.length || value.length > candidateLimit)
+              throw new Error(
+                _("Provide 1 to %d candidate JSON objects").format(
+                  candidateLimit
+                )
+              );
+            strategies = value.map(
+              (value2) => importDesync(JSON.stringify(value2), capabilities)
+            );
+          } else if (probeMode.value === "adaptive") {
+            strategies = [{ preset: "auto", auto_tune: true }];
+          } else {
+            const kind = protocol.value === "http" && destination.startsWith("http:") ? "http_plain" : protocol.value;
+            const presets = capabilities.probe_presets?.[kind];
+            if (!presets?.length)
+              throw new Error(_("Enter candidates for this protocol"));
+            strategies = presets.map((preset) => ({
+              preset,
+              auto_tune: false
+            }));
+          }
+          if (probeMode.value === "adaptive" && strategies.length !== 1)
+            throw new Error(_("Adaptive probes require one strategy"));
+          for (const options of strategies) {
+            if (options.fallback)
+              throw new Error(
+                _("Probe candidates cannot use a fallback outbound")
+              );
+            const preset = capabilities.preset_descriptions?.find(
+              (entry) => entry.name === options.preset && !["auto", "custom"].includes(entry.name)
+            );
+            if (preset && !probeTransportEligible(
+              { ...preset.options, ...options },
+              protocol.value
+            ))
+              throw new Error(_("Enter candidates for this protocol"));
+            if (probeMode.value !== "adaptive" && (options.preset === "auto" || options.auto_tune === true || options.adaptive !== void 0))
+              throw new Error(
+                _("Tuner candidates must be fixed manual strategies")
+              );
+            options.auto_tune = probeMode.value === "adaptive";
+            const valid = validateDesync(options, capabilities);
+            if (valid !== true) throw new Error(valid);
+          }
+          for (const input of [timeout, repetitions, budget, bytes]) {
+            if (!input.checkValidity() || !input.value) {
+              input.reportValidity();
+              return;
+            }
+          }
+          if (capabilities.probe_modes?.includes("transfer") && (!verifyBytes.checkValidity() || !verifyBytes.value || +verifyBytes.value > +bytes.value || protocol.value === "quic" && +verifyBytes.value > 0))
+            throw new Error(
+              _(
+                "Transfer verification must fit the download limit and requires TCP."
+              )
+            );
+          pending = true;
+          start.disabled = true;
+          status.setAttribute("class", "");
+          status.textContent = _("Starting isolated strategy tests\u2026");
+          try {
+            update(
+              await desyncApi.start({
+                section: section2,
+                target: destination,
+                protocol: protocol.value,
+                candidates: strategies,
+                timeout: +timeout.value,
+                repetitions: +repetitions.value,
+                max_duration: +budget.value,
+                max_bytes: +bytes.value,
+                ...+verifyBytes.value > 0 ? { verify_bytes: +verifyBytes.value } : {},
+                ...probeMode.value !== "single" ? { probe_mode: probeMode.value } : {},
+                ...sni.value.trim() ? { sni: sni.value.trim() } : {},
+                ...host ? { http_host: host } : {}
+              })
+            );
+            schedulePoll(1e3);
+          } finally {
+            pending = false;
+            start.disabled = job?.state === "running";
+            cancel.disabled = job?.state !== "running";
+          }
+        })().catch(report2);
+      }
+    },
+    _("Find a strategy")
+  );
+  const cancel = textE(
+    "button",
+    {
+      type: "button",
+      class: "btn cbi-button",
+      disabled: true,
+      click: () => {
+        if (!job || pending) return;
+        pending = true;
+        cancel.disabled = true;
+        if (timer) clearTimeout(timer);
+        timer = void 0;
+        void desyncApi.cancel(job.id).then(update).catch(report2).finally(() => {
+          pending = false;
+          start.disabled = job?.state === "running";
+          cancel.disabled = job?.state !== "running";
+          if (job?.state === "running") schedulePoll(500);
+        });
+      }
+    },
+    _("Cancel tests")
+  );
+  root.append(
+    textE(
+      "p",
+      {},
+      _(
+        "Tests use isolated connections. Active sections keep their configuration. Speed is measured only for suitable download targets; unavailable metrics are shown as not tested."
+      )
+    ),
+    textE("div", { class: "fkp-desync__fields" }, [
+      desyncField(_("Test target"), target2),
+      desyncField(_("Protocol"), protocol),
+      ...capabilities.probe_modes?.length ? [desyncField(_("Probe mode"), probeMode)] : [],
+      desyncField(_("Server name (SNI)"), sni),
+      hostField2
+    ]),
+    textE(
+      "p",
+      {},
+      _(
+        "For an IP target, set SNI or HTTP Host to the real domain. SNI also overrides HTTP Host unless set separately. Redirects fail; test the final URL."
+      )
+    ),
+    textE(
+      "p",
+      {},
+      _(
+        "Adaptive uses one strategy and its retry limits. Sweep compares fixed strategies with direct on the same IP; results arrive after the comparison."
+      )
+    ),
+    desyncField(
+      _("Candidates (JSON array; empty uses protocol defaults)"),
+      candidates
+    ),
+    desyncActions([useCurrent, chooseDefaults, chooseFamilies]),
+    catalogue,
+    desyncGroup(_("Test limits"), [
+      textE("div", { class: "fkp-desync__fields" }, [
+        desyncField(_("Timeout per probe (seconds)"), timeout),
+        desyncField(_("Repetitions"), repetitions),
+        desyncField(_("Total time limit (seconds)"), budget),
+        desyncField(_("Download limit (bytes)"), bytes),
+        ...capabilities.probe_modes?.includes("transfer") ? [
+          desyncField(
+            _("Verify response body (bytes, 0 checks connectivity)"),
+            verifyBytes
+          )
+        ] : []
+      ]),
+      textE(
+        "p",
+        {},
+        _(
+          "At most %d candidates and %d trials each, plus a direct baseline in Sweep. One connection at a time."
+        ).format(candidateLimit, repetitionLimit)
+      )
+    ]),
+    desyncActions([start, cancel]),
+    status,
+    resultControls,
+    results,
+    desyncActions([previousResults, nextResults])
+  );
+  refreshResults();
+  return { error, testing: root };
+}
+function numeric(value, min, max) {
+  return textE("input", {
+    type: "number",
+    step: "1",
+    value,
+    min,
+    max,
+    required: true,
+    class: "cbi-input-text"
+  });
+}
+function validTarget(value, protocol) {
+  if (!value || /[\s\r\n]/.test(value)) return false;
+  if (protocol === "http") {
+    if (!/^https?:\/\//.test(value) || value.includes("#")) return false;
+    try {
+      const url = new URL(value);
+      return ["http:", "https:"].includes(url.protocol) && !url.username && !url.password && !!url.hostname;
+    } catch {
+      return false;
+    }
+  }
+  const match = /^(?:[A-Za-z0-9._-]+|\[[A-Fa-f0-9:]+\]):([0-9]+)$/.exec(value);
+  return !!match && +match[1] >= 1 && +match[1] <= 65535;
+}
+function validServerName(value) {
+  return value.length <= 253 && !/[\s/@?#\\]/.test(value) && ![...value].some(
+    (char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127
+  );
+}
+function validHttpHost(value) {
+  if (!value) return true;
+  if (!validServerName(value)) return false;
+  try {
+    const url = new URL(`http://${value}`);
+    return !!url.hostname && url.pathname === "/" && url.port !== "0";
+  } catch {
+    return false;
+  }
+}
+
+// src/forkop/tabs/sections/desync/widget.ts
+var editorValidators = /* @__PURE__ */ new WeakMap();
+var editorRevisions = /* @__PURE__ */ new WeakMap();
+function validateDesyncEditor(node) {
+  return node && editorValidators.get(node)?.() || true;
+}
+function getDesyncEditorRevision(node) {
+  return node ? editorRevisions.get(node)?.() : void 0;
+}
+function renderDesyncEditor(sourceNode, source, sectionId, capabilities, sectionChoices = []) {
+  var _a;
+  const programs = capabilities.editor_version === 2;
+  const fallbackChoices = capabilities.schema?.properties?.fallback ? sectionChoices : void 0;
+  const errorId2 = `desync-error-${sectionId}`;
+  const presetDescriptionId = `desync-preset-description-${sectionId}`;
+  const presetDescription = textE("small", {
+    id: presetDescriptionId,
+    hidden: true
+  });
+  const error = textE("p", {
+    id: errorId2,
+    class: "fkp-desync__error",
+    role: "alert",
+    tabindex: "-1"
+  });
+  const choiceLabels = {
+    auto: _("Automatic selection (auto)"),
+    custom: _("Custom settings (custom)"),
+    none: _("Disabled (none)"),
+    split: _("TCP segmentation (split)"),
+    disorder: _("Out-of-order segments (disorder)"),
+    tlsrec: _("TLS record fragmentation (tlsrec)"),
+    fake: _("Fake packets (fake)"),
+    fake_split: _("Fake packets + segmentation (fake_split)"),
+    oob: _("TCP urgent data (oob)"),
+    multi_split: _("Multiple segments (multi_split)"),
+    fake_disorder: _("Fake packets + reordering (fake_disorder)"),
+    multi_disorder: _("Multiple reordered segments (multi_disorder)"),
+    disoob: _("Reordering + urgent data (disoob)"),
+    hostfakesplit: _("Fake HTTP Host + segmentation (hostfakesplit)"),
+    chain: _("Zapret stage chain (chain)"),
+    quic: _("QUIC only (quic)"),
+    stun: _("STUN only (stun)"),
+    GT1: _("Game traffic profile 1 (GT1)"),
+    GT2: _("Game traffic profile 2 (GT2)"),
+    GT3: _("Game traffic profile 3 (GT3)"),
+    GT4: _("Game traffic profile 4 (GT4)"),
+    true: _("Enabled"),
+    false: _("Disabled"),
+    before: _("Before real segments (before)"),
+    between: _("Between real segments (between)"),
+    before_between: _("Before and between real segments (before_between)"),
+    original: _("Original ClientHello (original)"),
+    compact: _("Compact ClientHello (compact)"),
+    legacy: _("Legacy decoy (legacy)"),
+    replace: _("Replace host (replace)")
+  };
+  const descriptions = capabilities.preset_descriptions || [];
+  const families = [
+    ...new Set(
+      descriptions.map((entry) => entry.family).filter((family) => family !== void 0)
+    )
+  ];
+  for (const entry of descriptions) {
+    const label = entry.title === entry.name ? entry.name : `${entry.name}: ${entry.title}`;
+    choiceLabels[_a = entry.name] || (choiceLabels[_a] = label.length > 60 ? `${label.slice(0, 59)}\u2026` : label);
+  }
+  const controls2 = /* @__PURE__ */ new Map();
+  const jsonFields = /* @__PURE__ */ new Set();
+  const drafts = /* @__PURE__ */ new Map();
+  let revision = 0;
+  let exchangeRevision = 0;
+  const pendingStrategy = createPending();
+  let updating = false;
+  let editedKey;
+  function beginStrategy(current = ++revision, transfer2) {
+    return pendingStrategy.begin(
+      () => revision === current && (transfer2 === void 0 || exchangeRevision === transfer2)
+    );
+  }
+  function draftProblem() {
+    return pendingStrategy.isPending() ? _("Resolving strategy\u2026") : drafts.values().next().value || true;
+  }
+  editorValidators.set(sourceNode, draftProblem);
+  editorRevisions.set(sourceNode, () => revision);
+  function read() {
+    const invalid = draftProblem();
+    if (invalid !== true) throw new Error(invalid);
+    return importDesync(source.value, capabilities);
+  }
+  function report2(reason, fieldKey) {
+    const message2 = reason instanceof Error ? reason.message : String(reason);
+    error.textContent = [
+      ...new Set([...drafts.values(), message2].filter(Boolean))
+    ].join("\n");
+    const key = fieldKey || message2.split(":", 1)[0].replace(/^strategy\./, "").split(/[.[]/, 1)[0];
+    for (const [name, control] of controls2) {
+      control.setAttribute(
+        "aria-invalid",
+        String(drafts.has(name) || name === key)
+      );
+    }
+  }
+  let programEditor;
+  function sync() {
+    try {
+      const options = importDesync(source.value, capabilities);
+      for (const [key, control] of controls2) {
+        if (drafts.has(key) || key === editedKey) continue;
+        const parts = key.split(".");
+        const value = parts.length === 2 ? options[parts[0]]?.[parts[1]] : options[key];
+        if (key === "fallback" && typeof value === "string" && value && !fallbackChoices?.includes(value) && !Array.from(control.querySelectorAll("option")).some(
+          (option2) => option2.value === value
+        ))
+          control.append(
+            textE(
+              "option",
+              { value },
+              _("%s (section is unavailable)").format(value)
+            )
+          );
+        control.value = value === void 0 ? key === "preset" ? programs && Array.isArray(options.profiles) ? "custom" : "auto" : "" : jsonFields.has(key) || typeof value === "object" ? JSON.stringify(value) : String(value);
+      }
+      programEditor?.sync(options);
+      presetDescription.textContent = descriptions.find(
+        (entry) => entry.name === controls2.get("preset")?.value
+      )?.title || "";
+      presetDescription.hidden = !presetDescription.textContent;
+      const valid = validateDesync(options, capabilities);
+      report2(valid === true ? "" : valid);
+    } catch (reason) {
+      report2(reason);
+    }
+  }
+  function set(options, key) {
+    const encoded = JSON.stringify(options, null, 2);
+    importDesync(encoded, capabilities);
+    revision++;
+    if (!key) drafts.clear();
+    editedKey = key;
+    updating = true;
+    try {
+      source.value = encoded;
+      source.dispatchEvent(new Event("input", { bubbles: true }));
+      source.dispatchEvent(new Event("change", { bubbles: true }));
+      sync();
+    } finally {
+      updating = false;
+      editedKey = void 0;
+    }
+  }
+  function row2(key, label, kind = "text", choices) {
+    const rootSchema = capabilities.schema;
+    const path = key.split(".");
+    const parentSchema = path.length === 2 && rootSchema?.properties?.[path[0]] && rootSchema ? resolveSchema(rootSchema.properties[path[0]], rootSchema) : rootSchema;
+    const fieldSchema = parentSchema?.properties?.[path[path.length - 1]];
+    const definition = fieldSchema && rootSchema ? resolveSchema(fieldSchema, rootSchema) : void 0;
+    if (definition?.enum) choices = definition.enum.map(String);
+    if (programs && key === "preset") choices = [...choices || [], "custom"];
+    if (definition?.type === "boolean") kind = "boolean";
+    if (definition?.type === "integer" || definition?.type === "number")
+      kind = "number";
+    if (definition?.type === "object" || definition?.type === "array")
+      kind = "json";
+    if (definition?.anyOf || definition?.oneOf || definition?.allOf)
+      kind = "json";
+    const control = choices || kind === "boolean" ? textE("select", { class: "cbi-input-select" }, [
+      ...key === "preset" ? programs ? [] : [
+        textE(
+          "option",
+          { value: "" },
+          _("Core defaults (empty preset)")
+        )
+      ] : [
+        textE(
+          "option",
+          { value: "" },
+          key === "fallback" ? _("Disabled") : programs ? _("Core defaults") : _("Inherit preset")
+        )
+      ],
+      ...(key === "preset" ? (choices || []).filter(
+        (value) => !descriptions.find((entry) => entry.name === value)?.family
+      ) : choices || ["true", "false"]).map(
+        (value) => textE(
+          "option",
+          {
+            value,
+            title: key === "preset" ? descriptions.find((entry) => entry.name === value)?.title : void 0
+          },
+          key === "fallback" ? value : key === "udp_mode" && value === "auto" ? _("QUIC and STUN (auto)") : choiceLabels[value] || value
+        )
+      ),
+      ...key === "preset" ? families.map(
+        (family) => textE(
+          "optgroup",
+          { label: _("Profile family %s").format(String(family)) },
+          descriptions.filter((entry) => entry.family === family).map(
+            (entry) => textE(
+              "option",
+              { value: entry.name, title: entry.title },
+              choiceLabels[entry.name]
+            )
+          )
+        )
+      ) : []
+    ]) : kind === "json" ? textE("textarea", { rows: 2, class: "cbi-input-textarea" }) : textE("input", {
+      type: kind === "number" ? "number" : "text",
+      class: "cbi-input-text"
+    });
+    if (kind === "number" && definition) {
+      if (definition.minimum !== void 0)
+        control.setAttribute("min", String(definition.minimum));
+      if (definition.maximum !== void 0)
+        control.setAttribute("max", String(definition.maximum));
+    }
+    control.setAttribute("aria-label", label);
+    control.setAttribute(
+      "aria-describedby",
+      key === "preset" ? `${errorId2} ${presetDescriptionId}` : errorId2
+    );
+    controls2.set(key, control);
+    if (kind === "json" && !choices) jsonFields.add(key);
+    const update = async () => {
+      const current = ++revision;
+      let operation;
+      try {
+        const options = importDesync(source.value, capabilities);
+        if (kind === "number" && control.validity?.badInput)
+          throw new Error(_("%s: needs a whole number").format(key));
+        const value = control.value.trim();
+        if (key === "preset" && value === "custom") {
+          for (const [name, problem] of drafts)
+            if (name !== key) throw new Error(problem);
+          control.value = String(options.preset ?? "auto");
+          operation = beginStrategy(current);
+          const fixed = await desyncApi.custom(options);
+          if (revision !== current) return;
+          drafts.delete(key);
+          set(fixed);
+          return;
+        }
+        const parent = path.length === 2 ? { ...options[path[0]] || {} } : options;
+        const leaf = path[path.length - 1];
+        if (!value && !["preset", "udp_out_range"].includes(key))
+          delete parent[leaf];
+        else
+          parent[leaf] = kind === "boolean" ? value === "true" : kind === "number" ? Number(value) : kind === "json" ? JSON.parse(value) : value;
+        if (path.length === 2) {
+          if (Object.keys(parent).length) options[path[0]] = parent;
+          else delete options[path[0]];
+        }
+        if (programs && key === "preset") {
+          delete options.profiles;
+          for (const path2 of drafts.keys())
+            if (path2.startsWith("profiles[")) drafts.delete(path2);
+        }
+        if (key === "preset" && value === "auto") options.auto_tune = true;
+        drafts.delete(key);
+        set(options, key);
+      } catch (reason) {
+        if (revision !== current) return;
+        const message2 = reason instanceof Error ? reason.message : String(reason);
+        drafts.set(
+          key,
+          message2.startsWith(`${key}:`) ? message2 : `${key}: ${message2}`
+        );
+        report2(drafts.get(key), key);
+      } finally {
+        operation?.finish();
+      }
+    };
+    if (!choices && kind !== "boolean")
+      control.addEventListener("input", update);
+    control.addEventListener("change", update);
+    const unavailable = capabilities.unsupported?.[key] || (capabilities.parameters && !capabilities.parameters.includes(path[0]) ? _("Unsupported by the installed core") : "");
+    const field2 = desyncField(label, control);
+    if (key === "preset") field2.append(presetDescription);
+    if (unavailable || capabilities.requirements?.[key]) {
+      field2.append(
+        textE("small", {}, unavailable || capabilities.requirements[key])
+      );
+    }
+    return field2;
+  }
+  const fields2 = (children2) => textE("div", { class: "fkp-desync__fields" }, children2);
+  const preset = textE(
+    "div",
+    { class: "fkp-desync__preset" },
+    row2("preset", _("Strategy profile"), "text", capabilities.presets || [])
+  );
+  function legacyGroups() {
+    const manual = desyncGroup(_("TCP and TLS"), [
+      textE(
+        "p",
+        {},
+        _(
+          "Empty fields use the selected profile. To keep a fixed strategy, disable automatic selection in Adaptive mode."
+        )
+      ),
+      fields2([
+        row2("mode", _("TCP mode"), "text", capabilities.modes || []),
+        row2("chain", _("Zapret stages (JSON array)"), "json"),
+        row2("split_pos", _("Split positions")),
+        row2("delay", _("Delay (for example 100ms)")),
+        row2("fake_sni", _("Fake SNI")),
+        row2("fake_host", _("Fake HTTP Host")),
+        row2("repeats", _("Fake packet repetitions"), "number"),
+        row2("ttl", _("Fake packet TTL"), "number")
+      ]),
+      textE(
+        "p",
+        {},
+        _(
+          "Split positions accept byte offsets and markers: sni, midsld+1, host+1, endhost-1, sniext+1, extlen."
+        )
+      ),
+      textE(
+        "p",
+        {},
+        _(
+          "Zapret profiles contain ordered TCP stages. To edit a profile, select Custom settings and change the stage JSON. Configure TCP transformations inside each stage; UDP and Adaptive settings remain separate."
+        )
+      )
+    ]);
+    const advancedTcp = desyncGroup(_("Advanced TCP settings"), [
+      textE(
+        "p",
+        {},
+        _(
+          "Unsupported settings are rejected with a reason. Desync requires its own direct socket and cannot connect through another outbound."
+        )
+      ),
+      fields2([
+        row2("fooling", _("Fooling methods")),
+        row2("tlsrec_first", _("Split TLS records first"), "boolean"),
+        row2("tlsrec_pos", _("TLS record split positions")),
+        row2("segment_order", _("TCP segment order")),
+        row2("http_mod", _("HTTP modifications")),
+        row2("fake_placement", _("Fake packet placement"), "text", [
+          "before",
+          "between",
+          "before_between"
+        ]),
+        row2("fake_delay", _("Fake packet delay (for example 100ms)")),
+        row2("fake_tls_random", _("Randomize fake TLS"), "boolean"),
+        row2(
+          "fake_tls_size",
+          _("Fake TLS size (bytes, 0 keeps original)"),
+          "number"
+        ),
+        row2("fake_tls_template", _("Fake TLS template"), "text", [
+          "original",
+          "compact"
+        ]),
+        row2("hostfake_mode", _("Host fake mode"), "text", [
+          "legacy",
+          "replace"
+        ]),
+        row2("seqovl", _("Sequence overlap (bytes)"), "number"),
+        row2("autottl", _("Automatic TTL"), "boolean"),
+        row2("fake_payload", _("Fake TCP payload (base64)")),
+        row2("fake_sni_pool", _("Fake SNI pool (JSON array)"), "json"),
+        row2("ipfrag", _("IP fragment size"), "number"),
+        row2("syndata", _("SYN data (base64)")),
+        row2("wsize", _("TCP window size"), "number"),
+        row2("wscale", _("TCP window scale"), "number")
+      ]),
+      textE(
+        "p",
+        {},
+        _(
+          "TLS record positions require tlsrec or splitting TLS records first. Segment order accepts forward, reverse, sni_last or a permutation such as 2,1,3 and requires Linux raw TCP. HTTP modifications accept unique hcsmix, dcsmix, rmspace tokens separated by commas."
+        )
+      ),
+      textE(
+        "p",
+        {},
+        _(
+          "Fake settings require a fake TCP mode. Interleaving requires segmentation. An explicit fake delay of 0s disables the inherited delay. Host replacement requires hostfakesplit and cannot use a custom payload or fake TLS transformations."
+        )
+      )
+    ]);
+    const udp = desyncGroup(_("UDP and QUIC"), [
+      fields2([
+        row2("udp_mode", _("UDP mode"), "text", [
+          "none",
+          "quic",
+          "stun",
+          "auto"
+        ]),
+        row2("udp_repeats", _("UDP fake repetitions"), "number"),
+        row2("udp_ttl", _("UDP fake TTL"), "number"),
+        row2("quic_desync", _("Enable QUIC desync"), "boolean"),
+        row2(
+          "quic_repeats",
+          _("QUIC fake repetitions (0 inherits UDP repetitions)"),
+          "number"
+        ),
+        row2("udplen", _("UDP padding length"), "number")
+      ]),
+      textE(
+        "p",
+        {},
+        _(
+          "QUIC desync is enabled by default in UDP modes quic and auto. False skips QUIC fake packets and resizing while auto mode still handles STUN. QUIC repetitions 1\u201316 override only QUIC series; 0 uses UDP repetitions."
+        )
+      )
+    ]);
+    const adaptive = desyncGroup(_("Adaptive mode"), [
+      textE(
+        "p",
+        {},
+        _(
+          "Adaptive chooses strategies for future connections and retries only eligible initial TLS data within configured limits. Learning uses cache.db when available and otherwise stays in memory."
+        )
+      ),
+      fields2([row2("auto_tune", _("Automatic strategy selection"), "boolean")])
+    ]);
+    const advancedUdp = desyncGroup(_("Advanced UDP settings"), [
+      fields2([
+        row2("udp_fake_payload", _("Fake UDP payload (base64)")),
+        row2("udp_out_range", _("UDP packet range (inclusive)")),
+        row2("udp_keep_socket", _("Keep UDP socket"), "boolean"),
+        row2("quic_split_pos", _("QUIC CRYPTO split positions")),
+        row2("quic_order", _("QUIC CRYPTO frame order"))
+      ]),
+      textE(
+        "p",
+        {},
+        _(
+          "True sends fake packets through the retained UDP session socket. False opens a temporary raw injector for each fake series on Linux with CAP_NET_RAW. Both preserve the same source address and port; the session socket receives replies."
+        )
+      ),
+      textE(
+        "p",
+        {},
+        _(
+          "QUIC CRYPTO transformations require UDP mode quic or auto and enabled QUIC desync. Positions use CRYPTO stream offsets or semantic markers. Order accepts forward, reverse, sni_last or a permutation and requires split positions. Frames are reordered within one Initial packet."
+        )
+      )
+    ]);
+    const advancedAdaptive = desyncGroup(_("Adaptive mode"), [
+      row2("adaptive", _("Adaptive limits (JSON object)"), "json"),
+      textE(
+        "p",
+        {},
+        _(
+          "Adaptive keys: max_attempts, max_concurrent, max_entries, ttl, timeout, max_buffer, network_id. Durations include a unit, for example 5s or 24h."
+        )
+      )
+    ]);
+    return {
+      manual,
+      advancedTcp,
+      udp,
+      adaptive,
+      advancedUdp,
+      advancedAdaptive
+    };
+  }
+  const exchange = textE("textarea", {
+    rows: 5,
+    class: "cbi-input-textarea",
+    "aria-label": _("Strategy import or export")
+  });
+  exchange.addEventListener("input", () => {
+    exchangeRevision++;
+  });
+  const importButton = textE(
+    "button",
+    {
+      type: "button",
+      class: "btn cbi-button",
+      click: async () => {
+        const current = ++revision;
+        const transfer2 = ++exchangeRevision;
+        let operation;
+        try {
+          importDesync(exchange.value, capabilities);
+          operation = beginStrategy(current, transfer2);
+          const options = await desyncApi.import(exchange.value);
+          if (revision !== current || exchangeRevision !== transfer2) return;
+          const valid = validateDesync(options, capabilities);
+          if (valid !== true) throw new Error(valid);
+          set(options);
+        } catch (reason) {
+          if (revision !== current || exchangeRevision !== transfer2) return;
+          report2(reason);
+          error.focus();
+        } finally {
+          operation?.finish();
+        }
+      }
+    },
+    _("Import strategy")
+  );
+  const exportButton = (label, stringify) => textE(
+    "button",
+    {
+      type: "button",
+      class: "btn cbi-button",
+      click: async () => {
+        const current = revision;
+        const transfer2 = ++exchangeRevision;
+        try {
+          let options = read();
+          if (options.strategy !== void 0)
+            options = await desyncApi.import(JSON.stringify(options));
+          if (revision !== current || exchangeRevision !== transfer2) return;
+          exchange.value = stringify(options);
+          exchange.focus();
+          exchange.select();
+        } catch (reason) {
+          if (revision === current && exchangeRevision === transfer2)
+            report2(reason);
+        }
+      }
+    },
+    label
+  );
+  const transfer = desyncGroup(_("Import and export"), [
+    textE(
+      "p",
+      {},
+      _(
+        "Import a JSON object or a key=value strategy. Import replaces the form strategy; explicit JSON fields override imported strategy values."
+      )
+    ),
+    exchange,
+    desyncActions([
+      importButton,
+      exportButton(_("Export JSON"), (value) => JSON.stringify(value, null, 2)),
+      exportButton(_("Export string"), exportDesync)
+    ]),
+    desyncGroup(_("Strategy JSON"), [sourceNode])
+  ]);
+  source.addEventListener("input", () => {
+    if (!updating) {
+      revision++;
+      drafts.clear();
+    }
+    sync();
+  });
+  const tools = renderDesyncTools(
+    sectionId,
+    read,
+    set,
+    capabilities,
+    choiceLabels,
+    () => revision,
+    beginStrategy
+  );
+  const transferPanel = desyncPanel(_("Import and export"), [transfer]);
+  const recovery = desyncPanel(_("Previous strategy"), [
+    textE(
+      "p",
+      {},
+      _(
+        "This strategy uses fields from an older core. Export the original JSON before selecting a new preset. Your saved configuration changes only after Save and Apply."
+      )
+    ),
+    textE(
+      "button",
+      {
+        type: "button",
+        class: "btn cbi-button",
+        click: () => {
+          exchange.value = source.value;
+          transferPanel.open = true;
+          exchange.focus();
+          exchange.select();
+        }
+      },
+      _("Export original JSON")
+    ),
+    textE(
+      "button",
+      {
+        type: "button",
+        class: "btn cbi-button",
+        click: () => {
+          exchange.value = source.value;
+          set({ preset: "auto" });
+          recovery.hidden = true;
+        }
+      },
+      _("Use automatic selection")
+    )
+  ]);
+  recovery.hidden = true;
+  if (programs) {
+    try {
+      importDesync(source.value, capabilities);
+    } catch {
+      recovery.hidden = false;
+      recovery.open = true;
+    }
+  }
+  let groups;
+  if (programs) {
+    programEditor = createProgramEditor(
+      capabilities,
+      () => importDesync(source.value, capabilities),
+      (options) => set(options, "profiles"),
+      report2,
+      (path, problem) => {
+        if (problem) drafts.set(path, problem);
+        else drafts.delete(path);
+        revision++;
+      }
+    );
+    groups = [
+      desyncGroup(_("Transport profiles"), [
+        textE(
+          "p",
+          {},
+          _(
+            "Profiles match transport, ports and payload types. Stages run in order; the first matching profile handles the connection."
+          )
+        ),
+        programEditor.root
+      ]),
+      desyncGroup(_("Adaptive mode"), [
+        textE(
+          "p",
+          {},
+          _(
+            "TCP and UDP learn independently. Handshakes and verified data delivery are tracked separately."
+          )
+        ),
+        fields2([
+          row2("auto_tune", _("Automatic strategy selection"), "boolean"),
+          ...fallbackChoices ? [row2("fallback", _("Fallback section"), "text", fallbackChoices)] : [],
+          row2("adaptive.udp", _("Learn UDP strategies"), "boolean"),
+          row2("adaptive.relearn", _("Background relearning"), "boolean"),
+          row2(
+            "adaptive.quic_fallback",
+            _("Fall back from blocked QUIC"),
+            "boolean"
+          )
+        ]),
+        textE(
+          "p",
+          {},
+          _(
+            "QUIC fallback rejects new blocked QUIC flows so applications can retry over TCP."
+          )
+        ),
+        ...fallbackChoices ? [
+          textE(
+            "p",
+            {},
+            _(
+              "When Adaptive cannot reach a destination, future connections to that host and port use the fallback section. Other destinations keep using Desync. Requires automatic strategy selection."
+            )
+          )
+        ] : []
+      ]),
+      desyncPanel(_("Learning limits"), [
+        fields2([
+          row2("adaptive.max_attempts", _("Maximum attempts"), "number"),
+          row2("adaptive.max_concurrent", _("Concurrent probes"), "number"),
+          row2("adaptive.max_entries", _("Learned destination limit"), "number"),
+          row2("adaptive.ttl", _("Learning lifetime (for example 24h)")),
+          row2("adaptive.timeout", _("Learning timeout (for example 10s)")),
+          row2("adaptive.max_buffer", _("Retry buffer (bytes)"), "number"),
+          row2(
+            "adaptive.verify_bytes",
+            _("Delivery verification (bytes)"),
+            "number"
+          ),
+          row2("adaptive.network_id", _("Network identifier")),
+          row2(
+            "adaptive.candidates",
+            _("Candidate presets (JSON array)"),
+            "json"
+          ),
+          row2(
+            "adaptive.programs",
+            _("Additional programs (JSON array)"),
+            "json"
+          )
+        ])
+      ]),
+      desyncPanel(_("Socket controls"), [
+        textE(
+          "p",
+          {},
+          _(
+            "Socket controls apply before connecting and require Linux. Empty fields use core defaults."
+          )
+        ),
+        fields2([
+          row2("socket.observe_ttl", _("Observe server TTL"), "boolean"),
+          row2("socket.wsize", _("TCP window size"), "number"),
+          row2("socket.wscale", _("TCP window scale"), "number"),
+          row2("socket.syndata", _("SYN payload blob")),
+          row2("socket.syn_ttl", _("SYN TTL"), "number")
+        ])
+      ]),
+      transferPanel
+    ];
+  } else {
+    const legacy = legacyGroups();
+    groups = [
+      legacy.manual,
+      legacy.udp,
+      legacy.adaptive,
+      desyncPanel(_("Advanced settings"), [
+        legacy.advancedTcp,
+        legacy.advancedUdp,
+        legacy.advancedAdaptive,
+        transfer
+      ])
+    ];
+  }
+  const extra = Object.keys(capabilities.schema?.properties || {}).filter(
+    (key) => !controls2.has(key) && ![
+      "strategy",
+      ...programs ? ["profiles", "adaptive", "socket"] : []
+    ].includes(key)
+  ).map((key) => row2(key, key));
+  sync();
+  const parameters = textE("div", {}, [
+    recovery,
+    preset,
+    ...groups,
+    ...extra.length ? [desyncGroup(_("Additional core settings"), extra)] : []
+  ]);
+  return textE("div", { class: "fkp-desync" }, [
+    error,
+    tools.error,
+    desyncTabs(`desync-${sectionId}`, [
+      { key: "parameters", label: _("Parameters"), content: parameters },
+      { key: "testing", label: _("Strategy testing"), content: tools.testing }
+    ])
+  ]);
+}
+
+// src/forkop/tabs/sections/desync/form.ts
+function fallbackSectionTags(sectionId) {
+  return subscriptionDownloadTargetChoices(sectionId).map(
+    (choice) => choice.label.trim() || choice.value
+  );
+}
+function fallbackProblem(options, sectionId) {
+  return !options.fallback || fallbackSectionTags(sectionId).some((tag) => tag === options.fallback) ? true : _("Select an enabled fallback section other than this section");
+}
+function addDesyncOptions(section2) {
+  let capabilities;
+  const support = /* @__PURE__ */ new Map();
+  const option2 = section2.taboption(
+    "settings",
+    form.TextValue,
+    "desync_options",
+    _("Desync"),
+    _(
+      "Presets provide defaults; explicit options override them. Custom disables Adaptive. Normal section conditions, DNS and global QUIC blocking still apply."
+    )
+  );
+  option2.modalonly = true;
+  option2.retain = true;
+  option2.rows = 8;
+  option2.depends("action", "desync");
+  option2.load = async function(sectionId) {
+    let requested;
+    try {
+      requested = capabilities || (capabilities = desyncApi.capabilities());
+      const result = await requested;
+      support.set(sectionId, result);
+      if (!result.supported && capabilities === requested)
+        capabilities = void 0;
+    } catch (reason) {
+      if (capabilities === requested) capabilities = void 0;
+      support.set(sectionId, {
+        supported: false,
+        reason: _("Cannot verify Desync support: %s").format(
+          reason instanceof Error ? reason.message : String(reason)
+        )
+      });
+    }
+    const saved = String(
+      uci.get(FORKOP_UCI_PACKAGE, sectionId, "desync_options") || "{}"
+    );
+    try {
+      let options = loadDesync(saved, support.get(sectionId));
+      if (options.strategy !== void 0 && support.get(sectionId)?.supported)
+        options = await desyncApi.import(saved);
+      return JSON.stringify(options, null, 2);
+    } catch {
+      return saved;
+    }
+  };
+  option2.validate = required(function(sectionId, value) {
+    try {
+      const draft2 = validateDesyncEditor(this.getUIElement?.(sectionId)?.node);
+      if (draft2 !== true) return draft2;
+      const options = importDesync(value, support.get(sectionId));
+      const valid = validateDesync(
+        options,
+        support.get(sectionId) || {
+          supported: false,
+          reason: _("Desync support has not been verified")
+        }
+      );
+      return valid === true ? fallbackProblem(options, sectionId) : valid;
+    } catch (reason) {
+      return reason instanceof Error ? reason.message : String(reason);
+    }
+  });
+  option2.write = async function(sectionId, value) {
+    const node = this.getUIElement?.(sectionId)?.node;
+    const revision = getDesyncEditorRevision(node);
+    const draft2 = validateDesyncEditor(node);
+    if (draft2 !== true) throw new Error(draft2);
+    const options = importDesync(String(value || "{}"), support.get(sectionId));
+    const valid = validateDesync(options, support.get(sectionId));
+    if (valid !== true) throw new Error(valid);
+    const fallback = fallbackProblem(options, sectionId);
+    if (fallback !== true) throw new Error(fallback);
+    await desyncApi.validate(options);
+    if (this.getUIElement?.(sectionId)?.node !== node || getDesyncEditorRevision(node) !== revision)
+      throw new Error(_("Strategy changed during validation. Save again."));
+    uci.set(
+      FORKOP_UCI_PACKAGE,
+      sectionId,
+      "desync_options",
+      JSON.stringify(options)
+    );
+  };
+  option2.remove = function() {
+  };
+  const baseRender = option2.renderWidget;
+  option2.renderWidget = async function(sectionId, index, value) {
+    const sourceNode = await baseRender.call(this, sectionId, index, value);
+    const source = sourceNode.tagName === "TEXTAREA" ? sourceNode : sourceNode.querySelector("textarea");
+    if (!source) return sourceNode;
+    return renderDesyncEditor(
+      sourceNode,
+      source,
+      sectionId,
+      support.get(sectionId) || { supported: false },
+      support.get(sectionId)?.schema?.properties?.fallback ? fallbackSectionTags(sectionId) : []
+    );
+  };
+}
+
+// src/validators/validateDns.ts
+var DNS_SCHEMES = /* @__PURE__ */ new Set(["udp", "tcp", "tls", "https", "quic", "h3"]);
+function validateDNS(value, ipOnly = false) {
+  const normalized = `${value || ""}`.trim();
+  if (!normalized) {
+    return message.required();
+  }
+  const invalid = _("Invalid DNS server");
+  if (/[\s@?#]/.test(normalized)) {
+    return invalid;
+  }
+  const schemeMatch = normalized.match(/^([a-z][a-z0-9+.-]*):\/\//i);
+  const scheme = schemeMatch?.[1].toLowerCase() || "udp";
+  if (!DNS_SCHEMES.has(scheme)) {
+    return _("Protocol %s is not supported").format(`${scheme}://`);
+  }
+  const endpoint = schemeMatch ? normalized.slice(schemeMatch[0].length) : normalized;
+  const slash = endpoint.indexOf("/");
+  const authority = slash >= 0 ? endpoint.slice(0, slash) : endpoint;
+  const path = slash >= 0 ? endpoint.slice(slash) : "";
+  if (path && scheme !== "https" && scheme !== "h3") {
+    return _("A path only with https:// and h3://");
+  }
+  const parsedHostPort = parseHostPort(authority);
+  const host = parsedHostPort ? parsedHostPort.host : unbracketHost(authority);
+  if (parsedHostPort && !isValidPort(parsedHostPort.port)) {
+    return message.invalidPort();
+  }
+  if (validateIP(host) === true) {
+    return true;
+  }
+  if (ipOnly) {
+    return _("IP address only");
+  }
+  return validateDomain(host) === true ? true : invalid;
+}
+
+// src/forkop/cbi/dnsServers.ts
+var MULTIPLE_DNS_SENTINEL = "__forkop_multiple_dns__";
+function siblingValues(map, name, section_id) {
+  const lookup = map.lookupOption(name, section_id);
+  return lookup ? optionListValues(lookup[0], lookup[1]) : [];
+}
+function dnsServerPrefixes() {
+  return [
+    "udp://",
+    "tcp://",
+    "tls://",
+    "https://",
+    ...coreHas("quic") ? ["quic://", "h3://"] : []
+  ].join(", ");
+}
+var PUBLIC_RESOLVERS = [
+  { address: "77.88.8.8", name: "Yandex" },
+  { address: "1.1.1.1", name: "Cloudflare" },
+  { address: "8.8.8.8", name: "Google" },
+  { address: "9.9.9.9", name: "Quad9" },
+  { address: "94.140.14.14", name: "AdGuard", filtered: true }
+];
+function offerPublicResolvers(option2, options = {}) {
+  PUBLIC_RESOLVERS.forEach(({ address, name, filtered }) => {
+    if (options.bootstrap && filtered) {
+      return;
+    }
+    const servers2 = options.bootstrap ? [address] : [address, `https://${address}/dns-query`];
+    servers2.forEach((server2) => option2.value(server2, `${server2} (${name})`));
+  });
+}
+function configureDnsServerList(option2, options = {}) {
+  const check = requiredList(function(_section_id, value) {
+    const server2 = value.trim();
+    if (options.networkDefault && server2 === "network") return true;
+    const validation = validateDNS(server2, options.ipOnly);
+    return validation === true ? validateCoreFeature(/^(quic|h3):\/\//i.test(server2) ? "quic" : "") : validation;
+  });
+  option2.rmempty = false;
+  option2.validate = function(section_id, value) {
+    return options.appliesTo && !options.appliesTo(this, section_id) ? true : check.call(this, section_id, value);
+  };
+}
+function configureDnsQueryMode(modeOption, dnsServerOptionName, options = {}) {
+  modeOption.value("parallel", _("Parallel"));
+  modeOption.value("sequential", _("Sequential"));
+  modeOption.default = "parallel";
+  modeOption.rmempty = false;
+  modeOption.retain = true;
+  modeOption.depends(
+    Object.assign({}, options.alsoDependsOn, {
+      [dnsServerOptionName]: MULTIPLE_DNS_SENTINEL
+    })
+  );
+  modeOption.checkDepends = function(section_id) {
+    const satisfied = Object.entries(options.alsoDependsOn || {}).every(
+      ([name, expected]) => {
+        const lookup = this.map.lookupOption(name, section_id);
+        return lookup ? lookup[0].formvalue(lookup[1]) === expected : false;
+      }
+    );
+    const servers2 = siblingValues(this.map, dnsServerOptionName, section_id);
+    return satisfied && (servers2.length > 1 || options.networkDefault === true && servers2.includes("network"));
+  };
+}
+
+// src/forkop/cbi/grid.ts
+var GRID_SWITCH_COLUMN_WIDTH = "6rem";
+var GRID_KIND_COLUMN_WIDTH = "8rem";
+function getRuleEditButtonText() {
+  const label = _("Edit rule action");
+  return label === "Edit rule action" ? "Edit" : label;
+}
+function loadVisibleTableOptions(sectionRef) {
+  const tasks = [];
+  sectionRef.cfgsections().forEach((sectionId) => {
+    sectionRef.children.forEach((option2) => {
+      if (option2.disable || option2.modalonly) {
+        return;
+      }
+      tasks.push(
+        Promise.resolve(option2.load.call(option2, sectionId)).then(
+          (value) => {
+            option2.cfgvalue(sectionId, value);
+          }
+        )
+      );
+    });
+  });
+  return Promise.all(tasks);
+}
+
+// src/forkop/cbi/dynamicList.ts
+var CONNECTIONS_DYNLIST_STYLE_ID = "fkp-connections-dynlist-styles";
+function ensureConnectionsDynamicListStyles() {
+  if (document.getElementById(CONNECTIONS_DYNLIST_STYLE_ID)) {
+    return;
+  }
+  document.head.appendChild(
+    textE(
+      "style",
+      { id: CONNECTIONS_DYNLIST_STYLE_ID },
+      `
+.fkp-connections-dynlist {
+  column-gap: 4px;
+  display: inline-grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.fkp-connections-dynlist > .item {
+  grid-column: 1;
+  min-inline-size: 0;
+}
+
+.fkp-connections-dynlist > .fkp-dynlist-settings {
+  align-items: center;
+  align-self: stretch;
+  height: auto;
+  box-sizing: border-box;
+  display: inline-flex;
+  grid-column: 2;
+  inline-size: 2.5em !important;
+  justify-content: center;
+  line-height: 1;
+  margin: 0;
+  min-height: 0;
+  min-inline-size: 0;
+  padding: 0;
+  user-select: none;
+}
+
+.fkp-connections-dynlist > .fkp-dynlist-settings > svg {
+  block-size: 16px;
+  display: block;
+  inline-size: 16px;
+}
+
+.fkp-connections-dynlist > .add-item {
+  grid-column: 1 / -1;
+}
+
+.fkp-connections-dynlist > .add-item > .cbi-dropdown {
+  width: 100%;
+  max-width: none;
+}
+
+.fkp-button-add-dynlist.cbi-input-invalid {
+  box-shadow: none;
+}
+
+.fkp-interface-dynlist-label {
+  align-items: center;
+  display: inline-flex;
+  gap: 0.25em;
+  max-width: 100%;
+  vertical-align: middle;
+}
+
+.fkp-interface-dynlist-label > img {
+  flex: 0 0 auto;
+  height: 1.35em;
+  width: auto;
+}
+
+.fkp-interface-dynlist-label > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+body.modal-overlay-active > #modal_overlay > .modal.cbi-modal > .cbi-map.flash {
+  animation: none !important;
+}
+
+`
+    )
+  );
+}
+var SettingsUIDynamicList = ui.DynamicList.extend({
+  render() {
+    ensureConnectionsDynamicListStyles();
+    const node = ui.DynamicList.prototype.render.call(this);
+    node.classList.add("fkp-connections-dynlist");
+    node.addEventListener("cbi-dynlist-change", () => {
+      this.syncSettingsButtons(node);
+    });
+    node.addEventListener("touchstart", () => this.syncSettingsButtons(node));
+    node.addEventListener("touchmove", () => this.syncSettingsButtons(node));
+    return node;
+  },
+  syncSettingsButtons(dl) {
+    Array.from(dl.children).forEach((item) => {
+      const button = item.fkpDynamicListSettingsButton;
+      if (item.classList.contains("item") && button && button.parentNode === dl && item.nextElementSibling !== button) {
+        item.after(button);
+      }
+    });
+  },
+  addItem(dl, value, text8, flash) {
+    if (flash && typeof this.options.createItem === "function") {
+      value = this.options.createItem(value);
+      if (!value) return;
+      text8 = null;
+    } else if (flash && typeof this.options.hasEquivalentValue === "function" && this.options.hasEquivalentValue(value, dl)) {
+      this.dispatchCbiDynlistChange(dl, value);
+      return;
+    }
+    const itemText = typeof this.options.itemLabel === "function" ? this.options.itemLabel(value, text8) : text8;
+    ui.DynamicList.prototype.addItem.call(this, dl, value, itemText, flash);
+    const item = findDynamicListItemByValue(dl, value);
+    const hasSettings = typeof this.options.hasSettings === "function" ? this.options.hasSettings(value) : true;
+    if (!item || item.fkpDynamicListSettingsButton || !hasSettings) {
+      return;
+    }
+    const settingsButton = textE(
+      "button",
+      {
+        type: "button",
+        class: "btn cbi-button cbi-button-neutral fkp-dynlist-settings",
+        title: _("Settings"),
+        "aria-label": _("Settings"),
+        disabled: this.options.disabled ? "" : null,
+        click: (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          if (this.options.disabled) {
+            return;
+          }
+          if (typeof this.options.settingsHandler === "function") {
+            this.options.settingsHandler(
+              dynamicListItemCurrentValue(item, value),
+              item,
+              this,
+              {}
+            );
+          }
+        }
+      },
+      renderSettingsIcon24()
+    );
+    item.fkpDynamicListSettingsButton = settingsButton;
+    item.after(settingsButton);
+  },
+  removeItem(dl, item) {
+    const settingsButton = item && item.fkpDynamicListSettingsButton;
+    if (settingsButton && settingsButton.parentNode === dl) {
+      settingsButton.remove();
+    }
+    return ui.DynamicList.prototype.removeItem.call(this, dl, item);
+  },
+  handleClick(event) {
+    if (event.target.closest(".fkp-dynlist-settings")) {
+      return;
+    }
+    return ui.DynamicList.prototype.handleClick.call(this, event);
+  },
+  handleKeydown(event) {
+    const dl = event.currentTarget;
+    const item = event.target.closest(".item");
+    const isBackspace = event.key === "Backspace" || event.keyCode === 8;
+    const isDelete = event.key === "Delete" || event.keyCode === 46;
+    if (!this.options.disabled && item && item.parentNode === dl && (isBackspace || isDelete)) {
+      const items = Array.from(dl.children).filter(
+        (node) => node.classList.contains("item")
+      );
+      const index = items.indexOf(item);
+      const nextItem = items[index + (isBackspace ? -1 : 1)];
+      if (nextItem) {
+        nextItem.focus();
+      } else if (isDelete) {
+        dl.querySelector(".add-item > *")?.focus();
+      }
+      this.removeItem(dl, item);
+      event.preventDefault();
+      return;
+    }
+    return ui.DynamicList.prototype.handleKeydown.call(this, event);
+  }
+});
+var ButtonAddSettingsUIDynamicList = SettingsUIDynamicList.extend({
+  render() {
+    const node = SettingsUIDynamicList.prototype.render.call(this);
+    node.classList.add("fkp-button-add-dynlist");
+    const input = node.querySelector('.add-item > input[type="text"]');
+    input?.remove();
+    node.querySelector(".add-item")?.classList.toggle("hidden", this.options.addable === false);
+    updateButtonAddDynamicListLayout(node, this.options.addButtonLabel);
+    node.addEventListener("cbi-dynlist-change", () => {
+      updateButtonAddDynamicListLayout(node, this.options.addButtonLabel);
+    });
+    const control = node.querySelector(".add-item > .fkp-button-add-control");
+    const showValidity = (invalid) => control?.classList.toggle("cbi-input-invalid", invalid);
+    node.addEventListener("validation-failure", () => showValidity(true));
+    node.addEventListener("validation-success", () => showValidity(false));
+    showValidity(node.classList.contains("cbi-input-invalid"));
+    return node;
+  },
+  addButtonItem(_dl) {
+    if (typeof this.options.settingsHandler === "function") {
+      this.options.settingsHandler("", null, this, { adding: true });
+    }
+  },
+  handleClick(event) {
+    if (!this.options.disabled && event.target.closest(".add-item > .fkp-button-add-control")) {
+      event.preventDefault();
+      event.stopPropagation();
+      this.addButtonItem(event.currentTarget);
+      return;
+    }
+    return SettingsUIDynamicList.prototype.handleClick.call(this, event);
+  },
+  handleKeydown(event) {
+    if (!this.options.disabled && event.target.closest(
+      ".add-item > .fkp-button-add-control"
+    ) && (event.key === "Enter" || event.key === " ")) {
+      event.preventDefault();
+      event.stopPropagation();
+      this.addButtonItem(event.currentTarget);
+      return;
+    }
+    return ui.DynamicList.prototype.handleKeydown.call(this, event);
+  }
+});
+function validateSettingsList(option2, sectionId, value) {
+  const result = option2.validate(sectionId, value);
+  return result === true && typeof option2.validateItemsOnSave === "function" ? option2.validateItemsOnSave(
+    option2.childType ? option2.childOwner(sectionId) : sectionId,
+    option2.formvalue(sectionId) ?? option2.cfgvalue(sectionId),
+    option2,
+    sectionId
+  ) : result;
+}
+var SettingsDynamicList = form.DynamicList.extend({
+  // ------------------------------------------------ what one entry is called
+  //
+  // A saved entry is a child section id and shows what that section stores under
+  // childValueOption; a draft is its own text, which its dialog may have renamed. A list without
+  // childValueOption shows the section id itself.
+  inputValueForItem(ownerId, value) {
+    if (!this.childType || !this.childValueOption) {
+      return `${value || ""}`.trim();
+    }
+    const inputValue = childItemInputValue(
+      ownerId,
+      value,
+      this.childType,
+      this.childValueOption,
+      this.ownerOption
+    );
+    const staged = childPendingSettingsStore(this, ownerId)[inputValue];
+    const renamed = staged ? staged[this.childValueOption] : null;
+    return renamed ? `${renamed}` : inputValue;
+  },
+  stagedChildSettings(ownerId, value) {
+    const staged = childPendingSettingsStore(this, ownerId)[this.inputValueForItem(ownerId, value)];
+    return staged ? Object.assign({}, staged) : null;
+  },
+  clearStagedChildSettings(ownerId) {
+    clearChildPendingSettings(this, ownerId);
+  },
+  childItemOptions(ownerId) {
+    return {
+      typeName: this.childType,
+      valueOption: this.childValueOption,
+      ownerOption: this.ownerOption,
+      createId: this.createId,
+      defaults: this.childDefaults,
+      stagedSettings: (itemValue) => this.stagedChildSettings(ownerId, itemValue)
+    };
+  },
+  // The typed entry becomes its section at once and the list holds the id, so two entries may
+  // hold the same text.
+  createTypedItem(section_id, inputValue) {
+    const ownerId = this.childOwner(section_id);
+    return createChildItem(ownerId, this.childItemOptions(ownerId), inputValue).value;
+  },
+  // A list whose entry must be well formed first, a subscription address, says so itself.
+  hasItemSettings(ownerId, value) {
+    return this.inputValueForItem(ownerId, value).length > 0;
+  },
+  childOwner(section_id) {
+    return typeof this.childOwnerId === "function" ? `${this.childOwnerId(section_id) || ""}`.trim() : section_id;
+  },
+  parentSection(section_id) {
+    return typeof this.parentSectionId === "function" ? `${this.parentSectionId(section_id) || ""}`.trim() : section_id;
+  },
+  load(section_id) {
+    if (this.childType) {
+      return getChildItemIds(
+        this.childOwner(section_id),
+        this.childType,
+        this.ownerOption
+      );
+    }
+    return form.DynamicList.prototype.load.call(this, section_id);
+  },
+  renderWidget(section_id, _option_index, cfgvalue) {
+    const value = cfgvalue != null ? cfgvalue : this.default;
+    const choices = this.transformChoices();
+    const WidgetClass = this.buttonAdd ? ButtonAddSettingsUIDynamicList : SettingsUIDynamicList;
+    const widget = new WidgetClass(L.toArray(value), choices, {
+      id: this.cbid(section_id),
+      sort: this.keylist,
+      allowduplicates: this.allowduplicates,
+      optional: this.optional || this.rmempty,
+      datatype: this.datatype,
+      placeholder: this.placeholder,
+      validate: (value2) => validateSettingsList(this, section_id, value2),
+      disabled: this.readonly != null ? this.readonly : this.map.readonly,
+      addButtonLabel: typeof this.addButtonLabel === "function" ? this.addButtonLabel(section_id) : this.addButtonLabel,
+      addable: typeof this.addable === "function" ? this.addable(section_id) : true,
+      settingsHandler: (itemValue, _item, widget2, context) => {
+        if (typeof this.renderItemSettingsModal === "function") {
+          const ownerId = this.childOwner(section_id);
+          this.renderItemSettingsModal(
+            ownerId,
+            `${itemValue}`,
+            this,
+            widget2,
+            _item,
+            Object.assign({}, context || {}, {
+              parentSectionId: this.parentSection(section_id),
+              ownerId
+            })
+          );
+        }
+      },
+      itemLabel: (itemValue, text8) => {
+        if (typeof this.renderListItemLabel === "function") {
+          return this.renderListItemLabel(
+            this.childOwner(section_id),
+            `${itemValue}`,
+            text8
+          );
+        }
+        return text8;
+      },
+      hasSettings: (itemValue) => this.hasItemSettings(this.childOwner(section_id), `${itemValue}`),
+      createItem: this.entriesAreSections && !this.buttonAdd ? (inputValue) => this.createTypedItem(section_id, inputValue) : null,
+      hasEquivalentValue: (itemValue, dl) => {
+        const inputValueForItem = (value2) => `${this.inputValueForItem(this.childOwner(section_id), `${value2 || ""}`) || ""}`.trim();
+        const normalized = inputValueForItem(itemValue);
+        return Boolean(
+          normalized && dynamicListItemValues(dl).some(
+            (existingValue) => inputValueForItem(existingValue) === normalized
+          )
+        );
+      }
+    });
+    const node = widget.render();
+    if (typeof this.onListChange === "function") {
+      node.addEventListener("cbi-dynlist-change", () => {
+        this.onListChange(section_id, dynamicListItemValues(node));
+      });
+    }
+    return node;
+  },
+  // Written on every save: an entry added and taken out again leaves the list as loaded, and
+  // only the write deletes its section.
+  parse(section_id) {
+    this.forcewrite = this.entriesAreSections === true;
+    if (this.isActive(section_id) && typeof this.validateItemsOnSave === "function") {
+      const result = this.validateItemsOnSave(
+        this.childType ? this.childOwner(section_id) : section_id,
+        this.formvalue(section_id),
+        this,
+        section_id
+      );
+      if (result !== true) {
+        const title = this.stripTags(this.title).trim() || this.option;
+        return Promise.reject(new TypeError(`${title}: ${result}`));
+      }
+    }
+    return form.DynamicList.prototype.parse.call(this, section_id);
+  },
+  write(section_id, value) {
+    if (this.childType) {
+      const ownerId = this.childOwner(section_id);
+      const { itemIds, resolved } = materializeChildItems(
+        ownerId,
+        this.childItemOptions(ownerId),
+        value
+      );
+      adoptMaterializedChildItems(this, section_id, resolved);
+      cleanupRemovedChildItems(
+        ownerId,
+        this.childType,
+        itemIds,
+        this.ownerOption,
+        this.removeNestedChildItems
+      );
+      if (typeof this.afterMaterializeChildItems === "function") {
+        this.afterMaterializeChildItems(ownerId, itemIds);
+      }
+      uci.unset(FORKOP_UCI_PACKAGE, section_id, this.option);
+      this.clearStagedChildSettings(ownerId);
+      return;
+    }
+    return form.DynamicList.prototype.write.call(this, section_id, value);
+  },
+  remove(section_id) {
+    if (this.childType) {
+      if (this.isActive(section_id)) {
+        cleanupRemovedChildItems(
+          this.childOwner(section_id),
+          this.childType,
+          [],
+          this.ownerOption,
+          this.removeNestedChildItems
+        );
+      }
+      uci.unset(FORKOP_UCI_PACKAGE, section_id, this.option);
+      return;
+    }
+    return form.DynamicList.prototype.remove.call(this, section_id);
+  }
+});
+var ButtonAddSettingsDynamicList = SettingsDynamicList.extend({
+  buttonAdd: true
+});
+
+// src/forkop/tabs/sections/actions.ts
+function getRuleConfiguredAction(section_id) {
+  const action = uci.get(FORKOP_UCI_PACKAGE, section_id, "action");
+  return action ? `${action}` : null;
+}
+function getRuleResolvedAction(section_id) {
+  return getRuleConfiguredAction(section_id) || "connection";
+}
+function getActionOptionLabel(action) {
+  switch (`${action}`) {
+    case "block":
+      return "Block";
+    case "bypass":
+      return "Bypass";
+    case "connection":
+      return "Connection";
+    case "desync":
+      return _("Desync");
+    case "dns":
+      return "DNS";
+    default:
+      return `${action}`;
+  }
+}
+function getRuleActionDisplayValue(section_id) {
+  return getActionOptionLabel(getRuleResolvedAction(section_id));
+}
+function getRuleActionDisplayMarkup(section_id) {
+  const label = escapeHtml(getRuleActionDisplayValue(section_id));
+  const notes = sectionMissingCoreFeatures(section_id).map(
+    (feature) => escapeHtml(missingCoreFeatureNote(feature))
+  );
+  return notes.length ? `${label} (${notes.join("; ")})` : label;
+}
+function populateActionOptionValues(option2, currentAction) {
+  delete option2.keylist;
+  delete option2.vallist;
+  option2.value("connection", getActionOptionLabel("connection"));
+  option2.value("bypass", "Bypass");
+  option2.value("block", "Block");
+  option2.value("dns", "DNS");
+  option2.value("desync", _("Desync"));
+  const stored = `${currentAction || ""}`.trim();
+  if (stored && !option2.keylist.includes(stored)) {
+    option2.value(stored, getActionOptionLabel(stored));
+  }
+}
+
+// src/forkop/tabs/sections/conditions.ts
+function makeDeviceOptionsExclusive(firstOption, secondOption) {
+  let changing = false;
+  const firstWidgets = {};
+  const secondWidgets = {};
+  function removeMatches(section_id, value, otherWidgets) {
+    if (changing) {
+      return;
+    }
+    const selected = new Set(normalizeOptionValues(value));
+    if (!selected.size) {
+      return;
+    }
+    const widget = otherWidgets[section_id];
+    if (!widget) {
+      return;
+    }
+    const current = normalizeOptionValues(widget.getValue());
+    const filtered = current.filter((item) => !selected.has(item));
+    if (stringArraysEqual(current, filtered)) {
+      return;
+    }
+    changing = true;
+    try {
+      widget.setValue(filtered);
+    } finally {
+      changing = false;
+    }
+  }
+  firstOption.onDeviceWidgetReady = function(section_id, widget) {
+    firstWidgets[section_id] = widget;
+  };
+  secondOption.onDeviceWidgetReady = function(section_id, widget) {
+    secondWidgets[section_id] = widget;
+  };
+  firstOption.onDeviceListChange = function(section_id, value) {
+    removeMatches(section_id, value, secondWidgets);
+  };
+  secondOption.onDeviceListChange = function(section_id, value) {
+    removeMatches(section_id, value, firstWidgets);
+  };
+}
+var DOMAIN_CONDITION_PLACEHOLDER = [
+  "example.com",
+  "full:api.example.com",
+  "keyword:google",
+  String.raw`regex:^ads\..*\.com$`
+].join("\n");
+var IP_CONDITION_PLACEHOLDER = [
+  "1.1.1.1",
+  "192.168.1.0/24",
+  "2606:4700::/32"
+].join("\n");
+var DESTINATION_CONDITION_PLACEHOLDER = [
+  DOMAIN_CONDITION_PLACEHOLDER,
+  IP_CONDITION_PLACEHOLDER
+].join("\n");
+var ADDRESS_SHAPE = /^[\d.]+(?:\/.*)?$|^[\da-f]*:[\da-f:.]*(?:\/.*)?$/i;
+function validateDomainCondition(item) {
+  const colonIndex = item.indexOf(":");
+  const prefix = colonIndex > 0 ? item.slice(0, colonIndex) : "";
+  const body = colonIndex > 0 ? item.slice(colonIndex + 1) : item;
+  if (prefix && !["full", "keyword", "regex"].includes(prefix)) {
+    return _("Prefixes: full:, keyword:, regex:");
+  }
+  if (prefix && !body.length) {
+    return _("Nothing after %s").format(`${prefix}:`);
+  }
+  if (prefix === "keyword") {
+    return true;
+  }
+  if (prefix === "regex") {
+    return validateRegex(body);
+  }
+  return body.includes("/") ? message.invalidDomain() : validateDomain(body, true);
+}
+function analyzeConditionText(value, validateItem) {
+  return analyzeTextListValue(value, validateItem, {
+    normalizeDuplicateValue: (item) => `${item}`.toLowerCase()
+  });
+}
+function analyzeDestinationText(value) {
+  return analyzeConditionText(
+    value,
+    (item) => ADDRESS_SHAPE.test(item) ? validateSubnet(item) : validateDomainCondition(item)
+  );
+}
+function analyzeDnsDestinationText(value) {
+  return analyzeConditionText(
+    value,
+    (item) => validateSubnet(item) === true ? _("Domains only") : validateDomainCondition(item)
+  );
+}
+function validatePortCondition(_section_id, value) {
+  const normalized = value ? `${value}`.trim() : "";
+  if (!normalized.length) {
+    return true;
+  }
+  const match = normalized.match(/^(\d+)(?:-(\d+))?$/);
+  if (!match) {
+    return _("Format: 80 or 1000-2000");
+  }
+  const start = Number.parseInt(match[1], 10);
+  const end = match[2] ? Number.parseInt(match[2], 10) : start;
+  if (start < 1 || start > 65535 || end < 1 || end > 65535) {
+    return message.invalidPort();
+  }
+  return start > end ? message.rangeReversed() : true;
+}
+function configureConditionListStorage(o, key) {
+  o.load = function(section_id) {
+    return getConfigListValues(section_id, key);
+  };
+  o.write = function(section_id, value) {
+    writeListOption(section_id, key, value);
+  };
+}
+function addDynamicConditionField(section2, config) {
+  const o = section2.taboption(
+    "conditions",
+    form.DynamicList,
+    config.key,
+    config.label,
+    config.description
+  );
+  o.modalonly = true;
+  if (config.placeholder) {
+    o.placeholder = config.placeholder;
+  }
+  if (config.dynamicValidate) {
+    o.validate = config.dynamicValidate;
+  }
+  configureConditionListStorage(o, config.key);
+  return o;
+}
+function addLocalDeviceSubnetDynamicField(section2, config) {
+  const o = section2.taboption(
+    "conditions",
+    form.DynamicList,
+    config.key,
+    config.label,
+    config.description
+  );
+  o.modalonly = true;
+  o.placeholder = _("Device or IP");
+  o.validate = function(_section_id, value) {
+    if (!value || value.length === 0) {
+      return true;
+    }
+    if (value === SYSTEM_DEVICE_VALUE) {
+      return true;
+    }
+    return validateSubnet(value);
+  };
+  configureConditionListStorage(o, config.key);
+  o.renderWidget = function(section_id, _option_index, cfgvalue) {
+    return createLocalDeviceDynamicListWidget(this, section_id, cfgvalue);
+  };
+  return o;
+}
+function addDestinationField(section2, name, label, placeholder, analyze, description) {
+  const o = section2.taboption(
+    "conditions",
+    form.TextValue,
+    name,
+    label,
+    description
+  );
+  o.ucioption = "destinations";
+  o.retain = true;
+  o.rows = 8;
+  o.wrap = "soft";
+  o.textarea = true;
+  o.modalonly = true;
+  o.placeholder = placeholder;
+  o.validate = function(_section_id, value) {
+    const analysis = analyze(value);
+    return analysis.valid ? true : `${analysis.message}`;
+  };
+  configureTextareaOption(o, analyze);
+  return o;
 }
 
 // src/forkop/tabs/sections/fallback.ts
@@ -35971,6 +36398,30 @@ function createSectionContent(section2) {
   o = section2.taboption(
     "settings",
     ButtonAddSettingsDynamicList,
+    "speedtest",
+    _("SpeedTest"),
+    _("Selects the node with the highest download speed")
+  );
+  o.depends("action", "connection");
+  o.rmempty = true;
+  o.modalonly = true;
+  o.addButtonLabel = _("+ Add SpeedTest");
+  o.childType = "speedtest";
+  o.childValueOption = "name";
+  o.createId = () => nextSectionId("speedtest");
+  o.childDefaults = speedTestChildDefaults();
+  outboundNameSourceOptions.set("speedtest", o);
+  o.renderItemSettingsModal = showSpeedTestSettingsModal;
+  o.validateItemsOnSave = function(section_id, values) {
+    return validateSpeedTestItemsBeforeSave(section_id, values, this);
+  };
+  o.renderListItemLabel = function(section_id, itemId) {
+    return renderChildItemLabel(this, section_id, itemId);
+  };
+  o.onListChange = refreshLiveChoiceWidgets;
+  o = section2.taboption(
+    "settings",
+    ButtonAddSettingsDynamicList,
     "fallback_group",
     _("Fallback"),
     _("Selects the first available node by priority")
@@ -36151,6 +36602,7 @@ function configureSectionSection(sectionRef) {
     cleanupRemovedChildItems(section_id, "subscription_url", []);
     cleanupRemovedChildItems(section_id, "section_interface", []);
     cleanupRemovedChildItems(section_id, "urltest", []);
+    cleanupRemovedChildItems(section_id, "speedtest", []);
     cleanupRemovedChildItems(
       section_id,
       "fallback_group",

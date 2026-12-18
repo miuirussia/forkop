@@ -59,6 +59,15 @@ t.test("an allowlisted request reaches the controller as asked, with the secret 
     t.eq(received()[0].headers.authorization, null, "a controller without a secret gets no header");
 });
 
+t.test("a SpeedTest round can be scheduled through the dashboard transport", () => {
+    config(controller.endpoint);
+    controller.reply({ status: 202, body: "{\"running\":true,\"results\":{}}" });
+    received();
+    let result = call([ "clash_api", "POST", "/proxies/Office%2FDownload/speedtest" ]);
+    t.eq([ result.status, result.reply.status, json(result.reply.body).running ], [ 0, 202, true ]);
+    t.eq(received()[0].line, "POST /proxies/Office%2FDownload/speedtest HTTP/1.0");
+});
+
 t.test("the pages' own requests pass, with their methods and bodies", () => {
     config(controller.endpoint);
     controller.reply({ status: 204 });

@@ -6,7 +6,10 @@ import {
   setClashApiConfigSections,
 } from './clashApi';
 import { isCopyableProxyLink } from '../../../helpers/isCopyableProxyLink';
-import { DEFAULT_LATENCY_TEST_URL } from '../../../constants';
+import {
+  DEFAULT_LATENCY_TEST_URL,
+  DEFAULT_SPEED_TEST_URL,
+} from '../../../constants';
 
 interface IGetDashboardSectionsResponse {
   success: boolean;
@@ -66,6 +69,7 @@ type ChildType =
   | 'section_interface'
   | 'connection_link'
   | 'urltest'
+  | 'speedtest'
   | 'fallback_group'
   | 'fallback_level'
   | 'tunnel'
@@ -139,6 +143,7 @@ function hydrateConfigSections(configSections: Forkop.ConfigSection[]) {
   const subscriptionUrls = childSections(configSections, 'subscription_url');
   const interfaces = childSections(configSections, 'section_interface');
   const urltests = childSections(configSections, 'urltest');
+  const speedtests = childSections(configSections, 'speedtest');
   const fallbackGroups = childSections(configSections, 'fallback_group');
   const fallbackLevels = childSections(configSections, 'fallback_level');
   const tunnels = childSections(configSections, 'tunnel');
@@ -153,6 +158,7 @@ function hydrateConfigSections(configSections: Forkop.ConfigSection[]) {
     const subscriptionUrlItems = ownedChildSections(next, subscriptionUrls);
     const interfaceItems = ownedChildSections(next, interfaces);
     const urltestItems = ownedChildSections(next, urltests);
+    const speedtestItems = ownedChildSections(next, speedtests);
     const fallbackGroupItems = ownedChildSections(next, fallbackGroups);
     const tunnelItems = ownedChildSections(next, tunnels);
     const linkItems = ownedChildSections(next, links).sort(
@@ -203,6 +209,27 @@ function hydrateConfigSections(configSections: Forkop.ConfigSection[]) {
         };
       });
       next.urltest_settings = compactSettingsMap(settings);
+    }
+
+    if (speedtestItems.length) {
+      next.speedtests = speedtestItems.map((item) => item['.name']);
+      next.speedtest_settings = compactSettingsMap(
+        Object.fromEntries(
+          speedtestItems.map((item) => [
+            item['.name'],
+            {
+              display_name: item.name,
+              testing_url: item.testing_url,
+              check_interval: item.check_interval,
+              probe_timeout: item.probe_timeout,
+              max_bytes: item.max_bytes,
+              tolerance: item.tolerance,
+              idle_timeout: item.idle_timeout,
+              interrupt_exist_connections: item.interrupt_exist_connections,
+            },
+          ]),
+        ),
+      );
     }
 
     if (fallbackGroupItems.length) {
@@ -302,6 +329,13 @@ function shouldUseProxyGroup(section: Forkop.ConfigSection) {
 function getSectionProxyConfigType(section: Forkop.ConfigSection) {
   if (hasSubscriptionSources(section)) {
     return 'subscription' as const;
+  }
+
+  if (
+    getListValues(section.speedtests).length &&
+    shouldUseProxyGroup(section)
+  ) {
+    return 'speedtest' as const;
   }
 
   if (isUrlTestEnabled(section) && shouldUseProxyGroup(section)) {
@@ -793,6 +827,66 @@ function buildFallbackInfo({
   };
 }
 
+function buildSpeedTestInfo(
+  code: string,
+  entry: ClashProxyEntry,
+  section: Forkop.ConfigSection,
+  proxyByCode: Map<string, ClashProxyEntry>,
+  subscriptionTags: SubscriptionTagConfig[],
+): Forkop.SpeedTestInfo {
+  const settingsMap = itemSettingsMap(section.speedtest_settings);
+  const settings =
+    Object.values(settingsMap).find(
+      (item) =>
+        getChildTag(section, itemSettingString(item, 'display_name')) === code,
+    ) || {};
+  const outbounds = uniqueCodes(entry.value.all || [])
+    .map((memberCode): Forkop.SpeedTestMember => {
+      const sample = entry.value.speedtest?.results[memberCode];
+      const member = proxyByCode.get(memberCode);
+      return {
+        code: memberCode,
+        ...getOutboundPresentation(
+          memberCode,
+          getDisplayName(section),
+          subscriptionTags,
+        ),
+        type: getOutboundDisplayType(member),
+        latency: member?.value.history?.[0]?.delay || 0,
+        selected: entry.value.now === memberCode,
+        bytesPerSecond: sample?.error ? undefined : sample?.bytes_per_second,
+        measuredAt: sample?.time,
+        speedError: sample?.error,
+      };
+    })
+    .sort(
+      (a, b) =>
+        Number(b.selected) - Number(a.selected) ||
+        (b.bytesPerSecond || 0) - (a.bytesPerSecond || 0),
+    );
+  return {
+    code,
+    displayName: itemSettingString(
+      settings,
+      'display_name',
+      code.slice(code.indexOf('/') + 1),
+    ),
+    url: itemSettingString(settings, 'testing_url', DEFAULT_SPEED_TEST_URL),
+    interval: itemSettingString(settings, 'check_interval', '15m'),
+    timeout: itemSettingString(settings, 'probe_timeout', '10s'),
+    maxBytes: itemSettingNumber(settings, 'max_bytes', 4194304),
+    tolerancePercent: itemSettingNumber(settings, 'tolerance', 20),
+    idleTimeout: itemSettingString(settings, 'idle_timeout', '30m'),
+    interruptExistConnections: itemSettingBoolean(
+      settings,
+      'interrupt_exist_connections',
+      false,
+    ),
+    running: entry.value.speedtest?.running || false,
+    outbounds,
+  };
+}
+
 function buildProxyGroupOutbounds(
   section: Forkop.ConfigSection,
   proxies: ClashProxyEntry[],
@@ -868,7 +962,11 @@ function buildProxyGroupOutbounds(
           subscriptionTags,
         })
       : undefined;
-    const groupInfo = urlTestInfo || fallbackInfo;
+    const speedTestInfo =
+      item.value.type.toLowerCase() === 'speedtest'
+        ? buildSpeedTestInfo(code, item, section, proxyByCode, subscriptionTags)
+        : undefined;
+    const groupInfo = urlTestInfo || fallbackInfo || speedTestInfo;
     const selectedGroupMember = groupInfo?.outbounds.find(
       (member) => member.selected,
     );
@@ -876,9 +974,9 @@ function buildProxyGroupOutbounds(
     return [
       {
         code,
-        displayName,
+        displayName: speedTestInfo?.displayName || displayName,
         subscriptionTag:
-          fallbackConfig || urlTestConfig
+          fallbackConfig || urlTestConfig || speedTestInfo
             ? undefined
             : presentation.subscriptionTag,
         latency:
@@ -890,6 +988,7 @@ function buildProxyGroupOutbounds(
         link,
         canCopyLink,
         urlTestInfo,
+        speedTestInfo,
         fallbackInfo,
       },
     ];

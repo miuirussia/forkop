@@ -81,6 +81,8 @@ t.test("an unset group option means what the dashboard says it means", () => {
 
 // LuCI's forms since 2026-05 (not 25.12) delete a field saved at its default, so UCI holds nothing for it.
 t.test("an option LuCI dropped at its form default generates what the default generates", () => {
+    let speedtest_supported = features.speedtest_supported;
+    features.speedtest_supported = () => true;
     let generated = (data) => {
         fixture.seed({
             section: [ { ".name": "proxy", enabled: "1", action: "connection" } ],
@@ -91,6 +93,10 @@ t.test("an option LuCI dropped at its form default generates what the default ge
     };
     let shapes = {
         settings: (values) => ({ settings: fixture.settings({ list_update_enabled: "1", ...values }) }),
+        speedtest: (values) => ({
+            settings: fixture.settings(),
+            speedtest: [ { ".name": "speed", section: "proxy", name: "Download", server_filter_mode: "all", ...values } ]
+        }),
         urltest: (values) => ({
             settings: fixture.settings(),
             urltest: [ { ".name": "fast", section: "proxy", name: "Fast", server_filter_mode: "all", ...values } ]
@@ -120,6 +126,7 @@ t.test("an option LuCI dropped at its form default generates what the default ge
     let tunnel = (values) => ({ settings: fixture.settings(), tunnel: [
         { ".name": "tailnet", section: "proxy", order: "0", kind: "tailscale", name: "Tailnet", tailscale_auth_key: "tskey-auth-test", ...values } ] });
     t.eq(generated(tunnel({ tailscale_control_url: contract.defaults_dropped_on_save.tunnel.tailscale_control_url })), generated(tunnel({})), "tunnel.tailscale_control_url");
+    features.speedtest_supported = speedtest_supported;
 });
 
 t.test("an unset path of the core's configuration is the page's default", () => {

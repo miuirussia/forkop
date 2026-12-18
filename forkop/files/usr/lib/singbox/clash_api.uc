@@ -60,6 +60,11 @@ function allowed(method, path, body) {
             length(keys(value)) == 4;
     }
 
+    if (method == "POST" && body == "") {
+        let target = segments(path, "/proxies/");
+        if (length(target) == 2 && target[1] == "speedtest") return true;
+    }
+
     if (method == "GET") {
         if (body != "")
             return false;
