@@ -5,6 +5,7 @@ let generator = require("singbox.generator");
 let features = require("singbox.features");
 let validation = require("validation");
 features.speedtest_supported = () => true;
+features.speedtest_concurrency_supported = () => true;
 
 function data(extra) {
     return {
@@ -32,11 +33,13 @@ t.test("SpeedTest is a separate group with Cloudflare defaults", () => {
 
 t.test("SpeedTest filters manual members and provider members with independent settings", () => {
     let input = data({ testing_url: "https://proof.ovh.net/files/10Mb.dat", check_interval: "30m", idle_timeout: "1h",
-        probe_timeout: "20s", max_bytes: "1048576", tolerance: "0", server_filter_mode: "include", include_regex: "^DE" });
+        probe_timeout: "20s", probe_concurrency: "4", max_bytes: "1048576", tolerance: "0", server_filter_mode: "include", include_regex: "^DE" });
     input.subscription_url = [ { ".name": "sub", section: "proxy", url: "https://example.com/sub", tag: "Sub" } ];
     let speed = q.outbound(build(input), "proxy/Download");
     t.eq([ speed.outbounds, speed.providers ], [ [ "proxy/DE" ], [ "proxy/Sub" ] ]);
     t.contains(speed.include, "^DE");
+    t.eq(speed.concurrency, 4);
+    validation.accepts(input);
     t.eq([ speed.url, speed.interval, speed.timeout, speed.max_bytes, speed.tolerance_percent, speed.idle_timeout ],
         [ "https://proof.ovh.net/files/10Mb.dat", "30m", "20s", 1048576, 0, "1h" ]);
 });
@@ -53,12 +56,22 @@ t.test("Fallback may include SpeedTest as one selected node", () => {
 
 t.test("validation rejects invalid limits and a missing core capability", () => {
     for (let options in [ { max_bytes: "16383" }, { max_bytes: "4194305" }, { tolerance: "101" },
+        { probe_concurrency: "0" }, { probe_concurrency: "65" }, { probe_concurrency: "1.5" }, { probe_concurrency: "abc" },
         { check_interval: "29s" }, { probe_timeout: "61s" }, { check_interval: "1h", idle_timeout: "30m" } ])
         t.ok(validation.run(data(options)).error != null, sprintf("%J", options));
     features.speedtest_supported = () => false;
     validation.refuses(data(), "speedtest-v1");
     t.throws(() => build(data()), "speedtest-v1");
     features.speedtest_supported = () => true;
+});
+
+t.test("parallel SpeedTest requires a capable core while sequential tests stay compatible", () => {
+    features.speedtest_concurrency_supported = () => false;
+    validation.accepts(data({ probe_concurrency: "1" }));
+    t.eq(q.outbound(build(data({ probe_concurrency: "1" })), "proxy/Download").concurrency, null);
+    validation.refuses(data({ probe_concurrency: "2" }), "speedtest-concurrency-v1");
+    t.throws(() => build(data({ probe_concurrency: "2" })), "speedtest-concurrency-v1");
+    features.speedtest_concurrency_supported = () => true;
 });
 
 t.done();

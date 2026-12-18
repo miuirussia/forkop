@@ -1144,6 +1144,9 @@ function build_speedtest_outbound(section, item, candidate_tags, candidate_types
     if (!require("singbox.features").speedtest_supported())
         runtime_generate_unsupported("SpeedTest requires sing-box-forkop with speedtest-v1 support. Update the core");
     let id = item.id;
+    let concurrency = int(connections.speedtest_probe_concurrency(section, id), 10);
+    if (concurrency > 1 && !require("singbox.features").speedtest_concurrency_supported())
+        runtime_generate_unsupported("Parallel SpeedTest requires sing-box-forkop with speedtest-concurrency-v1 support. Update the core");
     let outbound = {
         type: "speedtest", tag: item.tag,
         outbounds: speedtest_filtered_outbounds(section, id, candidate_tags, candidate_types),
@@ -1155,6 +1158,8 @@ function build_speedtest_outbound(section, item, candidate_tags, candidate_types
         idle_timeout: connections.speedtest_idle_timeout(section, id),
         interrupt_exist_connections: connections.speedtest_interrupt_exist_connections(section, id)
     };
+    if (concurrency > 1)
+        outbound.concurrency = concurrency;
     let providers = provider_tags(provider_refs);
     if (length(providers)) outbound.providers = providers;
     merge_object(outbound, speedtest_provider_filter(section, id));

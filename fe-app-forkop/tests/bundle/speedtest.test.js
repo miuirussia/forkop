@@ -49,7 +49,7 @@ describe('SpeedTest settings', () => {
       ]),
     );
     expect(url.validate('speed', 'https://my.example/download.bin')).toBe(true);
-    expect(field('probe_concurrency')).toBeUndefined();
+    expect(field('probe_concurrency').default).toBe('1');
     expect(field('expected_status')).toBeUndefined();
   });
 
@@ -60,6 +60,11 @@ describe('SpeedTest settings', () => {
       ['tolerance', ['0', '100'], ['', '-1', '101']],
       ['check_interval', ['30s', '15m'], ['29s', '0s']],
       ['probe_timeout', ['1s', '1m'], ['0s', '61s']],
+      [
+        'probe_concurrency',
+        ['1', '4', '64'],
+        ['', '0', '-1', '65', '1.5', 'abc'],
+      ],
     ]) {
       for (const value of good)
         expect(field(name).validate('speed', value), `${name}=${value}`).toBe(
@@ -71,5 +76,12 @@ describe('SpeedTest settings', () => {
           `${name}=${value}`,
         ).not.toBe(true);
     }
+  });
+
+  it('saves the number of parallel checks', async () => {
+    const { dialog, field } = await speedDialog();
+    field('probe_concurrency').formvalue = () => '4';
+    expect(await dialog.save()).toEqual({ saved: true });
+    expect(harness.uci.get('forkop', 'speed', 'probe_concurrency')).toBe('4');
   });
 });

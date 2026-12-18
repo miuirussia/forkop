@@ -681,6 +681,10 @@ function speedtest_probe_timeout(section, value) {
     return trim(option(speedtest_child(section, value), "probe_timeout", "10s"));
 }
 
+function speedtest_probe_concurrency(section, value) {
+    return trim(option(speedtest_child(section, value), "probe_concurrency", "1"));
+}
+
 function speedtest_tolerance(section, value) {
     return option(speedtest_child(section, value), "tolerance", "20");
 }
@@ -846,6 +850,7 @@ return {
     speedtest_max_bytes,
     speedtest_check_interval,
     speedtest_probe_timeout,
+    speedtest_probe_concurrency,
     speedtest_tolerance,
     speedtest_testing_url,
     speedtest_display_name,

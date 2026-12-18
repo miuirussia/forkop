@@ -101,9 +101,15 @@ t.test("SpeedTest requires the explicit core capability", () => {
     fs.writefile(features.paths.binary, "#!/bin/sh\n# speedtest\n");
     stub.commands([ [ features.paths.binary + " version", { status: 0, stdout: version_text(TINY) + "Capabilities: forkop-desync-v2 speedtest-v1\n" } ] ]);
     t.ok(features.speedtest_supported());
+    t.ok(!features.speedtest_concurrency_supported());
+    fs.writefile(features.paths.binary, "#!/bin/sh\n# parallel speedtest core\n");
+    stub.commands([ [ features.paths.binary + " version", { status: 0, stdout: version_text(TINY) + "Capabilities: speedtest-v1 speedtest-concurrency-v1\n" } ] ]);
+    t.ok(features.speedtest_supported());
+    t.ok(features.speedtest_concurrency_supported());
     fs.writefile(features.paths.binary, "#!/bin/sh\n# older core\n");
     stub.commands([ [ features.paths.binary + " version", { status: 0, stdout: version_text(TINY) } ] ]);
     t.ok(!features.speedtest_supported());
+    t.ok(!features.speedtest_concurrency_supported());
     stub.restore();
 });
 

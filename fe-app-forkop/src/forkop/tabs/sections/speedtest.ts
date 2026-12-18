@@ -47,6 +47,7 @@ function speedTestSettingsKeys() {
     'name',
     'check_interval',
     'probe_timeout',
+    'probe_concurrency',
     'max_bytes',
     'tolerance',
     'testing_url',
@@ -67,6 +68,7 @@ export function speedTestChildDefaults() {
     tolerance: '20',
     testing_url: DEFAULT_SPEED_TEST_URL,
     probe_timeout: '10s',
+    probe_concurrency: '1',
     max_bytes: '4194304',
     idle_timeout: '30m',
     interrupt_exist_connections: '0',
@@ -134,6 +136,24 @@ function addSpeedTestItemOptions(
     return nanoseconds != null && nanoseconds >= 1 && nanoseconds <= 60e9
       ? true
       : _('Use a positive duration up to 1 minute');
+  };
+
+  o = itemSection.option(
+    form.Value,
+    'probe_concurrency',
+    _('Parallel checks'),
+    _(
+      'Maximum simultaneous server downloads. Parallel checks share bandwidth and may affect measured speeds',
+    ),
+  );
+  o.default = '1';
+  o.validate = function (_itemId: string, value: unknown) {
+    const normalized = `${value ?? ''}`.trim();
+    if (!normalized) return message.required();
+    const count = Number(normalized);
+    return /^[0-9]+$/.test(normalized) && count >= 1 && count <= 64
+      ? true
+      : message.wholeNumber(1, 64);
   };
 
   o = itemSection.option(

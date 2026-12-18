@@ -1323,6 +1323,7 @@ function renderSpeedTestInfoModal(info?: Forkop.SpeedTestInfo) {
     [_('Check interval'), info.interval || '15m'],
     [_('Check timeout'), info.timeout || '10s'],
     [_('Download size (bytes)'), `${info.maxBytes || 4194304}`],
+    [_('Parallel checks'), `${info.concurrency || 1}`],
     [
       _('Maximum traffic per round'),
       `${(((info.maxBytes || 4194304) * info.outbounds.length) / 1048576).toFixed(2)} MiB`,

@@ -1218,11 +1218,14 @@ function validate_rule(section, sections, context) {
                 core_common.duration_to_nanoseconds(interval) > core_common.duration_to_nanoseconds(idle))
                 fail_validation(owner + " requires an interval of at least 30s, timeout up to 1m and idle timeout at least the interval");
             for (let field in [ [ connections.speedtest_tolerance(section, id), 0, 100, "Switching threshold" ],
+                [ connections.speedtest_probe_concurrency(section, id), 1, 64, "Parallel checks" ],
                 [ connections.speedtest_max_bytes(section, id), 16384, 4194304, "Download size" ] ]) {
                 let value = as_string(field[0]);
                 if (match(value, /^[0-9]+$/) == null || int(value, 10) < field[1] || int(value, 10) > field[2])
                     fail_validation("Invalid " + field[3] + " of " + owner);
             }
+            if (int(connections.speedtest_probe_concurrency(section, id), 10) > 1 && !features.speedtest_concurrency_supported())
+                fail_validation(owner + " requires sing-box-forkop with speedtest-concurrency-v1 support. Update the core");
             let mode = connections.speedtest_filter_mode(section, id);
             validate_server_filter_mode(mode, owner, false);
             validate_server_filter_regexes(mode, connections.speedtest_include_regex(section, id), connections.speedtest_exclude_regex(section, id), owner);

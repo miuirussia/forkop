@@ -2378,6 +2378,7 @@ function hydrateConfigSections(configSections) {
               testing_url: item.testing_url,
               check_interval: item.check_interval,
               probe_timeout: item.probe_timeout,
+              probe_concurrency: item.probe_concurrency,
               max_bytes: item.max_bytes,
               tolerance: item.tolerance,
               idle_timeout: item.idle_timeout,
@@ -2854,6 +2855,7 @@ function buildSpeedTestInfo(code, entry, section2, proxyByCode, subscriptionTags
     url: itemSettingString(settings, "testing_url", DEFAULT_SPEED_TEST_URL),
     interval: itemSettingString(settings, "check_interval", "15m"),
     timeout: itemSettingString(settings, "probe_timeout", "10s"),
+    concurrency: itemSettingNumber(settings, "probe_concurrency", 1),
     maxBytes: itemSettingNumber(settings, "max_bytes", 4194304),
     tolerancePercent: itemSettingNumber(settings, "tolerance", 20),
     idleTimeout: itemSettingString(settings, "idle_timeout", "30m"),
@@ -14637,6 +14639,7 @@ function renderSpeedTestInfoModal(info) {
     [_("Check interval"), info.interval || "15m"],
     [_("Check timeout"), info.timeout || "10s"],
     [_("Download size (bytes)"), `${info.maxBytes || 4194304}`],
+    [_("Parallel checks"), `${info.concurrency || 1}`],
     [
       _("Maximum traffic per round"),
       `${((info.maxBytes || 4194304) * info.outbounds.length / 1048576).toFixed(2)} MiB`
@@ -28626,6 +28629,7 @@ function speedTestSettingsKeys() {
     "name",
     "check_interval",
     "probe_timeout",
+    "probe_concurrency",
     "max_bytes",
     "tolerance",
     "testing_url",
@@ -28645,6 +28649,7 @@ function speedTestChildDefaults() {
     tolerance: "20",
     testing_url: DEFAULT_SPEED_TEST_URL,
     probe_timeout: "10s",
+    probe_concurrency: "1",
     max_bytes: "4194304",
     idle_timeout: "30m",
     interrupt_exist_connections: "0",
@@ -28696,6 +28701,21 @@ function addSpeedTestItemOptions(itemSection, options = {}) {
   o.validate = function(_itemId, value) {
     const nanoseconds = singBoxDurationNanoseconds(value);
     return nanoseconds != null && nanoseconds >= 1 && nanoseconds <= 6e10 ? true : _("Use a positive duration up to 1 minute");
+  };
+  o = itemSection.option(
+    form.Value,
+    "probe_concurrency",
+    _("Parallel checks"),
+    _(
+      "Maximum simultaneous server downloads. Parallel checks share bandwidth and may affect measured speeds"
+    )
+  );
+  o.default = "1";
+  o.validate = function(_itemId, value) {
+    const normalized = `${value ?? ""}`.trim();
+    if (!normalized) return message.required();
+    const count = Number(normalized);
+    return /^[0-9]+$/.test(normalized) && count >= 1 && count <= 64 ? true : message.wholeNumber(1, 64);
   };
   o = itemSection.option(
     form.Value,

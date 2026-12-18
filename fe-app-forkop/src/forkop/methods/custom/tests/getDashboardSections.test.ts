@@ -198,6 +198,7 @@ describe('getDashboardSections', () => {
       child('speedtest', 'speed', {
         name: 'Download',
         max_bytes: '1048576',
+        probe_concurrency: '4',
         tolerance: '0',
       }),
     ]);
@@ -239,6 +240,7 @@ describe('getDashboardSections', () => {
     expect(group.speedTestInfo).toMatchObject({
       displayName: 'Download',
       maxBytes: 1048576,
+      concurrency: 4,
       tolerancePercent: 0,
       running: true,
       outbounds: [
