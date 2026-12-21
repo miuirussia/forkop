@@ -1226,6 +1226,13 @@ function validate_rule(section, sections, context) {
             }
             if (int(connections.speedtest_probe_concurrency(section, id), 10) > 1 && !features.speedtest_concurrency_supported())
                 fail_validation(owner + " requires sing-box-forkop with speedtest-concurrency-v1 support. Update the core");
+            let total = as_string(connections.speedtest_max_total_bytes(section, id));
+            let total_bytes = int(total, 10);
+            if (match(total, /^[0-9]+$/) == null ||
+                !(total_bytes == 0 || (total_bytes >= 16384 && total_bytes <= 9007199254740991)))
+                fail_validation("Invalid Maximum traffic per round of " + owner);
+            if (total_bytes > 0 && !features.speedtest_traffic_limit_supported())
+                fail_validation(owner + " requires sing-box-forkop with speedtest-traffic-limit-v1 support. Update the core");
             let mode = connections.speedtest_filter_mode(section, id);
             validate_server_filter_mode(mode, owner, false);
             validate_server_filter_regexes(mode, connections.speedtest_include_regex(section, id), connections.speedtest_exclude_regex(section, id), owner);

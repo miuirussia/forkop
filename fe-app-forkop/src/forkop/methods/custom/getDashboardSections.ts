@@ -224,6 +224,7 @@ function hydrateConfigSections(configSections: Forkop.ConfigSection[]) {
               probe_timeout: item.probe_timeout,
               probe_concurrency: item.probe_concurrency,
               max_bytes: item.max_bytes,
+              max_total_bytes: item.max_total_bytes,
               tolerance: item.tolerance,
               idle_timeout: item.idle_timeout,
               interrupt_exist_connections: item.interrupt_exist_connections,
@@ -877,6 +878,7 @@ function buildSpeedTestInfo(
     timeout: itemSettingString(settings, 'probe_timeout', '10s'),
     concurrency: itemSettingNumber(settings, 'probe_concurrency', 1),
     maxBytes: itemSettingNumber(settings, 'max_bytes', 4194304),
+    maxTotalBytes: itemSettingNumber(settings, 'max_total_bytes', 0),
     tolerancePercent: itemSettingNumber(settings, 'tolerance', 20),
     idleTimeout: itemSettingString(settings, 'idle_timeout', '30m'),
     interruptExistConnections: itemSettingBoolean(

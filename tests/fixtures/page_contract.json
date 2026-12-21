@@ -28,6 +28,7 @@
       "check_interval": "15m",
       "idle_timeout": "30m",
       "max_bytes": "4194304",
+      "max_total_bytes": "0",
       "probe_timeout": "10s",
       "probe_concurrency": "1",
       "testing_url": "https://speed.cloudflare.com/__down?bytes=4194304",

@@ -115,6 +115,10 @@ function speedtest_concurrency_supported() {
     return report != null && index(report.capabilities ?? [], "speedtest-concurrency-v1") >= 0;
 }
 
+function speedtest_traffic_limit_supported() {
+    let report = report_of_binary();
+    return report != null && index(report.capabilities ?? [], "speedtest-traffic-limit-v1") >= 0;
+}
 
 // The tags of the installed core, or null when there is no core to ask.
 function tags() {
@@ -383,6 +387,7 @@ function report(present) {
 return {
     speedtest_supported,
     speedtest_concurrency_supported,
+    speedtest_traffic_limit_supported,
     paths, REQUIRED, FEATURES, OUTBOUND_TYPES, INBOUND_TYPES, ENDPOINT_TYPES,
     DESYNC_REQUIRED_VERSION, desync_version_supported, desync_capabilities, desync_capabilities_supported, desync_description,
     parse_tags, tags, version, available, missing_tags, unavailable_reason, core_problem, type_feature, link_features,

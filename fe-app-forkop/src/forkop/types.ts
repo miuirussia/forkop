@@ -177,6 +177,7 @@ export namespace Forkop {
     interval?: string;
     timeout?: string;
     maxBytes?: number;
+    maxTotalBytes?: number;
     concurrency?: number;
     tolerancePercent?: number;
     idleTimeout?: string;
@@ -335,6 +336,7 @@ export namespace Forkop {
     probe_concurrency?: string;
     tolerance?: string;
     max_bytes?: string;
+    max_total_bytes?: string;
     testing_url?: string;
     idle_timeout?: string;
     interrupt_exist_connections?: '0' | '1';

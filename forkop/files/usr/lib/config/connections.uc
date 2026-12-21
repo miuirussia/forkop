@@ -733,6 +733,10 @@ function speedtest_max_bytes(section, value) {
     return option(speedtest_child(section, value), "max_bytes", "4194304");
 }
 
+function speedtest_max_total_bytes(section, value) {
+    return option(speedtest_child(section, value), "max_total_bytes", "0");
+}
+
 function fallback_group_display_name(section, value) {
     return option(fallback_group_child(section, value), "name", as_string(value));
 }
@@ -848,6 +852,7 @@ return {
     urltests,
     speedtests,
     speedtest_max_bytes,
+    speedtest_max_total_bytes,
     speedtest_check_interval,
     speedtest_probe_timeout,
     speedtest_probe_concurrency,

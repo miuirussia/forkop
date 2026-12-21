@@ -1147,6 +1147,9 @@ function build_speedtest_outbound(section, item, candidate_tags, candidate_types
     let concurrency = int(connections.speedtest_probe_concurrency(section, id), 10);
     if (concurrency > 1 && !require("singbox.features").speedtest_concurrency_supported())
         runtime_generate_unsupported("Parallel SpeedTest requires sing-box-forkop with speedtest-concurrency-v1 support. Update the core");
+    let max_total_bytes = int(connections.speedtest_max_total_bytes(section, id), 10);
+    if (max_total_bytes > 0 && !require("singbox.features").speedtest_traffic_limit_supported())
+        runtime_generate_unsupported("SpeedTest traffic limit requires sing-box-forkop with speedtest-traffic-limit-v1 support. Update the core");
     let outbound = {
         type: "speedtest", tag: item.tag,
         outbounds: speedtest_filtered_outbounds(section, id, candidate_tags, candidate_types),
@@ -1160,6 +1163,8 @@ function build_speedtest_outbound(section, item, candidate_tags, candidate_types
     };
     if (concurrency > 1)
         outbound.concurrency = concurrency;
+    if (max_total_bytes > 0)
+        outbound.max_total_bytes = max_total_bytes;
     let providers = provider_tags(provider_refs);
     if (length(providers)) outbound.providers = providers;
     merge_object(outbound, speedtest_provider_filter(section, id));

@@ -2380,6 +2380,7 @@ function hydrateConfigSections(configSections) {
               probe_timeout: item.probe_timeout,
               probe_concurrency: item.probe_concurrency,
               max_bytes: item.max_bytes,
+              max_total_bytes: item.max_total_bytes,
               tolerance: item.tolerance,
               idle_timeout: item.idle_timeout,
               interrupt_exist_connections: item.interrupt_exist_connections
@@ -2857,6 +2858,7 @@ function buildSpeedTestInfo(code, entry, section2, proxyByCode, subscriptionTags
     timeout: itemSettingString(settings, "probe_timeout", "10s"),
     concurrency: itemSettingNumber(settings, "probe_concurrency", 1),
     maxBytes: itemSettingNumber(settings, "max_bytes", 4194304),
+    maxTotalBytes: itemSettingNumber(settings, "max_total_bytes", 0),
     tolerancePercent: itemSettingNumber(settings, "tolerance", 20),
     idleTimeout: itemSettingString(settings, "idle_timeout", "30m"),
     interruptExistConnections: itemSettingBoolean(
@@ -14642,7 +14644,10 @@ function renderSpeedTestInfoModal(info) {
     [_("Parallel checks"), `${info.concurrency || 1}`],
     [
       _("Maximum traffic per round"),
-      `${((info.maxBytes || 4194304) * info.outbounds.length / 1048576).toFixed(2)} MiB`
+      `${(Math.min(
+        (info.maxBytes || 4194304) * info.outbounds.length,
+        info.maxTotalBytes || Infinity
+      ) / 1048576).toFixed(2)} MiB`
     ],
     [_("Speed difference (%)"), `${info.tolerancePercent ?? 20}%`],
     [_("Idle timeout"), info.idleTimeout || "30m"],
@@ -28631,6 +28636,7 @@ function speedTestSettingsKeys() {
     "probe_timeout",
     "probe_concurrency",
     "max_bytes",
+    "max_total_bytes",
     "tolerance",
     "testing_url",
     "idle_timeout",
@@ -28651,6 +28657,7 @@ function speedTestChildDefaults() {
     probe_timeout: "10s",
     probe_concurrency: "1",
     max_bytes: "4194304",
+    max_total_bytes: "0",
     idle_timeout: "30m",
     interrupt_exist_connections: "0",
     server_filter_mode: "all"
@@ -28721,9 +28728,7 @@ function addSpeedTestItemOptions(itemSection, options = {}) {
     form.Value,
     "max_bytes",
     _("Download size (bytes)"),
-    _(
-      "Maximum bytes per server per round. Total traffic is this limit multiplied by the number of servers"
-    )
+    _("Maximum bytes downloaded through one server per round")
   );
   o.default = "4194304";
   o.value("262144", "256 KiB");
@@ -28734,6 +28739,26 @@ function addSpeedTestItemOptions(itemSection, options = {}) {
     if (!normalized) return message.required();
     const count = Number(normalized);
     return /^[0-9]+$/.test(normalized) && count >= 16384 && count <= 4194304 ? true : message.wholeNumber(16384, 4194304);
+  };
+  o = itemSection.option(
+    form.Value,
+    "max_total_bytes",
+    _("Maximum traffic per round (bytes)"),
+    _(
+      "Total download budget shared equally between servers, excluding protocol overhead. 0 disables the additional limit. If the budget cannot cover 16 KiB per server, servers are checked in rotating batches"
+    )
+  );
+  o.default = "0";
+  o.value("0", _("Unlimited"));
+  o.value("4194304", "4 MiB");
+  o.value("16777216", "16 MiB");
+  o.value("67108864", "64 MiB");
+  o.validate = function(_itemId, value) {
+    const normalized = `${value ?? ""}`.trim();
+    if (!normalized) return message.required();
+    const count = Number(normalized);
+    const valid = /^[0-9]+$/.test(normalized) && Number.isSafeInteger(count) && (count === 0 || count >= 16384);
+    return valid ? true : _("Use 0 or a whole number of bytes of at least 16384");
   };
   o = itemSection.option(
     form.Value,

@@ -102,14 +102,20 @@ t.test("SpeedTest requires the explicit core capability", () => {
     stub.commands([ [ features.paths.binary + " version", { status: 0, stdout: version_text(TINY) + "Capabilities: forkop-desync-v2 speedtest-v1\n" } ] ]);
     t.ok(features.speedtest_supported());
     t.ok(!features.speedtest_concurrency_supported());
+    t.ok(!features.speedtest_traffic_limit_supported());
     fs.writefile(features.paths.binary, "#!/bin/sh\n# parallel speedtest core\n");
     stub.commands([ [ features.paths.binary + " version", { status: 0, stdout: version_text(TINY) + "Capabilities: speedtest-v1 speedtest-concurrency-v1\n" } ] ]);
     t.ok(features.speedtest_supported());
     t.ok(features.speedtest_concurrency_supported());
+    t.ok(!features.speedtest_traffic_limit_supported());
+    fs.writefile(features.paths.binary, "#!/bin/sh\n# traffic limited speedtest core\n");
+    stub.commands([ [ features.paths.binary + " version", { status: 0, stdout: version_text(TINY) + "Capabilities: speedtest-v1 speedtest-concurrency-v1 speedtest-traffic-limit-v1\n" } ] ]);
+    t.ok(features.speedtest_traffic_limit_supported());
     fs.writefile(features.paths.binary, "#!/bin/sh\n# older core\n");
     stub.commands([ [ features.paths.binary + " version", { status: 0, stdout: version_text(TINY) } ] ]);
     t.ok(!features.speedtest_supported());
     t.ok(!features.speedtest_concurrency_supported());
+    t.ok(!features.speedtest_traffic_limit_supported());
     stub.restore();
 });
 

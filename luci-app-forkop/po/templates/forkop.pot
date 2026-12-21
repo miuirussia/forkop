@@ -7,8 +7,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: FORKOP\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-18 20:28+0300\n"
-"PO-Revision-Date: 2026-12-18 20:28+0300\n"
+"POT-Creation-Date: 2026-12-21 17:38+0300\n"
+"PO-Revision-Date: 2026-12-21 17:38+0300\n"
 "Last-Translator: Kirill Kuznetsov <kdevlab@yandex.ru>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "Language: \n"
@@ -2945,7 +2945,7 @@ msgid "Maximum attempts"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/speedtest.ts
-msgid "Maximum bytes per server per round. Total traffic is this limit multiplied by the number of servers"
+msgid "Maximum bytes downloaded through one server per round"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/program.ts
@@ -2971,6 +2971,10 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/dashboard/initController.ts
 msgid "Maximum traffic per round"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/speedtest.ts
+msgid "Maximum traffic per round (bytes)"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/dashboard/initController.ts
@@ -5385,6 +5389,10 @@ msgstr ""
 msgid "Torrents directly"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/speedtest.ts
+msgid "Total download budget shared equally between servers, excluding protocol overhead. 0 disables the additional limit. If the budget cannot cover 16 KiB per server, servers are checked in rotating batches"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
 msgid "Total time limit (seconds)"
 msgstr ""
@@ -5568,6 +5576,10 @@ msgstr ""
 msgid "Unknown token mode %s"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/speedtest.ts
+msgid "Unlimited"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/components/configFile.ts
 msgid "Unsaved changes to Forkop made earlier are replaced."
 msgstr ""
@@ -5693,6 +5705,10 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/urltest.ts
 msgid "URLTest: %s"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/speedtest.ts
+msgid "Use 0 or a whole number of bytes of at least 16384"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/speedtest.ts

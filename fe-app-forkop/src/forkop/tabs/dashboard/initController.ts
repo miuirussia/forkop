@@ -1326,7 +1326,12 @@ function renderSpeedTestInfoModal(info?: Forkop.SpeedTestInfo) {
     [_('Parallel checks'), `${info.concurrency || 1}`],
     [
       _('Maximum traffic per round'),
-      `${(((info.maxBytes || 4194304) * info.outbounds.length) / 1048576).toFixed(2)} MiB`,
+      `${(
+        Math.min(
+          (info.maxBytes || 4194304) * info.outbounds.length,
+          info.maxTotalBytes || Infinity,
+        ) / 1048576
+      ).toFixed(2)} MiB`,
     ],
     [_('Speed difference (%)'), `${info.tolerancePercent ?? 20}%`],
     [_('Idle timeout'), info.idleTimeout || '30m'],

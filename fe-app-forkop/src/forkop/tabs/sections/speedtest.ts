@@ -49,6 +49,7 @@ function speedTestSettingsKeys() {
     'probe_timeout',
     'probe_concurrency',
     'max_bytes',
+    'max_total_bytes',
     'tolerance',
     'testing_url',
     'idle_timeout',
@@ -70,6 +71,7 @@ export function speedTestChildDefaults() {
     probe_timeout: '10s',
     probe_concurrency: '1',
     max_bytes: '4194304',
+    max_total_bytes: '0',
     idle_timeout: '30m',
     interrupt_exist_connections: '0',
     server_filter_mode: 'all',
@@ -160,9 +162,7 @@ function addSpeedTestItemOptions(
     form.Value,
     'max_bytes',
     _('Download size (bytes)'),
-    _(
-      'Maximum bytes per server per round. Total traffic is this limit multiplied by the number of servers',
-    ),
+    _('Maximum bytes downloaded through one server per round'),
   );
   o.default = '4194304';
   o.value('262144', '256 KiB');
@@ -175,6 +175,32 @@ function addSpeedTestItemOptions(
     return /^[0-9]+$/.test(normalized) && count >= 16384 && count <= 4194304
       ? true
       : message.wholeNumber(16384, 4194304);
+  };
+
+  o = itemSection.option(
+    form.Value,
+    'max_total_bytes',
+    _('Maximum traffic per round (bytes)'),
+    _(
+      'Total download budget shared equally between servers, excluding protocol overhead. 0 disables the additional limit. If the budget cannot cover 16 KiB per server, servers are checked in rotating batches',
+    ),
+  );
+  o.default = '0';
+  o.value('0', _('Unlimited'));
+  o.value('4194304', '4 MiB');
+  o.value('16777216', '16 MiB');
+  o.value('67108864', '64 MiB');
+  o.validate = function (_itemId: string, value: unknown) {
+    const normalized = `${value ?? ''}`.trim();
+    if (!normalized) return message.required();
+    const count = Number(normalized);
+    const valid =
+      /^[0-9]+$/.test(normalized) &&
+      Number.isSafeInteger(count) &&
+      (count === 0 || count >= 16384);
+    return valid
+      ? true
+      : _('Use 0 or a whole number of bytes of at least 16384');
   };
 
   o = itemSection.option(

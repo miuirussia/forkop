@@ -6,6 +6,7 @@ let features = require("singbox.features");
 let validation = require("validation");
 features.speedtest_supported = () => true;
 features.speedtest_concurrency_supported = () => true;
+features.speedtest_traffic_limit_supported = () => true;
 
 function data(extra) {
     return {
@@ -27,7 +28,7 @@ t.test("SpeedTest is a separate group with Cloudflare defaults", () => {
     t.eq([ speed.type, speed.url, speed.interval, speed.timeout, speed.max_bytes, speed.tolerance_percent, speed.idle_timeout ],
         [ "speedtest", "https://speed.cloudflare.com/__down?bytes=4194304", "15m", "10s", 4194304, 20, "30m" ]);
     t.eq(speed.outbounds, [ "proxy/DE", "proxy/NL" ]);
-    t.eq([ speed.tolerance, speed.expected_status, speed.concurrency ], [ null, null, null ]);
+    t.eq([ speed.tolerance, speed.expected_status, speed.concurrency, speed.max_total_bytes ], [ null, null, null, null ]);
     t.eq(q.outbound(config, "proxy").default, speed.tag);
 });
 
@@ -57,12 +58,19 @@ t.test("Fallback may include SpeedTest as one selected node", () => {
 t.test("validation rejects invalid limits and a missing core capability", () => {
     for (let options in [ { max_bytes: "16383" }, { max_bytes: "4194305" }, { tolerance: "101" },
         { probe_concurrency: "0" }, { probe_concurrency: "65" }, { probe_concurrency: "1.5" }, { probe_concurrency: "abc" },
+        { max_total_bytes: "-1" }, { max_total_bytes: "16383" }, { max_total_bytes: "1.5" },
+        { max_total_bytes: "abc" }, { max_total_bytes: "9007199254740992" },
         { check_interval: "29s" }, { probe_timeout: "61s" }, { check_interval: "1h", idle_timeout: "30m" } ])
         t.ok(validation.run(data(options)).error != null, sprintf("%J", options));
     features.speedtest_supported = () => false;
     validation.refuses(data(), "speedtest-v1");
     t.throws(() => build(data()), "speedtest-v1");
     features.speedtest_supported = () => true;
+});
+
+t.test("validation rejects round traffic limits that overflow integer parsing", () => {
+    for (let limit in [ "18446744073709551616", "99999999999999999999999999999999999999999999" ])
+        validation.refuses(data({ max_total_bytes: limit }), "Invalid Maximum traffic per round");
 });
 
 t.test("parallel SpeedTest requires a capable core while sequential tests stay compatible", () => {
@@ -72,6 +80,19 @@ t.test("parallel SpeedTest requires a capable core while sequential tests stay c
     validation.refuses(data({ probe_concurrency: "2" }), "speedtest-concurrency-v1");
     t.throws(() => build(data({ probe_concurrency: "2" })), "speedtest-concurrency-v1");
     features.speedtest_concurrency_supported = () => true;
+});
+
+t.test("SpeedTest round traffic limit requires a capable core only when enabled", () => {
+    for (let limit in [ "16384", "16777216", "9007199254740991" ]) {
+        validation.accepts(data({ max_total_bytes: limit }));
+        t.eq(q.outbound(build(data({ max_total_bytes: limit })), "proxy/Download").max_total_bytes, int(limit, 10));
+    }
+    features.speedtest_traffic_limit_supported = () => false;
+    validation.accepts(data({ max_total_bytes: "0" }));
+    t.eq(q.outbound(build(data({ max_total_bytes: "0" })), "proxy/Download").max_total_bytes, null);
+    validation.refuses(data({ max_total_bytes: "16777216" }), "speedtest-traffic-limit-v1");
+    t.throws(() => build(data({ max_total_bytes: "16777216" })), "speedtest-traffic-limit-v1");
+    features.speedtest_traffic_limit_supported = () => true;
 });
 
 t.done();

@@ -30,7 +30,7 @@ async function speedDialog() {
   const dialog = await harness.openDialog(option, 'main', 'speed');
   const field = (name) =>
     dialog.map.children[0].children.find((item) => item.option === name);
-  return { dialog, field };
+  return { dialog, field, option };
 }
 
 describe('SpeedTest settings', () => {
@@ -57,6 +57,11 @@ describe('SpeedTest settings', () => {
     const { field } = await speedDialog();
     for (const [name, good, bad] of [
       ['max_bytes', ['16384', '4194304'], ['', '16383', '4194305', '1.5']],
+      [
+        'max_total_bytes',
+        ['0', '16384', '67108864', '9007199254740991'],
+        ['', '-1', '16383', '1.5', 'abc', '9007199254740992'],
+      ],
       ['tolerance', ['0', '100'], ['', '-1', '101']],
       ['check_interval', ['30s', '15m'], ['29s', '0s']],
       ['probe_timeout', ['1s', '1m'], ['0s', '61s']],
@@ -83,5 +88,19 @@ describe('SpeedTest settings', () => {
     field('probe_concurrency').formvalue = () => '4';
     expect(await dialog.save()).toEqual({ saved: true });
     expect(harness.uci.get('forkop', 'speed', 'probe_concurrency')).toBe('4');
+  });
+
+  it('saves and reloads the traffic limit per round', async () => {
+    const { dialog, field, option } = await speedDialog();
+    expect(field('max_total_bytes').default).toBe('0');
+    field('max_total_bytes').formvalue = () => '16777216';
+    expect(await dialog.save()).toEqual({ saved: true });
+    expect(harness.uci.get('forkop', 'speed', 'max_total_bytes')).toBe(
+      '16777216',
+    );
+    const reopened = await harness.openDialog(option, 'main', 'speed');
+    expect(
+      reopened.map.data.get(reopened.map.config, 'settings', 'max_total_bytes'),
+    ).toBe('16777216');
   });
 });

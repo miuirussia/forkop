@@ -7,8 +7,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: FORKOP\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-18 20:28+0300\n"
-"PO-Revision-Date: 2026-12-18 20:28+0300\n"
+"POT-Creation-Date: 2026-12-21 17:38+0300\n"
+"PO-Revision-Date: 2026-12-21 17:38+0300\n"
 "Last-Translator: Kirill Kuznetsov\n"
 "Language-Team: none\n"
 "Language: ru\n"
@@ -2105,8 +2105,8 @@ msgstr "Макс. скорость к клиенту, Мбит/с"
 msgid "Maximum attempts"
 msgstr "Максимум попыток"
 
-msgid "Maximum bytes per server per round. Total traffic is this limit multiplied by the number of servers"
-msgstr "Максимум байт на сервер за прогон. Общий объём — этот лимит, умноженный на число серверов"
+msgid "Maximum bytes downloaded through one server per round"
+msgstr "Максимальное число байт, загружаемых через один сервер за прогон"
 
 msgid "Maximum padding (bytes)"
 msgstr "Максимальное заполнение (байт)"
@@ -2125,6 +2125,9 @@ msgstr "Максимальное время ожидания ответа DNS"
 
 msgid "Maximum traffic per round"
 msgstr "Максимальный трафик за прогон"
+
+msgid "Maximum traffic per round (bytes)"
+msgstr "Максимальный трафик за прогон (байт)"
 
 msgid "Mbps"
 msgstr "Мбит/с"
@@ -3863,6 +3866,9 @@ msgstr "Допуск"
 msgid "Torrents directly"
 msgstr "Торренты напрямую"
 
+msgid "Total download budget shared equally between servers, excluding protocol overhead. 0 disables the additional limit. If the budget cannot cover 16 KiB per server, servers are checked in rotating batches"
+msgstr "Общий объём загрузки делится поровну между серверами, без учёта служебного трафика. 0 отключает дополнительный лимит. Если объёма не хватает на 16 КиБ каждому серверу, серверы проверяются по очереди в следующих прогонах"
+
 msgid "Total time limit (seconds)"
 msgstr "Общее ограничение времени (секунды)"
 
@@ -3992,6 +3998,9 @@ msgstr "Неизвестный параметр %s"
 msgid "Unknown token mode %s"
 msgstr "Неизвестный режим токена %s"
 
+msgid "Unlimited"
+msgstr "Без ограничений"
+
 msgid "Unsaved changes to Forkop made earlier are replaced."
 msgstr "Непринятые изменения Forkop, сделанные раньше, будут заменены."
 
@@ -4081,6 +4090,9 @@ msgstr "Настройки URLTest"
 
 msgid "URLTest: %s"
 msgstr "URLTest: %s"
+
+msgid "Use 0 or a whole number of bytes of at least 16384"
+msgstr "Укажите 0 или целое число байт не менее 16384"
 
 msgid "Use a positive duration up to 1 minute"
 msgstr "Укажите положительное время до 1 минуты"
