@@ -2,8 +2,11 @@ let t = require("t");
 let d = require("config.desync");
 let fs = require("fs"), repo = require("repo"), stub = require("stub");
 let caps = json(fs.readfile(repo.path("tests/fixtures/desync_capabilities.json")));
+let features = require("singbox.features");
 let contract = json(fs.readfile(repo.path("tests/fixtures/desync_extensions.json")));
 t.test("recorded extensions retain portable fields through UCI and interchange", () => {
+    let core_capabilities = features.desync_capabilities;
+    features.desync_capabilities = () => caps;
     for (let options in contract.accepted) {
         t.eq(d.validate(options, false, caps), options);
         t.eq(d.options({ desync_options: sprintf("%J", options) }, caps), { preset: "auto", ...options });
@@ -11,6 +14,7 @@ t.test("recorded extensions retain portable fields through UCI and interchange",
         t.eq(d.import_strategy(d.export_strategy(options)), options);
         stub.restore();
     }
+    features.desync_capabilities = core_capabilities;
 });
 t.test("new fields and nested keys use an additive core schema", () => {
     let schema = { ...caps.schema, properties: { ...caps.schema.properties, future: {

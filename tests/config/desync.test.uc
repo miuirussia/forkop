@@ -8,6 +8,8 @@ function section(options) { return { ".name": "dpi", action: "desync", desync_op
 
 let fs = require("fs"), repo = require("repo"), stub = require("stub");
 let caps = json(fs.readfile(repo.path("tests/fixtures/desync_capabilities.json")));
+let features = require("singbox.features");
+let core_capabilities = features.desync_capabilities;
 t.test("the live schema rejects unknown strategy/socket fields and invalid portable types", () => {
     for (let options in [ { unknown: true }, { routing_mark: 1 }, { ttl: "3" }, { repeats: 17 }, { adaptive: { max_attempts: 9 } } ])
         t.contains(t.throws(() => d.validate(options, false, caps)).message, "Desync:");
@@ -15,18 +17,22 @@ t.test("the live schema rejects unknown strategy/socket fields and invalid porta
     t.eq(d.options({}, caps), { preset: "auto" });
 });
 t.test("strategy parsing is delegated to the installed core before explicit overrides", () => {
+    features.desync_capabilities = () => caps;
     let text = "mode=fake_split ttl=4 auto_tune=true seqovl=1";
     stub.commands([[ (argv) => argv[1] == "desync" && argv[2] == "import" && argv[3] == text,
         { stdout: '{"mode":"fake_split","ttl":4,"auto_tune":true,"seqovl":1}' } ]]);
     t.eq(d.options({ desync_options: sprintf("%J", { strategy: text, ttl: 8, auto_tune: false, seqovl: 0 }) }, caps),
         { preset: "auto", mode: "fake_split", ttl: 8, auto_tune: false, seqovl: 0 });
     t.contains(stub.command_lines()[0], "desync import");
+    features.desync_capabilities = core_capabilities;
     stub.restore();
 });
 t.test("semantic and parser failures preserve the installed core's reason", () => {
+    features.desync_capabilities = () => caps;
     stub.commands([[ (argv) => argv[1] == "desync", { status: 1, stdout: "new engine constraint" } ]]);
     t.contains(t.throws(() => d.check_core({ mode: "split" })).message, "new engine constraint");
     t.contains(t.throws(() => d.import_strategy("new_option=bad" )).message, "new engine constraint");
+    features.desync_capabilities = core_capabilities;
     stub.restore();
 });
 
