@@ -944,6 +944,13 @@ function validate_tunnel_values(section) {
                 !valid_wireguard_key(peer.pre_shared_key))
                 fail_validation(owner + " has an invalid WireGuard pre-shared key. Use standard base64-encoded 32-byte values");
 
+            if (peer.relay_key != null &&
+                (type(peer.relay_key) != "string" || (peer.relay_key != "" && !valid_wireguard_key(peer.relay_key))))
+                fail_validation(owner + " has an invalid WireGuard relay key. Use standard base64-encoded 32-byte values");
+            if (peer.relay_path != null &&
+                (type(peer.relay_path) != "string" || match(peer.relay_path, /^([0-9a-fA-F]{2}){0,64}$/) == null))
+                fail_validation(owner + " has an invalid WireGuard relay path. Use up to 64 bytes in hexadecimal");
+
             if (peer.persistent_keepalive_interval != null &&
                 !valid_amnezia_range(peer.persistent_keepalive_interval))
                 fail_validation(owner + " has an invalid WireGuard persistent keepalive interval. Use values from 0 to 4294967295 with the start no greater than the end");

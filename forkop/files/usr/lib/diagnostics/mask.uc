@@ -98,6 +98,8 @@ function forkop_config_line(line) {
     line = mask_after_token_space(line, "option warp_profile_private_key");
     line = mask_after_token_space(line, "option warp_profile_license_key");
     line = mask_after_token_space(line, "option pre_shared_key");
+    line = mask_after_token_space(line, "option relay_key");
+    line = mask_after_token_space(line, "option relay_path");
     line = mask_after_token_space(line, "option amnezia_header_protection_key");
     line = mask_after_token_space(line, "option wireguard_private_key");
     line = mask_after_token_space(line, "option wireguard_public_key");
@@ -218,6 +220,8 @@ const SING_BOX_MASKED_KEYS = {
     port: true,
     allowed_ips: true,
     pre_shared_key: true,
+    relay_key: true,
+    relay_path: true,
     header_protection_key: true,
     reserved: true,
     id: true,

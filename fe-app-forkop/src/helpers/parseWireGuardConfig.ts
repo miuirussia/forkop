@@ -9,6 +9,7 @@ import {
   validateAmneziaSet,
   validateAmneziaValue,
   validateWireGuardKey,
+  validateWireGuardRelayPath,
 } from './wireguard';
 
 type NativeWireGuardEndpoint = {
@@ -22,6 +23,8 @@ type NativeWireGuardEndpoint = {
     port: number;
     public_key: string;
     pre_shared_key?: string;
+    relay_key?: string;
+    relay_path?: string;
     allowed_ips: string[];
     persistent_keepalive_interval?: number | string;
   }>;
@@ -86,6 +89,8 @@ const CANONICAL_FIELDS: Record<string, string> = Object.fromEntries(
 const PEER_FIELDS = [
   'publickey',
   'presharedkey',
+  'relaykey',
+  'relaypath',
   'allowedips',
   'persistentkeepalive',
   'endpoint',
@@ -348,6 +353,14 @@ function buildEndpoint(source: WireGuardSource): WireGuardConfigResult {
     const preSharedKey = firstValue(values, 'presharedkey');
     if (preSharedKey && !validateWireGuardKey(preSharedKey))
       return { valid: false, message: _('Invalid %s').format('PresharedKey') };
+    const relayKey = firstValue(values, 'relaykey');
+    if (relayKey && !validateWireGuardKey(relayKey))
+      return { valid: false, message: _('Invalid %s').format('RelayKey') };
+    const relayPath = firstValue(values, 'relaypath');
+    if (relayPath && !validateWireGuardRelayPath(relayPath))
+      return { valid: false, message: _('Invalid %s').format('RelayPath') };
+    if (relayKey) peer.relay_key = relayKey;
+    if (relayPath) peer.relay_path = relayPath;
     const allowedIps = normalizePrefixes(splitValues(values.allowedips));
     if (!allowedIps || allowedIps.length === 0)
       return {

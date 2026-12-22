@@ -56,6 +56,27 @@ t.test("one AmneziaWG server in two sections stays an endpoint of each", () => {
     }
 });
 
+t.test("relay settings survive generation and distinguish shared endpoints", () => {
+    let data = one_server_in_two_sections((data) => {
+        for (let peer in data.tunnel_peer) {
+            peer.relay_key = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=";
+            peer.relay_path = "aB010203";
+        }
+    });
+    let config = build(data);
+    for (let tag in [ "Proxy/awg", "Test/awg" ]) {
+        let peer = q.endpoint(config, tag).peers[0];
+        t.eq(peer.relay_key, data.tunnel_peer[0].relay_key);
+        t.eq(peer.relay_path, "aB010203");
+    }
+    for (let key in [ "relay_key", "relay_path" ]) {
+        let saved = data.tunnel_peer[1][key];
+        data.tunnel_peer[1][key] = key == "relay_key" ? "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=" : "0102";
+        t.contains(refused(data), "different peers");
+        data.tunnel_peer[1][key] = saved;
+    }
+});
+
 t.test("native WireGuard modes set endpoint flags and share an interface where needed", () => {
     for (let mode, expected in {
         userspace: [ false, null, null ],

@@ -361,9 +361,11 @@ function tunnel_endpoint(tunnel) {
             public_key: trim(as_string(option(peer, "public_key", ""))),
             allowed_ips: list_value(peer, "allowed_ips")
         };
-        let pre_shared_key = trim(as_string(option(peer, "pre_shared_key", "")));
-        if (pre_shared_key != "")
-            item.pre_shared_key = pre_shared_key;
+        for (let key in [ "pre_shared_key", "relay_key", "relay_path" ]) {
+            let value = trim(as_string(option(peer, key, "")));
+            if (value != "")
+                item[key] = value;
+        }
         let keepalive = trim(as_string(option(peer, "persistent_keepalive_interval", "")));
         if (keepalive != "")
             item.persistent_keepalive_interval = index(keepalive, "-") >= 0 ? keepalive : int(keepalive, 10);

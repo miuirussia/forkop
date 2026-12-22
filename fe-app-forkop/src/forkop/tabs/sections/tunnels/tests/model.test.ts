@@ -1,5 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { ONE_SIDED_AMNEZIA_KEYS } from '../../../../../helpers/wireguard';
+import {
+  AMNEZIA_KEYS,
+  ONE_SIDED_AMNEZIA_KEYS,
+} from '../../../../../helpers/wireguard';
+import { parseWireGuardConfig } from '../../../../../helpers/parseWireGuardConfig';
 
 let model: typeof import('../model');
 beforeAll(async () => {
@@ -8,6 +12,74 @@ beforeAll(async () => {
   model = await import('../model');
 });
 afterAll(() => vi.unstubAllGlobals());
+
+it('preserves imported relay settings through saving and reopening a peer', () => {
+  const key = 'AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=';
+  const imported = parseWireGuardConfig(`[Interface]
+PrivateKey = ${key}
+Address = 10.0.0.2/32
+[Peer]
+PublicKey = ${key}
+Endpoint = vpn.example.com:51820
+AllowedIPs = 0.0.0.0/0
+RelayKey = ${key}
+RelayPath = 0102AB`);
+  expect(imported.valid).toBe(true);
+  if (!imported.valid) return;
+
+  const stored: Record<string, Record<string, unknown>> = {};
+  vi.stubGlobal('uci', {
+    get: (_config: string, id: string, field?: string) =>
+      field ? stored[id]?.[field] : stored[id],
+    set: (_config: string, id: string, field: string, value: unknown) => {
+      stored[id][field] = value;
+    },
+    add: (_config: string, type: string, id: string) => {
+      stored[id] = { '.name': id, '.type': type };
+      return id;
+    },
+    sections: (_config: string, type: string) =>
+      Object.values(stored).filter((item) => item['.type'] === type),
+  });
+  const data: Record<string, unknown> = {};
+  const field = (option: string) => ({ option }) as CBIOption;
+  const fields = {
+    tunnelId: 'relay',
+    type: field('type'),
+    amneziaEnabled: field('amnezia_enabled'),
+    address: field('address'),
+    privateKey: field('private_key'),
+    listenPort: field('listen_port'),
+    mtu: field('mtu'),
+    peers: field('peers'),
+    amnezia: Object.fromEntries(
+      AMNEZIA_KEYS.map((key) => [key, field(`amnezia_${key}`)]),
+    ),
+  };
+  const map = {
+    config: 'tunnel',
+    data: {
+      set: (
+        _config: string,
+        _section: string,
+        option: string,
+        value: unknown,
+      ) => {
+        data[option] = value;
+      },
+    },
+    checkDepends: () => undefined,
+  } as unknown as CBIMap;
+  model.applyImportedTunnelEndpoint(map, fields, imported.endpoint);
+  const ids = data.peers as string[];
+  expect(model.tunnelPeerForValue('relay', ids[0], fields.peers)).toEqual(
+    imported.endpoint.peers[0],
+  );
+  model.materializeTunnelPeers('relay', ids, fields.peers);
+  expect(model.tunnelPeerForValue('relay', ids[0], fields.peers)).toEqual(
+    imported.endpoint.peers[0],
+  );
+});
 
 const AMNEZIA = {
   amnezia_jc: '4',

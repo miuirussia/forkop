@@ -36,6 +36,44 @@ async function amneziaLink(value: unknown): Promise<string> {
 }
 
 describe('parseWireGuardConfig', () => {
+  const relayConfig = (fields: string) => `[Interface]
+PrivateKey = ${PRIVATE_KEY}
+Address = 10.0.0.2/32
+[Peer]
+PublicKey = ${PUBLIC_KEY}
+Endpoint = vpn.example.com:51820
+AllowedIPs = 0.0.0.0/0
+${fields}`;
+
+  it('imports relay settings from files and share links without losing key characters', () => {
+    const relayPath = 'aB'.repeat(64);
+    const file = parseWireGuardConfig(
+      relayConfig(`RelayKey = ${PLUS_KEY}\nRelayPath = ${relayPath}`),
+    );
+    expect(file).toMatchObject({
+      valid: true,
+      endpoint: { peers: [{ relay_key: PLUS_KEY, relay_path: relayPath }] },
+    });
+    expect(
+      parseWireGuardConfig(
+        `awg://${PRIVATE_KEY}@vpn.example.com:51820?address=10.0.0.2/32&publickey=${PUBLIC_KEY}&allowedips=0.0.0.0/0&relay_key=${PLUS_KEY}&relay_path=${relayPath}`,
+      ),
+    ).toEqual(file);
+  });
+
+  it.each([
+    ['RelayKey', 'invalid'],
+    ['RelayKey', btoa('x'.repeat(31))],
+    ['RelayPath', 'a'],
+    ['RelayPath', 'zz'],
+    ['RelayPath', 'ab'.repeat(65)],
+  ])('refuses an invalid %s before import', (field, value) => {
+    expect(parseWireGuardConfig(relayConfig(`${field} = ${value}`))).toEqual({
+      valid: false,
+      message: `Invalid ${field}`,
+    });
+  });
+
   it('imports a standard client with multiple addresses and peers', () => {
     const result = parseWireGuardConfig(`
 [Interface]

@@ -1,6 +1,19 @@
 let t = require("t");
 let mask = require("diagnostics.mask");
 
+t.test("relay credentials are masked in both configuration formats", () => {
+    let source = "config tunnel_peer 'peer'\n\toption relay_key 'relay-secret'\n\toption relay_path 'aB010203'\n";
+    let masked = mask.forkop_config(source);
+    t.contains(masked, "option relay_key 'MASKED'");
+    t.contains(masked, "option relay_path 'MASKED'");
+    for (let secret in [ "relay-secret", "aB010203" ])
+        t.excludes(masked, secret);
+    let config = { endpoints: [ { type: "amneziawg", peers: [ { relay_key: "relay-secret", relay_path: "aB010203" } ] } ] };
+    let peer = mask.sing_box_config(config).endpoints[0].peers[0];
+    t.eq([ peer.relay_key, peer.relay_path ], [ "MASKED", "MASKED" ]);
+    t.eq(config.endpoints[0].peers[0].relay_key, "relay-secret");
+});
+
 t.test("the masked Forkop configuration keeps its shape and loses every secret", () => {
     let masked = mask.forkop_config(
         "config settings 'main'\n        option hwid 'device-secret'\n        option proxy_string 'vless://secret@example.com:443'\n" +

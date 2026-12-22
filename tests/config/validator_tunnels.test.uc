@@ -45,6 +45,17 @@ t.test("WARP, AmneziaWG, Tailscale and JSON tunnels pass as the dialog writes th
     v.accepts(tunnels());
 });
 
+t.test("relay fields reach the core and invalid encodings are refused", () => {
+    v.accepts(changed((d) => {
+        d.tunnel_peer[0].relay_key = d.tunnel_peer[0].public_key;
+        d.tunnel_peer[0].relay_path = join("", map([ 1, 2, 3, 4 ], () => "aB0102030405060708090a0b0c0d0e0f"));
+    }));
+    v.accepts(changed((d) => d.tunnel_peer[0].relay_path = ""));
+    v.refuses(changed((d) => d.tunnel_peer[0].relay_key = "invalid"), "invalid WireGuard relay key");
+    for (let path in [ "a", "zz", join("", map([ 1, 2, 3, 4, 5 ], () => "0102030405060708090a0b0c0d0e0f10")) ])
+        v.refuses(changed((d) => d.tunnel_peer[0].relay_path = path), "invalid WireGuard relay path");
+});
+
 t.test("each broken tunnel field is refused by name", () => {
     v.refuses(changed((d) => delete d.tunnel_peer[0].allowed_ips), "without AllowedIPs");
     v.refuses(changed((d) => d.tunnel_peer[0].public_key = "invalid"), "invalid WireGuard peer public key");

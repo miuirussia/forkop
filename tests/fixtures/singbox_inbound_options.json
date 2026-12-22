@@ -61,6 +61,8 @@
       "port": true,
       "pre_shared_key": true,
       "public_key": true,
+      "relay_key": true,
+      "relay_path": true,
       "reserved": true
     },
     "private_key": true,
@@ -1954,6 +1956,8 @@
       "port": true,
       "pre_shared_key": true,
       "public_key": true,
+      "relay_key": true,
+      "relay_path": true,
       "reserved": true
     },
     "private_key": true,

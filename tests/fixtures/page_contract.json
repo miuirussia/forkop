@@ -197,6 +197,7 @@
     "pre_shared_key": "pre_shared_key",
     "private_key": "private_key",
     "reality_private_key": "reality_private_key",
+    "relay_key": "relay_key",
     "shadowsocks_psk": "shadowsocks_psk",
     "tailscale_auth_key": "tailscale_auth_key",
     "uri": "uri",

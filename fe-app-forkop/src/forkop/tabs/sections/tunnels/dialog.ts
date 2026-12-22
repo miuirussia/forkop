@@ -14,6 +14,7 @@ import {
   AMNEZIA_PARAMETERS,
   validateAmneziaValue,
   validateWireGuardKey,
+  validateWireGuardRelayPath,
 } from '../../../../helpers/wireguard';
 import { validateTailscaleHostname } from '../../../../validators/validateTailscaleHostname';
 import { validateUrlField } from '../../../../validators/validateUrl';
@@ -123,6 +124,27 @@ function addWireGuardPeerItemOptions(section: CBISection) {
   o.validate = function (_itemId: string, value: unknown) {
     const key = `${value || ''}`.trim();
     return !key || validateWireGuardKey(key) ? true : message.invalidKey();
+  };
+
+  o = section.option(form.Value, 'relay_key', _('Relay key'));
+  o.password = true;
+  o.rmempty = true;
+  o.validate = function (_itemId: string, value: unknown) {
+    const key = `${value || ''}`.trim();
+    return !key || validateWireGuardKey(key) ? true : message.invalidKey();
+  };
+
+  o = section.option(
+    form.Value,
+    'relay_path',
+    _('Relay path'),
+    _('Up to 64 bytes in hexadecimal'),
+  );
+  o.rmempty = true;
+  o.validate = function (_itemId: string, value: unknown) {
+    return validateWireGuardRelayPath(`${value || ''}`)
+      ? true
+      : _('Invalid %s').format('RelayPath');
   };
 
   o = section.option(

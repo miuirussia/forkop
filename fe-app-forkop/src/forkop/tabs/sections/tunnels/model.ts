@@ -49,6 +49,8 @@ export function defaultWireGuardPeerSettings() {
     port: '',
     public_key: '',
     pre_shared_key: '',
+    relay_key: '',
+    relay_path: '',
     allowed_ips: [] as string[],
     persistent_keepalive_interval: '',
   };
@@ -440,8 +442,9 @@ function tunnelPeerFromChild(peerId: string) {
     public_key: `${peer.public_key || ''}`.trim(),
     allowed_ips: normalizeOptionValues(peer.allowed_ips),
   };
-  if (`${peer.pre_shared_key || ''}`.trim()) {
-    result.pre_shared_key = `${peer.pre_shared_key}`.trim();
+  for (const key of ['pre_shared_key', 'relay_key', 'relay_path']) {
+    const value = `${peer[key] || ''}`.trim();
+    if (value) result[key] = value;
   }
   if (`${peer.persistent_keepalive_interval || ''}`.trim()) {
     const value = `${peer.persistent_keepalive_interval}`.trim();
@@ -598,8 +601,9 @@ export function wireGuardPeerFromSettings(settings: ChildSettings) {
     public_key: `${settings.public_key || ''}`.trim(),
     allowed_ips: normalizeOptionValues(settings.allowed_ips),
   };
-  if (`${settings.pre_shared_key || ''}`.trim()) {
-    peer.pre_shared_key = `${settings.pre_shared_key}`.trim();
+  for (const key of ['pre_shared_key', 'relay_key', 'relay_path']) {
+    const value = `${settings[key] || ''}`.trim();
+    if (value) peer[key] = value;
   }
   if (`${settings.persistent_keepalive_interval || ''}`.trim()) {
     const value = `${settings.persistent_keepalive_interval}`.trim();
@@ -654,6 +658,8 @@ export function applyImportedTunnelEndpoint(
         port: peer.port != null ? `${peer.port}` : '',
         public_key: `${peer.public_key || ''}`.trim(),
         pre_shared_key: `${peer.pre_shared_key || ''}`.trim(),
+        relay_key: `${peer.relay_key || ''}`.trim(),
+        relay_path: `${peer.relay_path || ''}`.trim(),
         allowed_ips: normalizeOptionValues(peer.allowed_ips),
         persistent_keepalive_interval:
           peer.persistent_keepalive_interval != null

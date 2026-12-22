@@ -208,6 +208,10 @@ export function validateWireGuardKey(value: string): boolean {
   }
 }
 
+export function validateWireGuardRelayPath(value: string): boolean {
+  return /^(?:[0-9a-f]{2}){0,64}$/iu.test(value.trim());
+}
+
 /**
  * A chain of `<tag value>` packets such as `<b 0xdeadbeef><c><r 4>`. The core refuses an unknown
  * tag and silently sends nothing for a signature without tags, so a plain hex blob is refused here.

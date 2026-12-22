@@ -201,6 +201,8 @@ declare global {
     port?: unknown;
     public_key?: unknown;
     pre_shared_key?: unknown;
+    relay_key?: unknown;
+    relay_path?: unknown;
     allowed_ips?: unknown;
     persistent_keepalive_interval?: unknown;
   }

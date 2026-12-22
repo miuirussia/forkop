@@ -11062,6 +11062,9 @@ function validateWireGuardKey(value) {
     return false;
   }
 }
+function validateWireGuardRelayPath(value) {
+  return /^(?:[0-9a-f]{2}){0,64}$/iu.test(value.trim());
+}
 function validateAmneziaSignature(value) {
   let rest = value.trim();
   let tags = 0;
@@ -27554,6 +27557,8 @@ function defaultWireGuardPeerSettings() {
     port: "",
     public_key: "",
     pre_shared_key: "",
+    relay_key: "",
+    relay_path: "",
     allowed_ips: [],
     persistent_keepalive_interval: ""
   };
@@ -27816,8 +27821,9 @@ function tunnelPeerFromChild(peerId) {
     public_key: `${peer.public_key || ""}`.trim(),
     allowed_ips: normalizeOptionValues(peer.allowed_ips)
   };
-  if (`${peer.pre_shared_key || ""}`.trim()) {
-    result.pre_shared_key = `${peer.pre_shared_key}`.trim();
+  for (const key of ["pre_shared_key", "relay_key", "relay_path"]) {
+    const value = `${peer[key] || ""}`.trim();
+    if (value) result[key] = value;
   }
   if (`${peer.persistent_keepalive_interval || ""}`.trim()) {
     const value = `${peer.persistent_keepalive_interval}`.trim();
@@ -27948,8 +27954,9 @@ function wireGuardPeerFromSettings(settings) {
     public_key: `${settings.public_key || ""}`.trim(),
     allowed_ips: normalizeOptionValues(settings.allowed_ips)
   };
-  if (`${settings.pre_shared_key || ""}`.trim()) {
-    peer.pre_shared_key = `${settings.pre_shared_key}`.trim();
+  for (const key of ["pre_shared_key", "relay_key", "relay_path"]) {
+    const value = `${settings[key] || ""}`.trim();
+    if (value) peer[key] = value;
   }
   if (`${settings.persistent_keepalive_interval || ""}`.trim()) {
     const value = `${settings.persistent_keepalive_interval}`.trim();
@@ -27990,6 +27997,8 @@ function applyImportedTunnelEndpoint(map, fields2, endpoint) {
         port: peer.port != null ? `${peer.port}` : "",
         public_key: `${peer.public_key || ""}`.trim(),
         pre_shared_key: `${peer.pre_shared_key || ""}`.trim(),
+        relay_key: `${peer.relay_key || ""}`.trim(),
+        relay_path: `${peer.relay_path || ""}`.trim(),
         allowed_ips: normalizeOptionValues(peer.allowed_ips),
         persistent_keepalive_interval: peer.persistent_keepalive_interval != null ? `${peer.persistent_keepalive_interval}` : ""
       };
@@ -32218,6 +32227,8 @@ var CANONICAL_FIELDS = Object.fromEntries(
 var PEER_FIELDS = [
   "publickey",
   "presharedkey",
+  "relaykey",
+  "relaypath",
   "allowedips",
   "persistentkeepalive",
   "endpoint",
@@ -32413,6 +32424,14 @@ function buildEndpoint3(source) {
     const preSharedKey = firstValue(values, "presharedkey");
     if (preSharedKey && !validateWireGuardKey(preSharedKey))
       return { valid: false, message: _("Invalid %s").format("PresharedKey") };
+    const relayKey = firstValue(values, "relaykey");
+    if (relayKey && !validateWireGuardKey(relayKey))
+      return { valid: false, message: _("Invalid %s").format("RelayKey") };
+    const relayPath = firstValue(values, "relaypath");
+    if (relayPath && !validateWireGuardRelayPath(relayPath))
+      return { valid: false, message: _("Invalid %s").format("RelayPath") };
+    if (relayKey) peer.relay_key = relayKey;
+    if (relayPath) peer.relay_path = relayPath;
     const allowedIps = normalizePrefixes(splitValues(values.allowedips));
     if (!allowedIps || allowedIps.length === 0)
       return {
@@ -34992,7 +35011,7 @@ function isKeepalive(value) {
 }
 function wireGuardPeerComplete(peer) {
   const allowedIps = Array.isArray(peer.allowed_ips) ? peer.allowed_ips : peer.allowed_ips != null ? [peer.allowed_ips] : [];
-  return typeof peer.address === "string" && hostField("", peer.address) === true && !!peer.address.trim() && typeof peer.port === "number" && portField("", peer.port) === true && typeof peer.public_key === "string" && validateWireGuardKey(peer.public_key) && Object.keys(peer).every((key) => WIREGUARD_PEER_FIELDS.has(key)) && (peer.pre_shared_key == null || typeof peer.pre_shared_key === "string" && validateWireGuardKey(peer.pre_shared_key)) && allowedIps.length > 0 && allowedIps.every(
+  return typeof peer.address === "string" && hostField("", peer.address) === true && !!peer.address.trim() && typeof peer.port === "number" && portField("", peer.port) === true && typeof peer.public_key === "string" && validateWireGuardKey(peer.public_key) && Object.keys(peer).every((key) => WIREGUARD_PEER_FIELDS.has(key)) && (peer.pre_shared_key == null || typeof peer.pre_shared_key === "string" && validateWireGuardKey(peer.pre_shared_key)) && (peer.relay_key == null || typeof peer.relay_key === "string" && validateWireGuardKey(peer.relay_key)) && (peer.relay_path == null || typeof peer.relay_path === "string" && validateWireGuardRelayPath(peer.relay_path)) && allowedIps.length > 0 && allowedIps.every(
     (allowedIp) => validateWireGuardPrefix(allowedIp) === true
   ) && (peer.persistent_keepalive_interval == null || isKeepalive(peer.persistent_keepalive_interval));
 }
@@ -35198,6 +35217,23 @@ function addWireGuardPeerItemOptions(section2) {
   o.validate = function(_itemId, value) {
     const key = `${value || ""}`.trim();
     return !key || validateWireGuardKey(key) ? true : message.invalidKey();
+  };
+  o = section2.option(form.Value, "relay_key", _("Relay key"));
+  o.password = true;
+  o.rmempty = true;
+  o.validate = function(_itemId, value) {
+    const key = `${value || ""}`.trim();
+    return !key || validateWireGuardKey(key) ? true : message.invalidKey();
+  };
+  o = section2.option(
+    form.Value,
+    "relay_path",
+    _("Relay path"),
+    _("Up to 64 bytes in hexadecimal")
+  );
+  o.rmempty = true;
+  o.validate = function(_itemId, value) {
+    return validateWireGuardRelayPath(`${value || ""}`) ? true : _("Invalid %s").format("RelayPath");
   };
   o = section2.option(
     form.DynamicList,

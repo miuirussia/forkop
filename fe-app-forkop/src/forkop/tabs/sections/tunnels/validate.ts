@@ -19,6 +19,7 @@ import {
   validateAmneziaValue,
   validateRange,
   validateWireGuardKey,
+  validateWireGuardRelayPath,
 } from '../../../../helpers/wireguard';
 import {
   WIREGUARD_PEER_FIELDS,
@@ -72,6 +73,12 @@ function wireGuardPeerComplete(peer: WireGuardPeerObject) {
     (peer.pre_shared_key == null ||
       (typeof peer.pre_shared_key === 'string' &&
         validateWireGuardKey(peer.pre_shared_key))) &&
+    (peer.relay_key == null ||
+      (typeof peer.relay_key === 'string' &&
+        validateWireGuardKey(peer.relay_key))) &&
+    (peer.relay_path == null ||
+      (typeof peer.relay_path === 'string' &&
+        validateWireGuardRelayPath(peer.relay_path))) &&
     allowedIps.length > 0 &&
     allowedIps.every(
       (allowedIp: string) => validateWireGuardPrefix(allowedIp) === true,
