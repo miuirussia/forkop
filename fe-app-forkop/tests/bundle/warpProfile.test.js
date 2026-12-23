@@ -7,7 +7,7 @@ let harness;
 
 beforeEach(() => {
   harness = createHarness();
-  harness.bundle.setCoreFeatures(coreFeatures());
+  harness.bundle.setCoreFeatures({ ...coreFeatures(), warp_autopilot: true });
   harness.uci.add('forkop', 'section', 'sec');
   Object.assign(harness.store.get('sec'), {
     action: 'connection',
@@ -86,6 +86,36 @@ it('reads the former WARP Kernel flag and saves it as a mode', async () => {
   expect(await dialog.save()).toEqual({ saved: true });
   expect(stored.wireguard_mode).toBe('kernel');
   expect(stored).not.toHaveProperty('warp_kernel');
+});
+
+it('saves Autopilot settings and can clear all location filters', async () => {
+  const stored = seedWarpTunnel();
+  const dialog = await openTunnel('tun');
+  const fields = dialog.map.children[0];
+  option(fields, 'warp_autopilot').formvalue = () => '1';
+  option(fields, 'warp_autopilot_interval').formvalue = () => '15';
+  option(fields, 'warp_autopilot_exclude_colos').formvalue = () => 'dme led';
+  option(fields, 'warp_autopilot_countries').formvalue = () => 'fi de';
+  expect(await dialog.save()).toEqual({ saved: true });
+  expect(stored).toMatchObject({
+    warp_autopilot: '1',
+    warp_autopilot_interval: '15',
+    warp_autopilot_exclude_colos: 'DME LED',
+    warp_autopilot_countries: 'FI DE',
+  });
+  const reopened = await openTunnel('tun');
+  const reopenedFields = reopened.map.children[0];
+  expect(option(reopenedFields, 'warp_autopilot').formvalue('settings')).toBe(
+    '1',
+  );
+  expect(
+    option(reopenedFields, '_warp_autopilot_status').isActive('settings'),
+  ).toBe(true);
+  option(reopenedFields, 'warp_autopilot_exclude_colos').formvalue = () => '';
+  option(reopenedFields, 'warp_autopilot_countries').formvalue = () => '';
+  expect(await reopened.save()).toEqual({ saved: true });
+  expect(stored).not.toHaveProperty('warp_autopilot_exclude_colos');
+  expect(stored).not.toHaveProperty('warp_autopilot_countries');
 });
 
 it('keeps the default and explicit mode when changing tunnel type', async () => {

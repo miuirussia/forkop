@@ -8822,6 +8822,9 @@ function setCoreFeatures(value) {
 function coreHas(feature) {
   return !report || report.features[feature]?.available !== false;
 }
+function coreHasWarpAutopilot() {
+  return !report || report.warp_autopilot !== false;
+}
 function coreFeatureTags(feature) {
   return report?.features[feature]?.tags || [];
 }
@@ -27519,6 +27522,189 @@ function coreFilterTypeChoices(choices, selected) {
   );
 }
 
+// src/forkop/tabs/sections/tunnels/warpAutopilot.ts
+var WARP_AUTOPILOT_NUMBERS = {
+  interval: [30, 10, 3600],
+  failures: [3, 1, 10],
+  cooldown: [120, 30, 86400],
+  max_rtt: [1500, 0, 1e4],
+  candidates: [24, 1, 128]
+};
+var WARP_AUTOPILOT_KEYS = [
+  "warp_autopilot",
+  ...Object.keys(WARP_AUTOPILOT_NUMBERS).map((key) => `warp_autopilot_${key}`),
+  "warp_autopilot_exclude_colos",
+  "warp_autopilot_countries"
+];
+function validLocationCodes(value, length) {
+  const entries = `${value ?? ""}`.trim().split(/[ ,\s]+/u).filter(Boolean);
+  const pattern = length === 2 ? /^[a-z]{2}$/iu : /^[a-z]{3}$/iu;
+  return entries.length <= 64 && entries.every((entry) => pattern.test(entry));
+}
+function validWarpAutopilot(settings) {
+  if (settings.warp_autopilot !== "1") return true;
+  return coreHasWarpAutopilot() && Object.entries(WARP_AUTOPILOT_NUMBERS).every(
+    ([key, [, min, max]]) => wholeNumberField(min, max)("", settings[`warp_autopilot_${key}`]) === true
+  ) && validLocationCodes(settings.warp_autopilot_exclude_colos, 3) && validLocationCodes(settings.warp_autopilot_countries, 2);
+}
+function addWarpAutopilotOptions(section2, tunnelId) {
+  const enabled = section2.option(
+    form.Flag,
+    "warp_autopilot",
+    _("WARP Autopilot"),
+    _(
+      "Check the tunnel and find another endpoint when connectivity or location changes"
+    )
+  );
+  enabled.default = "0";
+  enabled.validate = (_id, value) => value !== "1" || coreHasWarpAutopilot() ? true : _("Update sing-box-forkop to use WARP Autopilot");
+  enabled.depends("tunnel_type", "warp");
+  const labels = {
+    interval: _("Check interval, seconds"),
+    failures: _("Consecutive failures before replacement"),
+    cooldown: _("Minimum time between replacements, seconds"),
+    max_rtt: _("Maximum response time, milliseconds (0: unlimited)"),
+    candidates: _("Maximum endpoints per search")
+  };
+  Object.entries(WARP_AUTOPILOT_NUMBERS).forEach(([key, [value, min, max]]) => {
+    const option2 = section2.option(
+      form.Value,
+      `warp_autopilot_${key}`,
+      labels[key]
+    );
+    option2.placeholder = String(value);
+    option2.rmempty = true;
+    option2.validate = wholeNumberField(min, max);
+    option2.depends({ tunnel_type: "warp", warp_autopilot: "1" });
+  });
+  const colos = section2.option(
+    form.Value,
+    "warp_autopilot_exclude_colos",
+    _("Excluded Cloudflare locations"),
+    _(
+      "Three-letter codes separated by spaces, for example DME LED. Empty: any location"
+    )
+  );
+  colos.rmempty = true;
+  colos.validate = (_id, value) => validLocationCodes(value, 3) ? true : message.fixSettings();
+  colos.depends({ tunnel_type: "warp", warp_autopilot: "1" });
+  const countries = section2.option(
+    form.Value,
+    "warp_autopilot_countries",
+    _("Allowed countries"),
+    _(
+      "Two-letter country codes separated by spaces, for example FI DE. Empty: any country"
+    )
+  );
+  countries.rmempty = true;
+  countries.validate = (_id, value) => validLocationCodes(value, 2) ? true : message.fixSettings();
+  countries.depends({ tunnel_type: "warp", warp_autopilot: "1" });
+  if (!tunnelId) return;
+  const status = section2.option(
+    form.Button,
+    "_warp_autopilot_status",
+    _("WARP Autopilot status")
+  );
+  status.inputtitle = _("Show status");
+  status.depends({ tunnel_type: "warp", warp_autopilot: "1" });
+  let panel;
+  const renderWidget2 = status.renderWidget;
+  status.renderWidget = function(sectionId, optionIndex, cfgvalue) {
+    const widget = renderWidget2.call(
+      this,
+      sectionId,
+      optionIndex,
+      cfgvalue
+    );
+    panel = textE("div", { "aria-live": "polite" });
+    return textE([widget, panel]);
+  };
+  status.onclick = async () => {
+    try {
+      const reply = await fs.exec("/usr/bin/forkop", [
+        "warp_autopilot_status",
+        tunnelId
+      ]);
+      if (reply.code)
+        throw new Error(reply.stderr || _("Could not read Autopilot status"));
+      const data = JSON.parse(reply.stdout);
+      const tunnel = data.tunnels[0];
+      const states = {
+        idle: _("Waiting"),
+        checking: _("Checking"),
+        healthy: _("Healthy"),
+        degraded: _("Degraded"),
+        scanning: _("Searching for an endpoint"),
+        verifying: _("Verifying replacement"),
+        backoff: _("Waiting before retry")
+      };
+      panel?.replaceChildren(
+        ...[
+          textE(
+            "p",
+            {},
+            tunnel && data.running ? states[tunnel.state] || tunnel.state : _("Apply settings and start Forkop to enable Autopilot")
+          ),
+          ...tunnel ? [
+            textE(
+              "p",
+              {},
+              _("Successful checks: %d / %d; replacements: %d").format(
+                tunnel.successes,
+                tunnel.checks,
+                tunnel.swaps
+              )
+            ),
+            textE(
+              "p",
+              {},
+              [
+                tunnel.active ? `${tunnel.active.address}:${tunnel.active.port}` : "",
+                tunnel.colo,
+                tunnel.country,
+                tunnel.latency != null ? `${tunnel.latency} ms` : ""
+              ].filter(Boolean).join(" \xB7 ")
+            ),
+            textE("p", {}, tunnel.error || ""),
+            ...tunnel.history?.length ? [
+              textE("h4", {}, _("Recent endpoint changes")),
+              textE(
+                "table",
+                { class: "table" },
+                [...tunnel.history].reverse().map(
+                  (entry) => textE("tr", { class: "tr" }, [
+                    textE(
+                      "td",
+                      { class: "td" },
+                      new Date(entry.at * 1e3).toLocaleString()
+                    ),
+                    textE(
+                      "td",
+                      { class: "td" },
+                      `${entry.endpoint.address}:${entry.endpoint.port}`
+                    ),
+                    textE(
+                      "td",
+                      { class: "td" },
+                      `${entry.colo} \xB7 ${entry.country}`
+                    )
+                  ])
+                )
+              )
+            ] : []
+          ] : []
+        ]
+      );
+    } catch (error) {
+      ui.addNotification(
+        _("Forkop Error"),
+        textE("p", {}, error instanceof Error ? error.message : String(error)),
+        "error"
+      );
+    }
+  };
+}
+
 // src/forkop/tabs/sections/wireguardMode.ts
 var WIREGUARD_TUNNEL_KINDS = ["wireguard", "amneziawg", "phobos"];
 var WIREGUARD_MODE_TUNNEL_KINDS = [...WIREGUARD_TUNNEL_KINDS, "warp"];
@@ -27666,6 +27852,9 @@ function tunnelInitialSettings(value, sectionId) {
     warp_auth_token: `${tunnel.warp_profile_auth_token || ""}`,
     warp_private_key: `${tunnel.warp_profile_private_key || ""}`,
     warp_license_key: `${tunnel.warp_profile_license_key || ""}`,
+    ...Object.fromEntries(
+      WARP_AUTOPILOT_KEYS.map((key) => [key, `${tunnel[key] ?? ""}`])
+    ),
     tailscale_auth_key: `${tunnel.tailscale_auth_key || ""}`,
     tailscale_hostname: `${tunnel.tailscale_hostname || ""}`,
     tailscale_control_url: `${tunnel.tailscale_control_url || TAILSCALE_CONTROL_URL}`,
@@ -27704,6 +27893,7 @@ function tunnelSettingsKeys() {
     "warp_profile_auth_token",
     "warp_profile_private_key",
     "warp_profile_license_key",
+    ...WARP_AUTOPILOT_KEYS,
     "tailscale_auth_key",
     "tailscale_hostname",
     "tailscale_control_url",
@@ -27759,6 +27949,12 @@ function tunnelStorageSettings(settings) {
     warp_profile_auth_token: `${settings.warp_auth_token || ""}`.trim(),
     warp_profile_private_key: `${settings.warp_private_key || ""}`.trim(),
     warp_profile_license_key: `${settings.warp_license_key || ""}`.trim(),
+    ...Object.fromEntries(
+      WARP_AUTOPILOT_KEYS.map((key) => [
+        key,
+        kind !== "warp" ? "" : `${settings[key] ?? ""}`.trim().toUpperCase()
+      ])
+    ),
     tailscale_auth_key: `${settings.tailscale_auth_key || ""}`.trim(),
     tailscale_hostname: `${settings.tailscale_hostname || ""}`.trim(),
     tailscale_control_url: `${settings.tailscale_control_url || ""}`.trim(),
@@ -35059,7 +35255,7 @@ function amneziaProblem(kind, settings) {
   return validateAmneziaSet(values);
 }
 function warpComplete(settings, endpoint) {
-  return hostField("", settings.warp_address) === true && isOptionalUint16(settings.warp_port, 0) && validateAmneziaRange(settings.warp_keepalive) === true && [
+  return hostField("", settings.warp_address) === true && isOptionalUint16(settings.warp_port, 0) && validateAmneziaRange(settings.warp_keepalive) === true && validWarpAutopilot(settings) && [
     endpoint.profile?.id,
     endpoint.profile?.auth_token,
     endpoint.profile?.private_key
@@ -35814,6 +36010,7 @@ function showTunnelSettingsModal(section_id, itemValue, option2, widget, itemNod
   };
   o.rmempty = true;
   o.depends("tunnel_type", "warp");
+  addWarpAutopilotOptions(itemSection, context.adding ? "" : tunnelId);
   warpGenerateButton.onclick = function() {
     return fs.exec("/usr/bin/forkop", ["generate_warp_profile"]).then((response) => {
       if ((response.code ?? 0) !== 0) {

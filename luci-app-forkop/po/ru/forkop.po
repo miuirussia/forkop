@@ -7,8 +7,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: FORKOP\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-22 21:28+0300\n"
-"PO-Revision-Date: 2026-12-22 21:28+0300\n"
+"POT-Creation-Date: 2026-12-22 22:25+0300\n"
+"PO-Revision-Date: 2026-12-22 22:25+0300\n"
 "Last-Translator: Kirill Kuznetsov\n"
 "Language-Team: none\n"
 "Language: ru\n"
@@ -371,6 +371,9 @@ msgstr "Весь трафик устройства принудительно п
 msgid "All traffic through the server"
 msgstr "Весь трафик через сервер"
 
+msgid "Allowed countries"
+msgstr "Разрешённые страны"
+
 msgid "Allowed IPs"
 msgstr "Разрешённые IP-адреса"
 
@@ -400,6 +403,9 @@ msgstr "Любой на пути до сервера сможет выдать �
 
 msgid "Applies WARP+ to the profile account"
 msgstr "Применяет WARP+ к аккаунту профиля"
+
+msgid "Apply settings and start Forkop to enable Autopilot"
+msgstr "Примените настройки и запустите Forkop, чтобы включить Автопилот"
 
 msgid "applying..."
 msgstr "применяет настройки..."
@@ -584,8 +590,14 @@ msgstr "Проверять доступ по HTTPS напрямую и чере�
 msgid "Check interval"
 msgstr "Интервал проверки"
 
+msgid "Check interval, seconds"
+msgstr "Интервал проверок, секунды"
+
 msgid "Check IP"
 msgstr "Проверить IP"
+
+msgid "Check the tunnel and find another endpoint when connectivity or location changes"
+msgstr "Проверять туннель и искать другой узел при потере связи или изменении локации"
 
 msgid "Check timeout"
 msgstr "Таймаут проверки"
@@ -800,6 +812,9 @@ msgstr "Подключения недоступны"
 msgid "Consecutive confirmations"
 msgstr "Подтверждений подряд"
 
+msgid "Consecutive failures before replacement"
+msgstr "Сбоев подряд до замены узла"
+
 msgid "Control channel key"
 msgstr "Ключ управляющего канала"
 
@@ -871,6 +886,9 @@ msgstr "Не удалось получить результаты проверк
 
 msgid "Could not load the SagerNet catalog. Close and try again"
 msgstr "Не удалось загрузить каталог SagerNet. Закройте окно и попробуйте снова"
+
+msgid "Could not read Autopilot status"
+msgstr "Не удалось получить состояние Автопилота"
 
 msgid "Country"
 msgstr "Страна"
@@ -946,6 +964,9 @@ msgstr "По умолчанию (Linux)"
 
 msgid "Default (SHA1)"
 msgstr "По умолчанию (SHA1)"
+
+msgid "Degraded"
+msgstr "Проблемы с подключением"
 
 msgid "Delay (for example 100ms)"
 msgstr "Задержка (например 100ms)"
@@ -1213,6 +1234,9 @@ msgstr "Исключить серверы"
 
 msgid "Exclude types"
 msgstr "Исключить типы"
+
+msgid "Excluded Cloudflare locations"
+msgstr "Исключённые локации Cloudflare"
 
 msgid "excluded from routing"
 msgstr "исключён из маршрутизации"
@@ -1597,6 +1621,9 @@ msgstr "Для HeaderProtectionKey нужны S1-S4 от 12"
 
 msgid "Headers"
 msgstr "Заголовки"
+
+msgid "Healthy"
+msgstr "Работает"
 
 msgid "Hide"
 msgstr "Скрыть"
@@ -2108,8 +2135,14 @@ msgstr "Максимум попыток"
 msgid "Maximum bytes downloaded through one server per round"
 msgstr "Максимальное число байт, загружаемых через один сервер за прогон"
 
+msgid "Maximum endpoints per search"
+msgstr "Максимум узлов за один поиск"
+
 msgid "Maximum padding (bytes)"
 msgstr "Максимальное заполнение (байт)"
+
+msgid "Maximum response time, milliseconds (0: unlimited)"
+msgstr "Максимальное время ответа, мс (0: без ограничения)"
 
 msgid "Maximum simultaneous checks per TCP or UDP sweep"
 msgstr "Максимум одновременных проверок за один прогон TCP или UDP"
@@ -2143,6 +2176,9 @@ msgstr "Метод"
 
 msgid "Minimum padding (bytes)"
 msgstr "Минимальное заполнение (байт)"
+
+msgid "Minimum time between replacements, seconds"
+msgstr "Минимальное время между заменами, секунды"
 
 msgid "Minimum TLS version"
 msgstr "Минимальная версия TLS"
@@ -2834,6 +2870,9 @@ msgstr "Публичный ключ Reality"
 msgid "Reality short ID"
 msgstr "Reality short ID"
 
+msgid "Recent endpoint changes"
+msgstr "Последние замены узлов"
+
 msgid "Recheck interval (minutes)"
 msgstr "Повторная проверка, минуты"
 
@@ -3077,6 +3116,9 @@ msgstr "Поиск тегов"
 msgid "Search test results"
 msgstr "Поиск по результатам"
 
+msgid "Searching for an endpoint"
+msgstr "Поиск рабочего узла"
+
 msgid "Seconds, or a range such as 25-35"
 msgstr "Секунды или диапазон, например 25-35"
 
@@ -3274,6 +3316,9 @@ msgstr "Показать ещё профили"
 
 msgid "Show results"
 msgstr "Показать результаты"
+
+msgid "Show status"
+msgstr "Показать состояние"
 
 msgid "Show the metadata block on the dashboard"
 msgstr "Отображать блок метаданных в дашборде"
@@ -3517,6 +3562,9 @@ msgstr "Успешно"
 
 msgid "Successful checks"
 msgstr "Успешные проверки"
+
+msgid "Successful checks: %d / %d; replacements: %d"
+msgstr "Успешных проверок: %d / %d; замен: %d"
 
 msgid "Successful only"
 msgstr "Только успешные"
@@ -3815,6 +3863,9 @@ msgstr "Этот JSON — не endpoint openconnect"
 msgid "This strategy uses fields from an older core. Export the original JSON before selecting a new preset. Your saved configuration changes only after Save and Apply."
 msgstr "Стратегия содержит поля прежнего ядра. Экспортируйте исходный JSON перед выбором нового пресета. Сохранённая конфигурация изменится только после сохранения и применения."
 
+msgid "Three-letter codes separated by spaces, for example DME LED. Empty: any location"
+msgstr "Трёхбуквенные коды через пробел, например DME LED. Пустое поле: любая локация"
+
 msgid "Through section"
 msgstr "Через секцию"
 
@@ -3944,6 +3995,9 @@ msgstr "Тип туннеля"
 msgid "Tunnel: %s"
 msgstr "Туннель: %s"
 
+msgid "Two-letter country codes separated by spaces, for example FI DE. Empty: any country"
+msgstr "Двухбуквенные коды стран через пробел, например FI DE. Пустое поле: любая страна"
+
 msgid "Type"
 msgstr "Тип"
 
@@ -4045,6 +4099,9 @@ msgstr "Интервал обновления"
 
 msgid "Update lists"
 msgstr "Обновить списки"
+
+msgid "Update sing-box-forkop to use WARP Autopilot"
+msgstr "Обновите sing-box-forkop для работы Автопилота WARP"
 
 msgid "Update subscriptions"
 msgstr "Обновить подписки"
@@ -4187,6 +4244,9 @@ msgstr "verify-x509-name: не указано имя"
 msgid "verify-x509-name: unsupported type %s"
 msgstr "verify-x509-name: тип %s не поддерживается"
 
+msgid "Verifying replacement"
+msgstr "Проверка нового узла"
+
 msgid "VLESS Encryption"
 msgstr "VLESS Encryption"
 
@@ -4199,6 +4259,12 @@ msgstr "Публичный ключ VLESS Encryption"
 msgid "VPN server"
 msgstr "VPN-сервер"
 
+msgid "Waiting"
+msgstr "Ожидание"
+
+msgid "Waiting before retry"
+msgstr "Ожидание повторной попытки"
+
 msgid "Waiting for approval in the console"
 msgstr "Ждёт одобрения в консоли"
 
@@ -4210,6 +4276,12 @@ msgstr "Ждёт входа"
 
 msgid "Warnings"
 msgstr "Предупреждения"
+
+msgid "WARP Autopilot"
+msgstr "Автопилот WARP"
+
+msgid "WARP Autopilot status"
+msgstr "Состояние Автопилота WARP"
 
 msgid "WARP profile"
 msgstr "Профиль WARP"

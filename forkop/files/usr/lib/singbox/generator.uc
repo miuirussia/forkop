@@ -13,6 +13,7 @@ let subscription_headers_module = require("singbox.subscription_headers");
 let subscription_crypto = require("singbox.subscription_crypto");
 let runtime_urltest = require("singbox.urltest");
 let connections = require("config.connections");
+let warp_autopilot = require("config.warp_autopilot");
 let autodetect = require("config.autodetect");
 let runtime_settings_cache = null;
 
@@ -1386,6 +1387,9 @@ function add_connection_tunnels(config, section, selector_tags, urltest_candidat
         if (wrapper_kind != "json" && endpoint_type == "warp" && endpoint.profile != null &&
             connections.download_via_proxy_enabled(runtime_settings(), "warp_profiles"))
             endpoint.profile.detour = download_detour(runtime_settings(), "warp_profiles");
+
+        if (wrapper_kind == "warp")
+            warp_autopilot.overlay(tunnel, endpoint);
 
         if (wrapper_kind != "json" && endpoint_type == "tailscale") {
             let detour_section = connections.option(tunnel, "tailscale_detour_section", "");

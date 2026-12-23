@@ -10,6 +10,7 @@ import { isExistingChildItem } from '../../../cbi/childItems';
 import { validateSSHSettings } from './ssh';
 import { validateOpenVPNSettings } from './openvpn';
 import { validateOpenConnectSettings } from './openconnect';
+import { validWarpAutopilot } from './warpAutopilot';
 import { normalizeDynamicListItems } from '../../../cbi/listValues';
 import {
   AMNEZIA_KEYS,
@@ -154,6 +155,7 @@ function warpComplete(
     hostField('', settings.warp_address) === true &&
     isOptionalUint16(settings.warp_port, 0) &&
     validateAmneziaRange(settings.warp_keepalive) === true &&
+    validWarpAutopilot(settings) &&
     [
       endpoint.profile?.id,
       endpoint.profile?.auth_token,

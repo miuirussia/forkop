@@ -24,6 +24,10 @@ export function coreHas(feature: string) {
   return !report || report.features[feature]?.available !== false;
 }
 
+export function coreHasWarpAutopilot() {
+  return !report || report.warp_autopilot !== false;
+}
+
 export function coreFeatureTags(feature: string) {
   return report?.features[feature]?.tags || [];
 }

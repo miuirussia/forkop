@@ -7,8 +7,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: FORKOP\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-22 21:28+0300\n"
-"PO-Revision-Date: 2026-12-22 21:28+0300\n"
+"POT-Creation-Date: 2026-12-22 22:25+0300\n"
+"PO-Revision-Date: 2026-12-22 22:25+0300\n"
 "Last-Translator: Kirill Kuznetsov <kdevlab@yandex.ru>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "Language: \n"
@@ -508,6 +508,10 @@ msgstr ""
 msgid "All traffic through the server"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpAutopilot.ts
+msgid "Allowed countries"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/sections/tunnels/dialog.ts
 msgid "Allowed IPs"
 msgstr ""
@@ -547,6 +551,10 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/tunnels/dialog.ts
 msgid "Applies WARP+ to the profile account"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpAutopilot.ts
+msgid "Apply settings and start Forkop to enable Autopilot"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/helpers/serviceStatusDisplay.ts
@@ -806,8 +814,16 @@ msgstr ""
 msgid "Check interval"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpAutopilot.ts
+msgid "Check interval, seconds"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/dashboard/partials/renderSections.ts
 msgid "Check IP"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpAutopilot.ts
+msgid "Check the tunnel and find another endpoint when connectivity or location changes"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/dashboard/initController.ts
@@ -828,6 +844,7 @@ msgid "Checked from top to bottom until the first working server"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/autodetect/index.ts
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpAutopilot.ts
 msgid "Checking"
 msgstr ""
 
@@ -1118,6 +1135,10 @@ msgstr ""
 msgid "Consecutive confirmations"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpAutopilot.ts
+msgid "Consecutive failures before replacement"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/sections/tunnels/openvpnForm.ts
 msgid "Control channel key"
 msgstr ""
@@ -1224,6 +1245,10 @@ msgstr ""
 msgid "Could not load the SagerNet catalog. Close and try again"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpAutopilot.ts
+msgid "Could not read Autopilot status"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/dashboard/partials/renderExitPanel.ts
 msgid "Country"
 msgstr ""
@@ -1326,6 +1351,10 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/tunnels/openvpnForm.ts
 msgid "Default (SHA1)"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpAutopilot.ts
+msgid "Degraded"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/program.ts
@@ -1713,6 +1742,10 @@ msgstr ""
 msgid "Exclude types"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpAutopilot.ts
+msgid "Excluded Cloudflare locations"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/diagnostic/checks/traffic.ts
 msgid "excluded from routing"
 msgstr ""
@@ -2063,6 +2096,7 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/services/core.service.ts
 #: fe-app-forkop/src/forkop/tabs/sections/tunnels/dialog.ts
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpAutopilot.ts
 msgid "Forkop Error"
 msgstr ""
 
@@ -2245,6 +2279,10 @@ msgstr ""
 #: fe-app-forkop/src/forkop/tabs/sections/subscriptions/headers.ts
 #: fe-app-forkop/src/forkop/tabs/sections/subscriptions/options.ts
 msgid "Headers"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpAutopilot.ts
+msgid "Healthy"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/ui.ts
@@ -2949,8 +2987,16 @@ msgstr ""
 msgid "Maximum bytes downloaded through one server per round"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpAutopilot.ts
+msgid "Maximum endpoints per search"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/sections/desync/program.ts
 msgid "Maximum padding (bytes)"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpAutopilot.ts
+msgid "Maximum response time, milliseconds (0: unlimited)"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/urltest.ts
@@ -2998,6 +3044,10 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/program.ts
 msgid "Minimum padding (bytes)"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpAutopilot.ts
+msgid "Minimum time between replacements, seconds"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/tunnels/openvpnForm.ts
@@ -3963,6 +4013,10 @@ msgstr ""
 msgid "Reality short ID"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpAutopilot.ts
+msgid "Recent endpoint changes"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/settings/form/autodetect.ts
 msgid "Recheck interval (minutes)"
 msgstr ""
@@ -4299,6 +4353,10 @@ msgstr ""
 msgid "Search test results"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpAutopilot.ts
+msgid "Searching for an endpoint"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/sections/tunnels/dialog.ts
 msgid "Seconds, or a range such as 25-35"
 msgstr ""
@@ -4583,6 +4641,10 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
 msgid "Show results"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpAutopilot.ts
+msgid "Show status"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/subscriptions/options.ts
@@ -4916,6 +4978,10 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
 msgid "Successful checks"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpAutopilot.ts
+msgid "Successful checks: %d / %d; replacements: %d"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
@@ -5322,6 +5388,10 @@ msgstr ""
 msgid "This strategy uses fields from an older core. Export the original JSON before selecting a new preset. Your saved configuration changes only after Save and Apply."
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpAutopilot.ts
+msgid "Three-letter codes separated by spaces, for example DME LED. Empty: any location"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/autodetect/index.ts
 msgid "Through section"
 msgstr ""
@@ -5504,6 +5574,10 @@ msgstr ""
 msgid "Tunnel: %s"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpAutopilot.ts
+msgid "Two-letter country codes separated by spaces, for example FI DE. Empty: any country"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/geodata/index.ts
 #: fe-app-forkop/src/forkop/tabs/monitoring/connectionList.ts
 msgid "Type"
@@ -5643,6 +5717,10 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/geodata/index.ts
 msgid "Update lists"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpAutopilot.ts
+msgid "Update sing-box-forkop to use WARP Autopilot"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/dashboard/partials/renderToolbar.ts
@@ -5840,6 +5918,10 @@ msgstr ""
 msgid "verify-x509-name: unsupported type %s"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpAutopilot.ts
+msgid "Verifying replacement"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/servers/form/security.ts
 msgid "VLESS Encryption"
 msgstr ""
@@ -5857,6 +5939,14 @@ msgstr ""
 msgid "VPN server"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpAutopilot.ts
+msgid "Waiting"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpAutopilot.ts
+msgid "Waiting before retry"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/servers/tailscale.ts
 msgid "Waiting for approval in the console"
 msgstr ""
@@ -5871,6 +5961,14 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/servers/tailscale.ts
 msgid "Warnings"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpAutopilot.ts
+msgid "WARP Autopilot"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpAutopilot.ts
+msgid "WARP Autopilot status"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/tunnels/dialog.ts

@@ -894,6 +894,13 @@ function validate_tunnel_values(section) {
             fail_validation(owner + " has an invalid WARP persistent keepalive interval. Use values from 0 to 4294967295 with the start no greater than the end");
 
         if (endpoint_type == "warp") {
+            if (require("config.warp_autopilot").enabled(tunnel)) {
+                require("config.warp_autopilot").options(tunnel);
+                for (let other in sections_by_type("tunnel"))
+                    if (other[".name"] != tunnel[".name"] && require("config.warp_autopilot").controller_enabled(other) &&
+                        other.warp_profile_private_key == tunnel.warp_profile_private_key)
+                        fail_validation("WARP Autopilot needs a single controller per WARP profile. Disable Autopilot on one of the tunnels sharing this profile");
+            }
             let warp_address = trim(as_string(connections.option(tunnel, "warp_address", "")));
             if (warp_address != "" && !core_ip.valid_ip(warp_address) && !valid_hostname(warp_address))
                 fail_validation(owner + " has an invalid WARP server address. Use a hostname or an IP address");
@@ -1881,6 +1888,12 @@ function validate_runtime_config(context) {
     validate_runtime_display_names(servers, "Server", display_names);
     if (context.core_tags != null)
         validate_core_features(settings, sections, servers, context.core_tags);
+    if (context.core_tags != null && !context.warp_autopilot)
+        for (let tunnel in sections_by_type("tunnel")) {
+            let owner = uci_core.get_all(CONFIG_NAME, tunnel.section);
+            if (require("config.warp_autopilot").enabled(tunnel) && section_enabled(owner) && connections.is_outbound_action(owner?.action))
+                fail_validation("Update sing-box-forkop to use WARP Autopilot: warp-autopilot-v1 is required");
+        }
     validate_runtime_mark_ranges_context(context);
     validate_dns_settings(settings, sections, context);
     validate_native_rule_set_update_settings(settings);
@@ -1933,7 +1946,8 @@ function context_from_runtime() {
         sing_box_required_version: as_string(constants.SB_REQUIRED_VERSION),
         sing_box_version: features.version(),
         // Unknown without a core to ask, which the requirement check refuses first.
-        core_tags: features.tags()
+        core_tags: features.tags(),
+        warp_autopilot: features.warp_autopilot_supported()
     };
 }
 

@@ -20,6 +20,7 @@ let migration = require("config.migration");
 let fixture = require("fixture");
 let lifecycle = require("service.lifecycle");
 let geodata = require("geodata.service");
+let autopilot = require("service.warp_autopilot");
 let clash_api = require("singbox.clash_api");
 
 let world = null;
@@ -167,6 +168,8 @@ function reset(options) {
     rulesets.start_worker = () => { event("rule-set worker started"); return !world.ruleset_fails; };
     rulesets.stop_worker = () => { event("rule-set worker stopped"); return !world.stop_rulesets_fails; };
     rulesets.worker_current = () => !world.worker_stale;
+    autopilot.start_worker = () => { world.autopilot_running = !world.autopilot_fails; return world.autopilot_running; };
+    autopilot.stop_worker = () => { world.autopilot_running = false; return true; };
 
     global.sleep = function(ms) {
         world.slept++;
@@ -939,6 +942,22 @@ t.test("autostart is the rc.d link and nothing else", () => {
     fs.symlink("../init.d/forkop", lifecycle.paths.rc_dir + "/K99forkop");
     t.eq(lifecycle.disable(), 0);
     t.ok(fs.lstat(lifecycle.paths.rc_dir + "/S99forkop") == null && fs.lstat(lifecycle.paths.rc_dir + "/K99forkop") == null);
+});
+
+t.test("WARP Autopilot follows service start, reload and stop", () => {
+    reset();
+    t.eq(run(() => lifecycle.start()).result, 0);
+    t.eq(world.autopilot_running, true);
+    running();
+    world.autopilot_running = true;
+    t.eq(run(() => lifecycle.stop()).result, 0);
+    t.eq(world.autopilot_running, false);
+    reloaded();
+    t.eq(world.autopilot_running, true);
+    reset({ autopilot_fails: true });
+    t.eq(run(() => lifecycle.start()).result, 1);
+    t.eq(world.autopilot_running, false);
+    t.eq(failures_logged(), [ "[error] Failed to start WARP Autopilot" ]);
 });
 
 t.done();

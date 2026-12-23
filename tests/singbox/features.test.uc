@@ -119,4 +119,17 @@ t.test("SpeedTest requires the explicit core capability", () => {
     stub.restore();
 });
 
+t.test("WARP Autopilot requires an explicit core capability", () => {
+    let dir = stub.tmpdir();
+    features.paths.binary = dir + "/sing-box";
+    fs.writefile(features.paths.binary, "#!/bin/sh\n# old WARP core\n");
+    stub.commands([ [ features.paths.binary + " version", { stdout: version_text(BASE) } ] ]);
+    t.eq(features.warp_autopilot_supported(), false);
+    fs.writefile(features.paths.binary, "#!/bin/sh\n# hot WARP control core\n");
+    stub.commands([ [ features.paths.binary + " version", { stdout: version_text(BASE) + "Capabilities: warp-autopilot-v1\n" } ] ]);
+    t.eq(features.warp_autopilot_supported(), true);
+    t.eq(features.report().warp_autopilot, true);
+    stub.restore();
+});
+
 t.done();

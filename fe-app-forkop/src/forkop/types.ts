@@ -565,6 +565,7 @@ export namespace Forkop {
   // What the installed sing-box can do, from the tags it was built with
   // (singbox/features.uc). Unknown without a core to ask.
   export interface CoreFeatures {
+    warp_autopilot?: boolean;
     known: boolean;
     tags: string[];
     features: Record<string, { available: boolean; tags: string[] }>;

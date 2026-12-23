@@ -240,6 +240,7 @@
     ["mieru://opaque-native-payload", ["mieru"]]
   ],
   "core_report_base": {
+    "warp_autopilot": false,
     "known": true,
     "tags": [
       "badlinkname",

@@ -42,6 +42,7 @@ import { parseOutboundJsonObject } from '../outboundJson';
 import { addSSHOptions } from './sshForm';
 import { addOpenVPNOptions, applyImportedOpenVPN } from './openvpnForm';
 import { keepWarpGenerateButtonCurrent } from './warpGenerate';
+import { addWarpAutopilotOptions } from './warpAutopilot';
 import {
   addOpenConnectOptions,
   applyImportedOpenConnect,
@@ -846,6 +847,8 @@ export function showTunnelSettingsModal(
   };
   o.rmempty = true;
   o.depends('tunnel_type', 'warp');
+
+  addWarpAutopilotOptions(itemSection, context.adding ? '' : tunnelId);
 
   // A refused generation is logged, which raises an alert; only a call that never reached the router
   // is reported here.

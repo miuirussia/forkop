@@ -237,6 +237,7 @@ function stop_runtime(keep_watcher) {
     let ok = true;
     require("service.desync").stop_all();
     require("geodata.service").stop_worker();
+    require("service.warp_autopilot").stop_worker();
     if (!keep_watcher)
         watch.stop_worker();
     rulesets.stop_worker();
@@ -373,6 +374,10 @@ function start_runtime(prepared) {
     }
     if (!require("geodata.service").start_worker()) {
         log("error", "Failed to start the geodata update worker");
+        return false;
+    }
+    if (!require("service.warp_autopilot").start_worker()) {
+        log("error", "Failed to start WARP Autopilot");
         return false;
     }
 
@@ -711,6 +716,8 @@ function reload_runtime(reason) {
         return abort_reload("Failed to start the rule-set sync worker", true);
     if (!require("geodata.service").start_worker())
         return abort_reload("Failed to start the geodata update worker", true);
+    if (!require("service.warp_autopilot").start_worker())
+        return abort_reload("Failed to start WARP Autopilot", true);
     if (restart_worker) {
         try {
             guard.release();
