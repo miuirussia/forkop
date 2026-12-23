@@ -74,15 +74,16 @@ it.each(['beta', 'stable'] as const)(
   },
 );
 
-it.each(['1.15.0-beta.4-r2', '1.15.0~beta.4-r2', '1.15.0_beta4-r2'])(
-  'recognizes the installed beta in native spelling %s',
-  (version) => {
-    const nodes = renderCoreDialog(
-      { sing_box_version: version, sing_box_variant: 'base' },
-      vi.fn(),
-    ) as unknown as Node[];
-    expect(all(nodes).find((node) => node.type === 'select')!.value).toBe(
-      'beta',
-    );
-  },
-);
+it.each([
+  '1.15.0-beta.4-r2',
+  '1.15.0~beta.4-r2',
+  '1.15.0_beta4-r2',
+  '1.15.0_rc1-r1',
+  '1.15.0-alpha.2-r1',
+])('recognizes the installed beta in native spelling %s', (version) => {
+  const nodes = renderCoreDialog(
+    { sing_box_version: version, sing_box_variant: 'base' },
+    vi.fn(),
+  ) as unknown as Node[];
+  expect(all(nodes).find((node) => node.type === 'select')!.value).toBe('beta');
+});

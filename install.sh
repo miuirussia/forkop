@@ -924,6 +924,12 @@ fetch_or_fail() { # fetch_or_fail URL FILE NAME RELEASE: a file of a release, or
 
 discover_beta() {
 	local page=1 status tag best='' saved_mirror=$MIRROR
+	local filter='@[@.draft=false && @.prerelease=true].tag_name'
+	local pattern='^v[0-9]+\.[0-9]+\.[0-9]+-(alpha|beta|rc)\.[0-9]+-r[0-9]+$'
+	if [ "${1:-}" = auto ]; then
+		filter='@[@.draft=false].tag_name'
+		pattern='^v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?-r[0-9]+$'
+	fi
 	# Mirrors carry assets, not trustworthy publication metadata. Always discover through GitHub.
 	# Each release lists hundreds of assets: ten per page bound parser memory on routers.
 	# At most 200 pages retain coverage of the original 2,000-release history limit.
@@ -941,16 +947,26 @@ discover_beta() {
 			! jsonfilter -i "$WORK/core.releases" -e '@' >/dev/null 2>&1; then
 			fail 1 release "$(t 'Invalid beta release listing from GitHub' 'Некорректный список бета-релизов GitHub')"
 		fi
-		jsonfilter -i "$WORK/core.releases" -e '@[@.draft=false && @.prerelease=true].tag_name' >"$WORK/core.tags" 2>/dev/null
+		jsonfilter -i "$WORK/core.releases" -e "$filter" >"$WORK/core.tags" 2>/dev/null
 		while IFS= read -r tag; do
-			printf '%s\n' "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+-beta\.[0-9]+-r[0-9]+$' || continue
-			if [ -z "$best" ] || older "${best#v}" "${tag#v}"; then best=$tag; fi
+			printf '%s\n' "$tag" | grep -Eq "$pattern" || continue
+			[ -z "$best" ] || older "${best#v}" "${tag#v}" || continue
+			if [ "${1:-}" = auto ]; then
+				C_TAG=$tag
+				fetch_release core
+				[ "$C_TAG" = "$tag" ] && [ "v$C_VERSION" = "$tag" ] ||
+					fail 1 release "$(t 'Beta manifest does not match the published release' 'Манифест беты не соответствует опубликованному релизу')"
+				[ -z "$C_FORKOP_MIN" ] || ! older "$RESULT_FORKOP" "$C_FORKOP_MIN" || continue
+				[ -z "$F_CORE_MIN" ] || ! older "$C_VERSION" "$F_CORE_MIN" || continue
+			fi
+			best=$tag
 		done <"$WORK/core.tags"
 		[ -n "$(jsonfilter -i "$WORK/core.releases" -e '@[9]' 2>/dev/null)" ] || break
 		page=$((page + 1))
 	done
 	[ "$page" -le 200 ] || fail 1 release "$(t 'Too many core releases to discover beta safely' 'Слишком много релизов ядра для безопасного поиска беты')"
-	[ -n "$best" ] || fail 1 release "$(t 'No published beta core is available' 'Опубликованных бета-ядер нет')"
+	[ -n "$best" ] || [ "${1:-}" = auto ] ||
+		fail 1 release "$(t 'No published beta core is available' 'Опубликованных бета-ядер нет')"
 	C_TAG=$best
 	rm -f "$WORK/core.releases" "$WORK/core.tags"
 }
@@ -1000,6 +1016,12 @@ fetch_release() { # fetch_release forkop|core: the selected release's manifest, 
 }
 
 resolve_release() {
+	local selected_channel=$CORE_CHANNEL
+	# Ordinary prerelease updates include stable releases; explicit channels stay restricted.
+	if [ -z "$selected_channel" ] && [ "$REINSTALL" = 0 ] &&
+		printf '%s\n' "$(release_version "$CORE_OLD")" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+-(alpha|beta|rc)\.[0-9]+-r[0-9]+(\+[0-9]+)?$'; then
+		selected_channel=auto
+	fi
 	if [ "$REINSTALL" = 1 ]; then
 		[ -n "$FORKOP_OLD" ] && [ -n "$CORE_OLD" ] ||
 			fail 1 not_installed "$(t 'Reinstallation needs Forkop and sing-box-forkop to be installed' 'Для переустановки должны быть установлены Forkop и sing-box-forkop')"
@@ -1030,10 +1052,11 @@ resolve_release() {
 			finish 1 command_only
 		fi
 	fi
-	[ "$CORE_CHANNEL" != beta ] || discover_beta
+	decide_forkop
+	case "$selected_channel" in beta | auto) discover_beta "$selected_channel" ;; esac
 	local selected_tag=$C_TAG
-	fetch_release core
-	if [ "$CORE_CHANNEL" = beta ]; then
+	[ "$selected_channel" = auto ] && [ "$C_TAG" = "v$C_VERSION" ] || fetch_release core
+	if [ -n "$selected_tag" ] && { [ "$selected_channel" = beta ] || [ "$selected_channel" = auto ]; }; then
 		[ "$C_TAG" = "$selected_tag" ] && [ "v$C_VERSION" = "$selected_tag" ] ||
 			fail 1 release "$(t 'Beta manifest does not match the published release' 'Манифест беты не соответствует опубликованному релизу')"
 	fi
@@ -1045,7 +1068,6 @@ resolve_release() {
 		printf '%s\n' "$C_VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+-r[0-9]+$' ||
 			fail 1 release "$(t 'The stable core manifest is not a stable fork release' 'Манифест стабильного ядра не является стабильным релизом форка')"
 	fi
-	decide_forkop
 	decide_core
 	if [ "$CORE_ACTION" = install ] && [ "${FORKOP_INSTALL_FROM_LUCI:-}" = 1 ]; then
 		local core_command

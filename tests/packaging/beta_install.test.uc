@@ -30,6 +30,129 @@ t.test("channel options require a known channel, explicit variant and compatible
         t.eq(shell("parse_args --core-channel=" + channel + " --variant tiny\nprintf '%s' \"$BAD_ARG|$CORE_CHANNEL|$VARIANT\""), "|" + channel + "|tiny");
 });
 
+t.test("ordinary updates follow prereleases unless stable is explicitly selected", () => {
+    for (let row in [
+        [ "1.15.0_beta4-r4", "", "prerelease" ],
+        [ "1.15.0~rc.1-r1", "", "prerelease" ],
+        [ "1.15.0-alpha.2-r1", "", "prerelease" ],
+        [ "1.14.10-r3", "", "latest" ],
+        [ "1.15.0_beta4-r4", "stable", "latest" ]
+    ]) {
+        t.eq(shell(`
+CORE_OLD=` + row[0] + ` CORE_CHANNEL=` + row[1] + `
+fetch_release() {
+    [ "$1" = core ] || return 0
+    if [ -n "$C_TAG" ]; then printf prerelease; else printf latest; fi
+    C_VERSION=1.15.0-rc.2-r1 C_TAG=v1.15.0-rc.2-r1
+    [ "$CORE_CHANNEL" != stable ] || C_VERSION=1.14.10-r3
+}
+discover_beta() { C_TAG=v1.15.0-rc.2-r1; }
+decide_forkop() { :; }
+decide_core() { :; }
+choose_translation() { :; }
+resolve_release
+`), row[2]);
+    }
+});
+
+function published_update(versions, options, status) {
+    let listing = map(versions, (version) => ({ tag_name: "v" + version,
+        draft: false, prerelease: match(version, /-(alpha|beta|rc)\./) != null }));
+    if (length(versions))
+        push(listing, { tag_name: "v99.0.0-r1", draft: true, prerelease: false });
+    return shell("LISTING=" + exec.command_line([ sprintf("%J", listing) ]) + `
+PM=opkg CORE_OLD=1.15.0~rc.1-r1 CORE_OLD_VARIANT=base
+FORKOP_OLD=2.1.2-r29 APP_OLD=2.1.2-r29 STABLE=1.15.0-r1
+INCOMPATIBLE=0
+native_rank() {
+    case "$1" in
+      1.14.10-r3) echo 1;;
+      '1.15.0~rc.1-r1'|1.15.0_rc1-r1) echo 2;;
+      '1.15.0~rc.2-r1'|1.15.0_rc2-r1) echo 3;;
+      1.15.0-r1) echo 4;;
+      '1.16.0~alpha.1-r1'|1.16.0_alpha1-r1) echo 5;;
+      2.1.2-r29) echo 6;;
+      2.1.2-r30) echo 7;;
+      *) echo "unexpected comparison: $1" >&2; exit 9;;
+    esac
+}
+opkg() {
+    local left right
+    left=$(native_rank "$2") && right=$(native_rank "$4") || exit 9
+    if [ "$3" = '=' ]; then [ "$left" -eq "$right" ]; else [ "$left" -lt "$right" ]; fi
+}
+apk() {
+    [ "$1" != add ] || { echo --force-reinstall; return; }
+    local left right
+    left=$(native_rank "$3") && right=$(native_rank "$4") || exit 9
+    if [ "$left" -eq "$right" ]; then echo '=';
+    elif [ "$left" -lt "$right" ]; then echo '<'; else echo '>'; fi
+}
+download() {
+    local version required=2.1.2-r29
+    case "$1" in
+      */forkop/releases/latest|*/forkop/releases/tags/2.1.2-r29)
+        printf '{"assets":[{"name":"release.json","url":"https://fixture/forkop.json"}]}' >"$2";;
+      https://fixture/forkop.json)
+        printf '{"schema":1,"name":"forkop","version":"2.1.2-r29","tag":"2.1.2-r29","requires":{}}' >"$2";;
+      */sing-box-forkop/releases[?]*) printf '%s' "$LISTING" >"$2";;
+      */sing-box-forkop/releases/latest|*/sing-box-forkop/releases/tags/v*)
+        version=\${1##*/v}
+        [ "\${1##*/}" != latest ] || version=$STABLE
+        printf '{"assets":[{"name":"release.json","url":"https://fixture/%s"}]}' "$version" >"$2";;
+      https://fixture/*)
+        version=\${1##*/}
+        [ "$INCOMPATIBLE|$version" != '1|1.16.0-alpha.1-r1' ] || required=2.1.2-r30
+        printf '{"schema":1,"name":"sing-box-forkop","version":"%s","tag":"v%s","requires":{"forkop":"%s"}}' "$version" "$version" "$required" >"$2";;
+      *) echo "unexpected download: $1"; exit 9;;
+    esac
+}
+` + (options || "") + `
+resolve_release
+printf 'resolved=%s|%s|%s' "$CORE_ACTION" "$RESULT_CORE" "$CORE_DOWNGRADE"
+`, status);
+}
+
+t.test("ordinary prerelease updates advance to the newest published stable or prerelease", () => {
+    for (let manager in [ "opkg", "apk" ])
+        for (let installed in [ "1.15.0-rc.1-r1", "1.15.0~rc.1-r1", "1.15.0_rc1-r1" ])
+            for (let row in [
+                [ [ "1.15.0-r1", "1.15.0-rc.1-r1" ], "1.15.0-r1" ],
+                [ [ "1.16.0-alpha.1-r1", "1.15.0-r1" ], "1.16.0-alpha.1-r1" ],
+                [ [ "1.14.10-r3", "1.15.0-rc.2-r1" ], "1.15.0-rc.2-r1" ]
+            ])
+                t.contains(published_update(row[0], "PM=" + manager + " CORE_OLD=" + installed),
+                    "resolved=install|" + row[1] + "|0", manager + " " + installed);
+});
+
+for (let versions in [ [], [ "1.15.0-r1" ] ])
+t.test("ordinary updates still reach stable with prerelease history " + sprintf("%J", versions), () => {
+    t.contains(published_update(versions), "resolved=install|1.15.0-r1|0");
+});
+
+t.test("ordinary updates choose a compatible stable when a newer prerelease needs a newer Forkop", () => {
+    for (let versions in [ [ "1.16.0-alpha.1-r1", "1.15.0-r1" ], [ "1.15.0-r1", "1.16.0-alpha.1-r1" ] ])
+        t.contains(published_update(versions, "INCOMPATIBLE=1"), "resolved=install|1.15.0-r1|0");
+    t.contains(published_update([ "1.16.0-alpha.1-r1", "1.15.0-rc.2-r1", "1.14.10-r3" ], "INCOMPATIBLE=1"),
+        "resolved=install|1.15.0-rc.2-r1|0");
+});
+
+t.test("ordinary updates retain a newer installed prerelease", () => {
+    t.contains(published_update([ "1.14.10-r3", "1.15.0-rc.1-r1" ], "CORE_OLD=1.15.0~rc.2-r1"),
+        "resolved=none|1.15.0~rc.2-r1|0");
+});
+
+t.test("explicit channels and reinstall retain their release selection", () => {
+    t.contains(published_update([ "1.15.0-r1", "1.15.0-rc.2-r1" ], "CORE_CHANNEL=beta VARIANT=base"),
+        "resolved=install|1.15.0-rc.2-r1|0");
+    t.contains(published_update([ "1.15.0-r1" ], "CORE_CHANNEL=beta VARIANT=base", 1), "No published beta core");
+    t.contains(published_update([ "1.16.0-alpha.1-r1" ], "CORE_CHANNEL=stable VARIANT=base STABLE=1.14.10-r3"),
+        "resolved=install|1.14.10-r3|1");
+    for (let manager in [ "opkg", "apk" ])
+        t.contains(published_update([ "1.15.0-r1" ], "PM=" + manager + " REINSTALL=1"),
+            "resolved=install|1.15.0-rc.1-r1|0");
+});
+
 t.test("real jsonfilter discovers only published fork betas, including with a mirror", () => {
     let result = shell(`
 MIRROR=https://mirror.example

@@ -4381,3 +4381,6 @@ msgstr "Цепочка этапов Zapret (chain)"
 
 msgid "Zapret stages (JSON array)"
 msgstr "Этапы Zapret (массив JSON)"
+
+msgid "Installed version %s (%s)"
+msgstr "Установленная версия %s (%s)"

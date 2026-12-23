@@ -6107,3 +6107,6 @@ msgstr ""
 #: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
 msgid "Zapret stages (JSON array)"
 msgstr ""
+
+msgid "Installed version %s (%s)"
+msgstr ""

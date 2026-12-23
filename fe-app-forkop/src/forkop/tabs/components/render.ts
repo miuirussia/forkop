@@ -26,7 +26,7 @@ export function render() {
           [
             E('b', {}, _('Installed versions')),
             versionRow('Forkop', 'components-forkop-version'),
-            versionRow('sing-box-forkop', 'components-core-version'),
+            versionRow(_('Core'), 'components-core-version'),
           ],
         ),
         E('div', {

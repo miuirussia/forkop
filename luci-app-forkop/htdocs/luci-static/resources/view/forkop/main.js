@@ -159,7 +159,7 @@ function render() {
           [
             textE("b", {}, _("Installed versions")),
             versionRow("Forkop", "components-forkop-version"),
-            versionRow("sing-box-forkop", "components-core-version")
+            versionRow(_("Core"), "components-core-version")
           ]
         ),
         textE("div", {
@@ -3440,7 +3440,7 @@ function renderCoreDialog(info, onInstall) {
     textE("option", { value: "stable" }, _("Stable")),
     textE("option", { value: "beta" }, _("Beta"))
   ]);
-  channel.value = /[~_-]beta\.?\d/.test(info.sing_box_version) ? "beta" : "stable";
+  channel.value = /[~_-](alpha|beta|rc)\.?\d/.test(info.sing_box_version) ? "beta" : "stable";
   const variant = textE(
     "select",
     { class: "cbi-input-select" },
@@ -3457,7 +3457,10 @@ function renderCoreDialog(info, onInstall) {
     textE(
       "p",
       {},
-      `${_("Installed versions")}: sing-box-forkop ${info.sing_box_version} (${info.sing_box_variant})`
+      _("Installed version %s (%s)").format(
+        info.sing_box_version,
+        info.sing_box_variant
+      )
     ),
     field2(_("Release channel"), channel),
     field2(_("Build"), variant),
@@ -5004,11 +5007,15 @@ controls at least, growing with its output up to its limit. */
 .fkp_components-page__version > div {
     min-width: 0;
     overflow-wrap: anywhere;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.4rem;
 }
 
 .fkp_components-page__badge {
     display: inline-block;
-    margin-left: 0.4rem;
+    flex-shrink: 0;
     padding: 0.1rem 0.35rem;
     border-radius: 0.25rem;
     color: var(--text-color-medium);

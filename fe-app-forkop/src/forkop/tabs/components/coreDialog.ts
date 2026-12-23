@@ -9,7 +9,7 @@ export function renderCoreDialog(
     E('option', { value: 'stable' }, _('Stable')),
     E('option', { value: 'beta' }, _('Beta')),
   ]) as HTMLSelectElement;
-  channel.value = /[~_-]beta\.?\d/.test(info.sing_box_version)
+  channel.value = /[~_-](alpha|beta|rc)\.?\d/.test(info.sing_box_version)
     ? 'beta'
     : 'stable';
   const variant = E(
@@ -31,7 +31,10 @@ export function renderCoreDialog(
     E(
       'p',
       {},
-      `${_('Installed versions')}: sing-box-forkop ${info.sing_box_version} (${info.sing_box_variant})`,
+      _('Installed version %s (%s)').format(
+        info.sing_box_version,
+        info.sing_box_variant,
+      ),
     ),
     field(_('Release channel'), channel),
     field(_('Build'), variant),

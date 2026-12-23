@@ -99,11 +99,15 @@ controls at least, growing with its output up to its limit. */
 .fkp_components-page__version > div {
     min-width: 0;
     overflow-wrap: anywhere;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.4rem;
 }
 
 .fkp_components-page__badge {
     display: inline-block;
-    margin-left: 0.4rem;
+    flex-shrink: 0;
     padding: 0.1rem 0.35rem;
     border-radius: 0.25rem;
     color: var(--text-color-medium);
