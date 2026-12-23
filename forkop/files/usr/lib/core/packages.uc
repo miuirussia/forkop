@@ -89,11 +89,11 @@ function apk_version(name) {
         apk_list_version(name, exec.output([ "apk", "info", "-v", name ]));
 }
 
-// X.Y.Z-rN for a release and X.Y.Z-rN+K between releases; the forms of the cores built on
+// X.Y.Z[-beta.N]-rN for a release and +K between releases; the forms of the cores built on
 // sing-box-extended count too, so an old core is reported as outdated, not as a foreign one.
 function forkop_core_version(value) {
     value = trim(value ?? "");
-    return match(value, /^[0-9]+\.[0-9]+\.[0-9]+-r[0-9]+(\+[0-9]+)?$/) ||
+    return match(value, /^[0-9]+\.[0-9]+\.[0-9]+([-~_](alpha|beta|rc)\.?[0-9]+)?-r[0-9]+(\+[0-9]+)?$/) ||
         match(value, /^[0-9][0-9A-Za-z._+~-]*-extended-[0-9][0-9A-Za-z._+~-]*-f[0-9]+$/) ||
         match(value, /^[0-9][0-9A-Za-z._+~-]*-forkop[.][0-9]+$/) ? value : "";
 }
@@ -104,7 +104,7 @@ function recorded_sing_box_version() {
 
 // As the release spells it, with "-" where the package version carries "~".
 function sing_box_version() {
-    return replace(recorded_sing_box_version(), /~/g, "-");
+    return replace(replace(recorded_sing_box_version(), /^([0-9]+\.[0-9]+\.[0-9]+)_(alpha|beta|rc)\.?([0-9]+)([-+]|$)/, "$1-$2.$3$4"), /~/g, "-");
 }
 
 // The variant the core package was built as, or "" for a core no package recorded.

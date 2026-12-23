@@ -27,4 +27,24 @@ t.test("an older version is not", () => {
         t.eq(version.version_at_least(pair[0], pair[1]), false, pair[0] + " < " + pair[1]);
 });
 
+t.test("upstream prerelease versions sort before stable cores and compare numerically", () => {
+    for (let pair in [
+        [ "1.14.4-r6", "1.15.0-beta.4-r0+12" ],
+        [ "1.15.0-alpha.1-r1", "1.15.0-beta.1-r1" ],
+        [ "1.15.0-beta.4-r12", "1.15.0-beta.10-r1" ],
+        [ "1.15.0-beta.4-r1", "1.15.0-beta.4-r2" ],
+        [ "1.15.0-beta.4-r1", "1.15.0-beta.4-r1+2" ],
+        [ "1.15.0-beta.4-r1", "1.15.0-rc.1-r1" ],
+        [ "1.15.0-beta.4-r1", "1.15.0" ],
+        [ "1.15.0-rc.1-r1", "1.15.0-r1" ]
+    ]) {
+        t.eq(version.version_compare(pair[0], pair[1]), -1, pair[0] + " < " + pair[1]);
+        t.eq(version.version_compare(pair[1], pair[0]), 1);
+    }
+    t.eq(version.version_compare("1.15.0-beta.4-r1", "1.15.0~beta.4-r1"), 0);
+    t.eq(version.version_compare("1.15.0-beta.4-r1", "1.15.0_beta4-r1"), 0);
+    t.eq(version.version_compare("1.15.0_beta4-r1", "1.15.0-r1"), -1);
+    t.eq(version.version_compare("1.15.0_beta4-r1", "1.15.0_beta10-r1"), -1);
+});
+
 t.done();

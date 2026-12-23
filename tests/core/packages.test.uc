@@ -82,6 +82,21 @@ t.test("a core release records X.Y.Z-rN and a build between releases X.Y.Z-rN+K"
     }
 });
 
+t.test("prerelease cores keep the upstream suffix and the fork revision", () => {
+    for (let recorded in [ "1.15.0-beta.4-r1", "1.15.0-beta.4-r0+12", "1.15.0-alpha.1-r2", "1.15.0-rc.1-r3" ]) {
+        fs.writefile(packages.paths.sing_box_version, recorded + "\n");
+        t.eq(packages.forkop_core_version(recorded), recorded);
+        t.eq(packages.sing_box_version(), recorded);
+        fs.writefile(packages.paths.sing_box_version, replace(recorded, "-beta", "~beta"));
+        t.eq(packages.sing_box_version(), recorded, "package spelling is displayed as the upstream version");
+        let apk_version = replace(recorded, /-(alpha|beta|rc)\.([0-9]+)/, "_$1$2");
+        fs.writefile(packages.paths.sing_box_version, apk_version);
+        t.eq(packages.sing_box_version(), recorded, "APK spelling is displayed as the upstream version");
+    }
+    for (let recorded in [ "1.15.0-beta.4", "1.15.0-beta-r1", "1.15.0-beta.4-r", "1.15.0-beta.4-r1+", "1.15.0-beta.4-r1+2+3" ])
+        t.eq(packages.forkop_core_version(recorded), "", recorded);
+});
+
 t.test("the variant is the one the core package records, and only a known one", () => {
     packages.paths.sing_box_variant = dir + "/sing-box-forkop.variant";
     for (let variant in [ "base", "full", "tiny", "custom" ]) {

@@ -8,6 +8,22 @@ function build(data) {
     return generator.build({ service_address: "127.0.0.1" });
 }
 
+t.test("upstream TLS fragmentation and Naive window options pass through JSON outbounds", () => {
+    for (let fragment in [ "segment", "disorder", "record", true ]) {
+        let outbound = {
+            type: "naive", tag: "Naive", server: "proxy.example", server_port: 443,
+            stream_receive_window: "8MiB", connection_receive_window: "16MiB",
+            connection_rotation_interval: "5m", tls: { enabled: true, fragment }
+        };
+        let config = build({
+            settings: fixture.settings(),
+            section: [ { ".name": "proxy", enabled: "1", action: "connection",
+                outbound_jsons: [ sprintf("%J", outbound) ] } ]
+        });
+        t.eq(q.outbound(config, "proxy/Naive"), { ...outbound, tag: "proxy/Naive" });
+    }
+});
+
 function runtime_tags_config() {
     return build({
         settings: { log_level: "warn", bittorrent_direct: "1" },

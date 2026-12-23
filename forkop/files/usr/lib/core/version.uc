@@ -14,10 +14,15 @@ function strip_leading_zeroes(value) {
     return substr(value, i);
 }
 
-// opkg's ordering: "1.13.18-extended-2.6.5" after "1.13.18", a "~" segment before everything.
+function comparable_version(value) {
+    value = as_string(value);
+    return replace(value, /^([0-9]+\.[0-9]+\.[0-9]+)[-~_](alpha|beta|rc)\.?([0-9]+)($|[-+])/, "$1~$2.$3$4");
+}
+
+// opkg's ordering, with upstream prereleases ordered like their packaged "~" spelling.
 function version_compare(lhs, rhs) {
-    lhs = as_string(lhs);
-    rhs = as_string(rhs);
+    lhs = comparable_version(lhs);
+    rhs = comparable_version(rhs);
 
     let li = 0, ri = 0;
     while (li < length(lhs) || ri < length(rhs)) {

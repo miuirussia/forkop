@@ -25,6 +25,23 @@ describe('validateOutboundJson', () => {
     expect(validateOutboundJson(value)).toBe(true);
   });
 
+  it.each(['segment', 'disorder', 'record', true])(
+    'accepts upstream TLS fragmentation %s and Naive window settings',
+    (fragment) => {
+      const outbound = {
+        type: 'naive',
+        tag: 'Naive',
+        server: 'proxy.example',
+        server_port: 443,
+        stream_receive_window: '8MiB',
+        connection_receive_window: '16MiB',
+        connection_rotation_interval: '5m',
+        tls: { enabled: true, fragment },
+      };
+      expect(validateOutboundJson(JSON.stringify(outbound))).toBe(true);
+    },
+  );
+
   it('rejects empty input', () => {
     const result = validateOutboundJson('');
 

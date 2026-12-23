@@ -8,6 +8,9 @@ describe('formatSingBoxVersion', () => {
         sing_box_version: '1.13.14-extended-2.5.2-forkop.1',
       }),
     ).toBe('1.13.14-extended-2.5.2-forkop.1');
+    expect(
+      formatSingBoxVersion({ sing_box_version: '1.15.0-beta.4-r0+12' }),
+    ).toBe('1.15.0-beta.4-r0+12');
     expect(formatSingBoxVersion({ sing_box_version: 'not installed' })).toBe(
       'Not installed',
     );
