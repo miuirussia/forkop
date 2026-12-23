@@ -8,7 +8,7 @@ let exec = require("core.exec");
 // Its main entry point never runs, so these tests touch only their temporary directory.
 let source = replace(fs.readfile(repo.path("install.sh")), /\nmain "\$@"\s*$/, "\n");
 
-function shell(body, expected_status) {
+function shell(body, expected_status, real_comparisons) {
     let dir = stub.tmpdir();
     let script = dir + "/test.sh";
     fs.writefile(script, source + "\nWORK=" + exec.command_line([ dir ]) + `
@@ -17,8 +17,7 @@ FORKOP_OLD=2.0.0 APP_OLD=2.0.0 I18N_OLD=2.0.0 CORE_OLD=1.14.4-r6 CORE_OLD_VARIAN
 step() { :; }
 log() { :; }
 may_ask() { return 1; }
-vercmp() { echo 0; }
-older() { return 1; }
+` + (real_comparisons ? "" : "vercmp() { echo 0; }\nolder() { return 1; }\n") + `
 core_has_phobos() { return 0; }
 download() { printf '%s\n' "$1" >>"$WORK/downloads"; : >"$2"; }
 jsonfilter() {
@@ -91,6 +90,126 @@ cat "$WORK/downloads"
         "https://api.github.com/repos/miuirussia/sing-box-forkop/releases/tags/v1.14.4-r6",
         "https://assets.example/release.json"
     ]);
+});
+
+t.test("reinstall resolves equivalent prerelease spellings with the real version comparison flow", () => {
+    for (let release in [ "1.15.0-alpha.1-r1", "1.15.0-beta.4-r1", "1.15.0-rc.2-r3",
+        "1.14.4-r30", "1.13.18-extended-2.6.5-f165" ]) {
+        let spellings = uniq([ release, replace(release, /-(alpha|beta|rc)\./, "~$1."),
+            replace(release, /-(alpha|beta|rc)\./, "_$1") ]);
+        for (let manager in [ "opkg", "apk" ]) {
+            for (let installed in spellings) {
+                let result = shell(`
+PM=` + manager + ` CORE_OLD=` + installed + `
+# Only exact comparisons succeed here: the real vercmp/older functions must
+# recognize equivalent release spellings before deciding to reinstall.
+opkg() { [ "$1" = compare-versions ] && [ "$2" = "$4" ] && [ "$3" = '=' ]; }
+apk() {
+    if [ "$1" = add ]; then echo --force-reinstall;
+    elif [ "$3" = "$4" ]; then echo '='; else echo '>'; fi
+}
+read_manifest() {
+    if [ "$2" = forkop ]; then printf '2.0.0\\n2.0.0\\n%s\\n' '` + release + `';
+    else printf '%s\\nv%s\\n' '` + release + `' '` + release + `'; fi
+}
+fail() { cat "$WORK/downloads"; echo "$2"; exit "$1"; }
+parse_args --reinstall --quiet
+resolve_release
+printf '%s\\n' "$CORE_ACTION|$CORE_REINSTALL|$RESULT_CORE|$RESULT_VARIANT"
+cat "$WORK/downloads"
+`, 0, true);
+                t.contains(result, "/releases/tags/v" + release, manager + " " + installed);
+                t.contains(result, "install|1|" + release + "|full", manager + " " + installed);
+                t.excludes(result, "/releases/latest");
+            }
+        }
+    }
+});
+
+t.test("core ordering uses native prerelease versions for both package managers", () => {
+    // Each row is one version in raw, opkg and apk spelling, ordered oldest first.
+    let versions = [
+        [ "1.13.18-extended-2.6.5-f165" ],
+        [ "1.14.4-r30" ],
+        [ "1.15.0-alpha.1-r1", "1.15.0~alpha.1-r1", "1.15.0_alpha1-r1" ],
+        [ "1.15.0-beta.4-r1", "1.15.0~beta.4-r1", "1.15.0_beta4-r1" ],
+        [ "1.15.0-beta.4-r2", "1.15.0~beta.4-r2", "1.15.0_beta4-r2" ],
+        [ "1.15.0-beta.10-r1", "1.15.0~beta.10-r1", "1.15.0_beta10-r1" ],
+        [ "1.15.0-rc.2-r1", "1.15.0~rc.2-r1", "1.15.0_rc2-r1" ],
+        [ "1.15.0-r1" ],
+        [ "1.15.0-r2" ]
+    ];
+    for (let manager in [ "opkg", "apk" ]) {
+        let body = "PM=" + manager + "\nnative_rank() {\ncase \"$1\" in\n";
+        for (let i = 0; i < length(versions); i++)
+            body += (versions[i][manager == "apk" ? 2 : 1] ?? versions[i][0]) + ") echo " + i + ";;\n";
+        body += `*) return 1;;
+esac
+}
+# Invalid spellings fail, as native package managers do. The table supplies
+# native ordering without teaching these fakes the installer's normalization.
+opkg() {
+    local left right
+    left=$(native_rank "$2") && right=$(native_rank "$4") || return 1
+    if [ "$3" = '=' ]; then [ "$left" -eq "$right" ]; else [ "$left" -lt "$right" ]; fi
+}
+apk() {
+    local left right
+    left=$(native_rank "$3") && right=$(native_rank "$4") || return 1
+    if [ "$left" -eq "$right" ]; then echo '=';
+    elif [ "$left" -lt "$right" ]; then echo '<'; else echo '>'; fi
+}
+`;
+        let expected = [];
+        for (let i = 0; i < length(versions); i++) {
+            for (let left in versions[i]) {
+                for (let right in versions[i]) {
+                    body += "vercmp " + left + " " + right + "\n";
+                    push(expected, "0");
+                }
+                if (i + 1 < length(versions)) {
+                    for (let right in versions[i + 1]) {
+                        body += "vercmp " + left + " " + right + "\nvercmp " + right + " " + left + "\n";
+                        push(expected, "-1", "1");
+                    }
+                }
+            }
+        }
+        body += `
+check_compatible() { :; }
+info() { :; }
+CORE_OLD=1.14.4-r30 C_VERSION=1.15.0-beta.4-r1
+decide_core
+echo "$CORE_ACTION|$CORE_REINSTALL|$RESULT_CORE"
+CORE_ACTION=none CORE_REINSTALL=0
+CORE_OLD=1.15.0_beta4-r1 C_VERSION=1.15.0-beta.4-r2
+decide_core
+echo "$CORE_ACTION|$CORE_REINSTALL|$RESULT_CORE"
+CORE_ACTION=none CORE_REINSTALL=0
+CORE_OLD=1.15.0_beta10-r1 C_VERSION=1.15.0-beta.4-r2
+decide_core
+echo "$CORE_ACTION|$CORE_REINSTALL|$RESULT_CORE"
+`;
+        push(expected, "install|0|1.15.0-beta.4-r1", "install|0|1.15.0-beta.4-r2", "none|0|1.15.0_beta10-r1");
+        let actual = split(shell(body, 0, true), "\n");
+        t.eq(length(actual), length(expected), manager);
+        for (let i = 0; i < length(expected); i++)
+            t.eq(actual[i], expected[i], manager + " comparison " + i);
+    }
+});
+
+t.test("reinstall still refuses a different prerelease revision", () => {
+    let result = shell(`
+CORE_OLD=1.15.0_beta4-r1
+read_manifest() {
+    if [ "$2" = forkop ]; then printf '2.0.0\\n2.0.0\\n';
+    else printf '1.15.0-beta.4-r2\\nv1.15.0-beta.4-r2\\n'; fi
+}
+fail() { echo "$2"; exit "$1"; }
+REINSTALL=1
+resolve_release
+`, 1, true);
+    t.eq(result, "release");
 });
 
 t.test("a mirror supplies the installed releases, while a regular update still asks for latest", () => {

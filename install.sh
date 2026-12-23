@@ -374,7 +374,22 @@ pm_errors() { # what the package manager complained of in its output file $1, on
 	printf '%s' "${errors:-$(t 'see the log' 'подробности в журнале')}"
 }
 
+release_version() { # the release spelling of a core's raw, opkg or apk prerelease version
+	printf '%s\n' "$1" | sed -E 's/^([0-9]+\.[0-9]+\.[0-9]+)[~_-](alpha|beta|rc)\.?([0-9]+)(-r[0-9]+(\+[0-9]+)?)$/\1-\2.\3\4/'
+}
+
+comparison_version() { # the selected package manager's native prerelease spelling
+	local replacement='\1~\2.\3\4'
+	[ "$PM" != apk ] || replacement='\1_\2\3\4'
+	printf '%s\n' "$1" | sed -E "s/^([0-9]+\.[0-9]+\.[0-9]+)[~_-](alpha|beta|rc)\.?([0-9]+)(-r[0-9]+(\+[0-9]+)?)$/$replacement/"
+}
+
 vercmp() { # vercmp A B: -1, 0 or 1 in the order of the package manager
+	set -- "$(comparison_version "$1")" "$(comparison_version "$2")"
+	if [ "$1" = "$2" ]; then
+		echo 0
+		return
+	fi
 	if [ "$PM" = apk ]; then
 		case "$(apk version -t "$1" "$2" 2>/dev/null)" in
 		'<') echo -1 ;; '>') echo 1 ;; *) echo 0 ;;
@@ -965,7 +980,7 @@ resolve_release() {
 		*) fail 1 custom_core "$(t 'A custom core cannot be reinstalled from a release' 'Кастомное ядро нельзя переустановить из релиза')" \
 			"$(t 'Choose an official build first: --variant base, full or tiny' 'Сначала выберите официальную сборку: --variant base, full или tiny')" ;;
 		esac
-		F_TAG=$FORKOP_OLD C_TAG=v$CORE_OLD
+		F_TAG=$FORKOP_OLD C_TAG=v$(release_version "$CORE_OLD")
 		step release "$(t 'Looking for the installed versions' 'Поиск установленных версий')"
 	else
 		step release "$(t 'Looking for the latest version' 'Поиск последней версии')"
@@ -982,7 +997,7 @@ resolve_release() {
 	fi
 	fetch_release core
 	if [ "$REINSTALL" = 1 ]; then
-		[ "$F_VERSION" = "$FORKOP_OLD" ] && [ "$C_VERSION" = "$CORE_OLD" ] ||
+		[ "$F_VERSION" = "$FORKOP_OLD" ] && [ "$(release_version "$C_VERSION")" = "$(release_version "$CORE_OLD")" ] ||
 			fail 1 release "$(t 'The release versions differ from the installed versions' 'Версии релизов отличаются от установленных версий')"
 	fi
 	decide_forkop
