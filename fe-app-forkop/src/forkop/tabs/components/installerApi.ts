@@ -9,6 +9,7 @@ export const INSTALLER_ACTIONS: readonly Forkop.InstallerAction[] = [
   'reinstall',
   'variant',
   'uninstall',
+  'core',
 ];
 
 const START_TIMEOUT_MS = 15000;
@@ -36,6 +37,7 @@ export const installerApi = {
     purge: boolean,
     lang: string,
     translation?: Forkop.InstallerTranslation,
+    channel?: Forkop.CoreChannel,
   ): Promise<Forkop.InstallerStartResult> {
     const response = await executeShellCommand({
       command: '/usr/bin/forkop',
@@ -45,7 +47,11 @@ export const installerApi = {
         variant,
         purge ? '1' : '0',
         lang,
-        ...(translation ? [translation] : []),
+        ...(channel
+          ? [translation || '', channel]
+          : translation
+            ? [translation]
+            : []),
       ],
       timeout: START_TIMEOUT_MS,
     });

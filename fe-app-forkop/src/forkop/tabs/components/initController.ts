@@ -29,6 +29,7 @@ import {
   refusalMessage,
   renderImportDialog,
 } from './configFile';
+import { renderCoreDialog } from './coreDialog';
 import { installerApi } from './installerApi';
 import {
   createInstallerRun,
@@ -258,8 +259,16 @@ export function initController(): void {
         [],
         openReinstallDialog,
       ),
-      button('variant', renderLayersIcon24, _('Change the build'), [], () => {
-        void run.start('variant').then(() => terminal.focus());
+      button('core', renderLayersIcon24, _('Choose core'), [], () => {
+        ui.showModal(
+          _('Choose core'),
+          renderCoreDialog(
+            store.get().diagnosticsSystemInfo,
+            (channel, variant) => {
+              void run.start('core', variant, false, undefined, channel);
+            },
+          ),
+        );
       }),
       button(
         'uninstall',

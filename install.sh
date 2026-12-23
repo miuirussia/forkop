@@ -8,6 +8,7 @@
 # Options: --variant base|full|tiny, the core's build (the installed one, or base, by default),
 # with no value asked for at the terminal; --uninstall [--purge], with --purge the settings too;
 # --reinstall, reinstall the installed Forkop and core versions and choose the page's translation;
+# --core-channel=stable|beta explicitly selects a published core channel, including rollback;
 # --translation=keep|ru|en sets the translation for a reinstall without a terminal prompt;
 # --quiet, the package manager's output in the log alone, as the page has it; --lang ru|en, by
 # default LuCI's language, Russian while that is auto, since a console has no browser to follow.
@@ -58,7 +59,7 @@ APK_OFFLINE="--no-network --repositories-file /dev/null"
 CONFFILE_COPIES="/etc/config/forkop-opkg /etc/config/forkop.apk-new /etc/config/sing-box-opkg /etc/config/sing-box.apk-new /etc/sing-box/config.json-opkg /etc/sing-box/config.json.apk-new"
 
 MODE=install VARIANT='' ASK_VARIANT=0 PURGE=0 QUIET=0 LANG_OPT='' BAD_ARG='' REINSTALL=0
-TRANSLATION=''
+TRANSLATION='' CORE_CHANNEL='' CORE_DOWNGRADE=0
 RU=0 INTERACTIVE=0 ASKED=0 PROMPTING=0 ANSWER='' C_STEP='' C_OK='' C_WARN='' C_ERR='' C_BOLD='' C_OFF=''
 WORK='' LOCKED=0
 PM='' PM_DB='' EXT='' ARCH='' RELEASE='' FLASH_MOUNT=/ FLASH_FS=''
@@ -156,6 +157,7 @@ on_signal() { # before any change: apply and uninstall ignore these signals whil
 usage_error() {
 	local message
 	case "$BAD_ARG" in
+	channel) message=$(t 'Use --core-channel=stable or beta with an explicit build; not with reinstall or uninstall' 'Укажите --core-channel=stable или beta и сборку; без переустановки или удаления') ;;
 	variant) message=$(t 'The option --variant takes base, full or tiny' 'Параметр --variant принимает base, full или tiny') ;;
 	lang) message=$(t 'The option --lang takes ru or en' 'Параметр --lang принимает ru или en') ;;
 	purge) message=$(t 'The option --purge goes with --uninstall' 'Параметр --purge работает только с --uninstall') ;;
@@ -167,7 +169,7 @@ usage_error() {
 	*) message=$(t 'Unknown option: %s' 'Неизвестный параметр: %s' "${BAD_ARG#unknown:}") ;;
 	esac
 	say '[x]' "$C_ERR" "$message" >&2
-	detail "$(t 'Options: --reinstall [--translation=keep|ru|en], --variant [base|full|tiny], --uninstall [--purge], --quiet, --lang ru|en' 'Параметры: --reinstall [--translation=keep|ru|en], --variant [base|full|tiny], --uninstall [--purge], --quiet, --lang ru|en')" >&2
+	detail "$(t 'Options: --reinstall [--translation=keep|ru|en], --core-channel=stable|beta --variant base|full|tiny, --variant [base|full|tiny], --uninstall [--purge], --quiet, --lang ru|en' 'Параметры: --reinstall [--translation=keep|ru|en], --core-channel=stable|beta --variant base|full|tiny, --variant [base|full|tiny], --uninstall [--purge], --quiet, --lang ru|en')" >&2
 	exit 2
 }
 
@@ -920,10 +922,43 @@ fetch_or_fail() { # fetch_or_fail URL FILE NAME RELEASE: a file of a release, or
 	fail 1 network "$(t 'Cannot download %s' 'Не удалось скачать %s' "$3")" "$(network_hint)"
 }
 
+discover_beta() {
+	local page=1 status tag best='' saved_mirror=$MIRROR
+	# Mirrors carry assets, not trustworthy publication metadata. Always discover through GitHub.
+	# Each release lists hundreds of assets: ten per page bound parser memory on routers.
+	# At most 200 pages retain coverage of the original 2,000-release history limit.
+	while [ "$page" -le 200 ]; do
+		MIRROR=''
+		download "$API_URL/repos/$CORE_REPO/releases?per_page=10&page=$page" "$WORK/core.releases"
+		status=$?
+		case "$status" in
+		0) ;;
+		3) rate_limited ;;
+		*) fail 1 network "$(t 'Cannot discover published beta cores from GitHub' 'Не удалось получить опубликованные бета-ядра с GitHub')" "$(network_hint)" ;;
+		esac
+		MIRROR=$saved_mirror
+		if ! grep -q '^[[:space:]]*\[' "$WORK/core.releases" ||
+			! jsonfilter -i "$WORK/core.releases" -e '@' >/dev/null 2>&1; then
+			fail 1 release "$(t 'Invalid beta release listing from GitHub' 'Некорректный список бета-релизов GitHub')"
+		fi
+		jsonfilter -i "$WORK/core.releases" -e '@[@.draft=false && @.prerelease=true].tag_name' >"$WORK/core.tags" 2>/dev/null
+		while IFS= read -r tag; do
+			printf '%s\n' "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+-beta\.[0-9]+-r[0-9]+$' || continue
+			if [ -z "$best" ] || older "${best#v}" "${tag#v}"; then best=$tag; fi
+		done <"$WORK/core.tags"
+		[ -n "$(jsonfilter -i "$WORK/core.releases" -e '@[9]' 2>/dev/null)" ] || break
+		page=$((page + 1))
+	done
+	[ "$page" -le 200 ] || fail 1 release "$(t 'Too many core releases to discover beta safely' 'Слишком много релизов ядра для безопасного поиска беты')"
+	[ -n "$best" ] || fail 1 release "$(t 'No published beta core is available' 'Опубликованных бета-ядер нет')"
+	C_TAG=$best
+	rm -f "$WORK/core.releases" "$WORK/core.tags"
+}
+
 fetch_release() { # fetch_release forkop|core: the selected release's manifest, and from the API its files
 	local repo=$FORKOP_REPO name=Forkop package=forkop manifest="$WORK/$1.json" url status=0 release=latest
 	[ "$1" = forkop ] || repo=$CORE_REPO name=sing-box-forkop package=sing-box-forkop
-	if [ "$REINSTALL" = 1 ]; then
+	if [ "$REINSTALL" = 1 ] || { [ "$1" = core ] && [ -n "$C_TAG" ]; }; then
 		if [ "$1" = forkop ]; then release="tags/$F_TAG"; else release="tags/$C_TAG"; fi
 	fi
 	if [ -z "$MIRROR" ]; then
@@ -995,13 +1030,30 @@ resolve_release() {
 			finish 1 command_only
 		fi
 	fi
+	[ "$CORE_CHANNEL" != beta ] || discover_beta
+	local selected_tag=$C_TAG
 	fetch_release core
+	if [ "$CORE_CHANNEL" = beta ]; then
+		[ "$C_TAG" = "$selected_tag" ] && [ "v$C_VERSION" = "$selected_tag" ] ||
+			fail 1 release "$(t 'Beta manifest does not match the published release' 'Манифест беты не соответствует опубликованному релизу')"
+	fi
 	if [ "$REINSTALL" = 1 ]; then
 		[ "$F_VERSION" = "$FORKOP_OLD" ] && [ "$(release_version "$C_VERSION")" = "$(release_version "$CORE_OLD")" ] ||
 			fail 1 release "$(t 'The release versions differ from the installed versions' 'Версии релизов отличаются от установленных версий')"
 	fi
+	if [ "$CORE_CHANNEL" = stable ]; then
+		printf '%s\n' "$C_VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+-r[0-9]+$' ||
+			fail 1 release "$(t 'The stable core manifest is not a stable fork release' 'Манифест стабильного ядра не является стабильным релизом форка')"
+	fi
 	decide_forkop
 	decide_core
+	if [ "$CORE_ACTION" = install ] && [ "${FORKOP_INSTALL_FROM_LUCI:-}" = 1 ]; then
+		local core_command
+		core_command=$(jsonfilter -i "$WORK/core.json" -e '@.install_command' 2>/dev/null)
+		if printf '%s' "$core_command" | grep -q '[^[:space:]]'; then
+			fail 1 command_only "$(t 'This core release requires installation from a console' 'Этот релиз ядра требует установки из консоли')"
+		fi
+	fi
 	choose_translation
 	[ "$ASKED" = 0 ] || printf '\n' >/dev/tty
 	# opkg keeps an installed package of the version it is given and refuses an older one: a fork's
@@ -1077,12 +1129,13 @@ decide_core() { # the build, the core release and whether the core is installed
 		CORE_ACTION=install
 	else
 		order=$(vercmp "$CORE_OLD" "$C_VERSION")
-		if [ "$order" = 1 ]; then
+		if [ "$order" = 1 ] && [ -z "$CORE_CHANNEL" ]; then
 			info "$(t 'sing-box-forkop %s is newer than the latest release %s and stays' 'sing-box-forkop %s новее последнего релиза %s и остаётся' "$CORE_OLD" "$C_VERSION")"
 			RESULT_CORE=$CORE_OLD RESULT_VARIANT=$CORE_OLD_VARIANT
 		elif [ "$REINSTALL" = 1 ] || [ "$order" != 0 ] || [ "$CORE_VARIANT" != "$CORE_OLD_VARIANT" ] ||
 			{ [ "$CORE_VARIANT" != tiny ] && ! core_has_phobos; }; then
 			CORE_ACTION=install
+			[ "$order" != 1 ] || CORE_DOWNGRADE=1
 			[ "$order" != 0 ] || CORE_REINSTALL=1
 		fi
 	fi
@@ -1398,8 +1451,13 @@ preflight() { # every package manager command apply runs, simulated
 	fi
 	# opkg reports a conflict for a file of a package it would replace when it only pretends
 	# to, and returns 0 when it skips a file whose dependencies fail: the output decides
+	if [ "$CORE_DOWNGRADE" = 1 ] && [ -n "$FILE_CORE" ]; then
+		capture "$out.core" opkg --noaction --force-depends --force-overwrite --force-space --force-downgrade install "$FILE_CORE"
+		shift
+	fi
 	# shellcheck disable=SC2086
 	capture "$out" opkg --noaction --force-depends --force-overwrite --force-space $OPKG_FLAGS install "$@"
+	[ "$CORE_DOWNGRADE" = 0 ] || cat "$out.core" >>"$out"
 	if grep -q -e 'cannot find dependency' -e 'Cannot satisfy' -e 'incompatible with the arch' "$out"; then
 		fail 1 check "$(t 'opkg cannot satisfy the dependencies: %s' 'opkg не может удовлетворить зависимости: %s' "$(grep -m 3 -e 'cannot find dependency' -e 'Cannot satisfy' -e incompatible "$out" | tr '\n' ' ')")" "$hint"
 	fi
@@ -1609,8 +1667,11 @@ transaction() {
 			# shellcheck disable=SC2086
 			perform "$out.remove" detached opkg --force-depends remove $order || status=$?
 		fi
-		if [ "$status" = 0 ] && [ "$CORE_REINSTALL" = 1 ] && [ -n "$FILE_CORE" ]; then
-			perform "$out.core" detached opkg install --force-reinstall --force-overwrite --force-space "$FILE_CORE" || status=$?
+		if [ "$status" = 0 ] && { [ "$CORE_REINSTALL" = 1 ] || [ "$CORE_DOWNGRADE" = 1 ]; } && [ -n "$FILE_CORE" ]; then
+			local core_flags=--force-reinstall
+			[ "$CORE_DOWNGRADE" = 0 ] || core_flags=--force-downgrade
+			# shellcheck disable=SC2086
+			perform "$out.core" detached opkg install $core_flags --force-overwrite --force-space "$FILE_CORE" || status=$?
 			shift
 		fi
 		# shellcheck disable=SC2086
@@ -1852,6 +1913,7 @@ uninstall() {
 parse_args() { # BAD_ARG names the first mistake, reported once the language is known
 	while [ "$#" -gt 0 ]; do
 		case "$1" in
+		--core-channel=*) CORE_CHANNEL=${1#*=} ;;
 		--variant)
 			case "${2:-}" in '' | --*) ASK_VARIANT=1 ;; *) VARIANT=$2 && shift ;; esac
 			;;
@@ -1878,6 +1940,8 @@ parse_args() { # BAD_ARG names the first mistake, reported once the language is 
 		shift
 	done
 	case "$LANG_OPT" in '' | ru | en) ;; *) LANG_OPT='' BAD_ARG=lang && return ;; esac
+	case "$CORE_CHANNEL" in '' | stable | beta) ;; *) BAD_ARG=channel; return ;; esac
+	[ -z "$CORE_CHANNEL" ] || { [ "$MODE" = install ] && [ "$REINSTALL" = 0 ] && [ -n "$VARIANT" ] && [ "$ASK_VARIANT" = 0 ]; } || { BAD_ARG=channel; return; }
 	case "$VARIANT" in '' | base | full | tiny) ;; *) BAD_ARG=variant && return ;; esac
 	[ "$REINSTALL" = 0 ] || { [ "$MODE" = install ] && [ -z "$VARIANT" ] && [ "$ASK_VARIANT" = 0 ]; } || { BAD_ARG=reinstall; return; }
 	[ -z "$TRANSLATION" ] || [ "$REINSTALL" = 1 ] || { BAD_ARG=translation; return; }

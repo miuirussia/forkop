@@ -420,6 +420,6 @@
   "installer": {
     "object": "forkop.installer",
     "methods": ["input", "read", "stop"],
-    "actions": ["update", "reinstall", "variant", "uninstall"]
+    "actions": ["update", "reinstall", "variant", "uninstall", "core"]
   }
 }

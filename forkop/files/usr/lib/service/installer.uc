@@ -12,7 +12,7 @@ let lock = require("service.lock");
 
 const OBJECT_NAME = "forkop.installer";
 const SCHEMA = 1;
-const ACTIONS = [ "update", "reinstall", "variant", "uninstall" ];
+const ACTIONS = [ "update", "reinstall", "variant", "uninstall", "core" ];
 const VARIANTS = [ "base", "full", "tiny" ];
 const LANGUAGES = [ "ru", "en" ];
 const TRANSLATIONS = [ "keep", "ru", "en" ];
@@ -212,6 +212,7 @@ function snapshot(state, offset) {
         id: state.id,
         action: state.action,
         variant: state.variant,
+        channel: state.channel,
         purge: state.purge,
         interactive: state.interactive,
         running: running(state),
@@ -234,7 +235,7 @@ function status(offset) {
 
 // install.sh's options for a run; a bare --variant asks for the build and goes last. The page
 // offers the log behind a button, so the package manager's output stays in it.
-function install_arguments(action, variant, purge, lang, translation) {
+function install_arguments(action, variant, purge, lang, translation, channel) {
     let argv = [ "--lang", lang, "--quiet" ];
     if (action == "reinstall")
         push(argv, "--reinstall", "--translation=" + (translation || "keep"));
@@ -248,6 +249,8 @@ function install_arguments(action, variant, purge, lang, translation) {
         if (variant != "")
             push(argv, variant);
     }
+    if (action == "core")
+        push(argv, "--core-channel=" + channel, "--variant", variant);
     return argv;
 }
 
@@ -374,10 +377,11 @@ function install_command(manifest) {
     return trim(command) == "" ? null : { command: trim(command), version: common.as_string(value.version) };
 }
 
-function valid_run(action, variant, lang, translation) {
+function valid_run(action, variant, lang, translation, channel) {
     return index(ACTIONS, action) >= 0 && index(LANGUAGES, lang) >= 0 &&
-        (variant == "" || (action == "variant" && index(VARIANTS, variant) >= 0)) &&
-        (translation == "" || (action == "reinstall" && index(TRANSLATIONS, translation) >= 0));
+        (variant == "" || ((action == "variant" || action == "core") && index(VARIANTS, variant) >= 0)) &&
+        (translation == "" || (action == "reinstall" && index(TRANSLATIONS, translation) >= 0)) &&
+        (action == "core" ? (index([ "stable", "beta" ], channel) >= 0 && index(VARIANTS, variant) >= 0) : channel == "");
 }
 
 function new_id() {
@@ -414,12 +418,13 @@ function wait_for_runner(id) {
 }
 
 // Starts a run unless one goes on: { id, started }, the id of the run the page then follows.
-function start(action, variant, purge, lang, translation) {
+function start(action, variant, purge, lang, translation, channel) {
     action = common.as_string(action);
     variant = common.as_string(variant);
     lang = common.as_string(lang);
     translation = common.as_string(translation);
-    if (!valid_run(action, variant, lang, translation))
+    channel = common.as_string(channel);
+    if (!valid_run(action, variant, lang, translation, channel))
         die("Invalid installer run: " + join(" ", [ action, variant, lang, translation ]));
 
     let owner = common.own_pid();
@@ -441,7 +446,8 @@ function start(action, variant, purge, lang, translation) {
         schema: SCHEMA,
         id,
         action,
-        variant: action == "variant" ? variant : null,
+        variant: action == "variant" || action == "core" ? variant : null,
+        channel: action == "core" ? channel : null,
         translation: action == "reinstall" ? (translation || "keep") : null,
         purge: action == "uninstall" && (purge === true || purge == "1"),
         lang,
@@ -615,8 +621,8 @@ function run(id) {
         start_pump(pump_script(fd));
         size_watch = uloop.interval(1000, () => cap_output(fd));
         child = uloop.process("/bin/sh", [ "-c", child_script(state.interactive), "sh", terminal.tty, paths.script,
-            ...install_arguments(state.action, state.variant ?? "", state.purge, state.lang, state.translation) ],
-            { ...env, FORKOP_INSTALL_FROM_LUCI: "1", ...(token_override && token ? { FORKOP_GITHUB_TOKEN: token_override } : {}) }, on_child_exit);
+            ...install_arguments(state.action, state.variant ?? "", state.purge, state.lang, state.translation, state.channel) ],
+            { ...env, FORKOP_INSTALL_FROM_LUCI: "1", ...(token_override && (token || state.channel == "beta") ? { FORKOP_GITHUB_TOKEN: token_override } : {}) }, on_child_exit);
         state = { ...state, child_pid: common.as_string(child.pid()) };
         write_state(state);
     }

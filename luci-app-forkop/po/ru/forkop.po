@@ -7,8 +7,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: FORKOP\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-22 22:25+0300\n"
-"PO-Revision-Date: 2026-12-22 22:25+0300\n"
+"POT-Creation-Date: 2026-12-23 12:11+0300\n"
+"PO-Revision-Date: 2026-12-23 12:11+0300\n"
 "Last-Translator: Kirill Kuznetsov\n"
 "Language-Team: none\n"
 "Language: ru\n"
@@ -500,6 +500,12 @@ msgstr "за NAT провайдера (%s), из интернета недост
 msgid "Best observed strategy"
 msgstr "Лучший наблюдаемый вариант"
 
+msgid "Beta"
+msgstr "Бета"
+
+msgid "Beta is a preview release. Choosing stable can replace a newer beta. The service may stop briefly."
+msgstr "Бета — предварительный релиз. Выбор стабильного канала может заменить более новую бету. Служба может ненадолго остановиться."
+
 msgid "Between real segments (between)"
 msgstr "Между настоящими сегментами (between)"
 
@@ -517,6 +523,9 @@ msgstr "Оба направления"
 
 msgid "Browser sign-in"
 msgstr "Вход через браузер"
+
+msgid "Build"
+msgstr "Сборка"
 
 msgid "Built-in lists"
 msgstr "Встроенные списки"
@@ -572,9 +581,6 @@ msgstr "Сертификат"
 msgid "Certificate profile"
 msgstr "Профиль сертификатов"
 
-msgid "Change the build"
-msgstr "Сменить сборку"
-
 msgid "Change the HTTP headers of the request"
 msgstr "Изменить HTTP-заголовки запроса"
 
@@ -628,6 +634,9 @@ msgstr "Укажите отдельную папку полным путём"
 
 msgid "Choose candidates from the catalogue"
 msgstr "Выбрать стратегии из каталога"
+
+msgid "Choose core"
+msgstr "Выбрать ядро"
 
 msgid "Choose Geodata tag"
 msgstr "Выбрать тег Geodata"
@@ -1750,6 +1759,9 @@ msgstr "Начальный обмен"
 
 msgid "insecure: also MD5 and short keys"
 msgstr "insecure: ещё MD5 и короткие ключи"
+
+msgid "Install"
+msgstr "Установить"
 
 msgid "Install Russian translation"
 msgstr "Установить русский перевод"
@@ -2906,6 +2918,9 @@ msgstr "Путь ретрансляции"
 msgid "Relearn destination"
 msgstr "Перепроверить назначение"
 
+msgid "Release channel"
+msgstr "Канал релизов"
+
 msgid "remote: no server"
 msgstr "remote: не указан сервер"
 
@@ -3433,6 +3448,9 @@ msgstr "SSO и SAML через панель sing-box: туннель будет 
 
 msgid "Stability measures Adaptive across repetitions. The selected manual recipe comes from one successful repetition."
 msgstr "Стабильность оценивает адаптивный подбор во всех повторах. Выбранный ручной рецепт получен в одной из успешных проверок."
+
+msgid "Stable"
+msgstr "Стабильный"
 
 msgid "Stage %d"
 msgstr "Стадия %d"

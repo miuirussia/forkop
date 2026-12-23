@@ -257,12 +257,12 @@ t.test("a runner that never records itself leaves an interrupted run", () => {
 
 // Runs the runner over a recorded run; `steps` are what happens while its loop runs. The run
 // downloads from a mirror, or through GitHub's API when `source` is "api".
-function run_with(value, steps, source) {
+function run_with(value, steps, source, environment) {
     fresh();
     write_state(value);
     ubus.__reset();
     uloop.__reset();
-    stub.env({ FORKOP_DOWNLOAD_URL: source == "api" ? null : MIRROR });
+    stub.env({ ...(environment ?? {}), FORKOP_DOWNLOAD_URL: source == "api" ? null : MIRROR });
     let result = { status: null };
     uloop.__on_run(() => steps(result));
     result.status = installer.run(value.id ?? "run-1");
@@ -666,6 +666,58 @@ t.test("a run another one is not is left alone", () => {
     t.eq(installer.run("run-1"), 1);
     write_state({ finished_at: common.now_seconds(), exit: 0 });
     t.eq(installer.run("run-1"), 1, "a finished run");
+});
+
+t.test("core channel choices become installer arguments and are validated before any state is changed", () => {
+    t.eq(installer.install_arguments("core", "full", false, "en", "", "beta"),
+        [ "--lang", "en", "--quiet", "--core-channel=beta", "--variant", "full" ]);
+    t.eq(installer.install_arguments("core", "tiny", false, "ru", "", "stable"),
+        [ "--lang", "ru", "--quiet", "--core-channel=stable", "--variant", "tiny" ]);
+    fresh();
+    for (let args in [ [ "core", "base", "0", "en", "", "nightly" ],
+        [ "core", "", "0", "en", "", "beta" ], [ "update", "", "0", "en", "", "beta" ],
+        [ "core", "base", "0", "en", "ru", "beta" ] ])
+        t.contains(t.throws(() => installer.start(...args)).message, "Invalid installer run");
+    t.eq(state(), null);
+});
+
+t.test("the CLI records channel and variant, and the runner resumes that selection", () => {
+    fresh();
+    stub.commands([ [ /installer_run/, () => {
+        fs.writefile(installer.paths.state, sprintf("%J", { ...state(), runner_pid: me }));
+        return { stdout: "1\n" };
+    } ] ]);
+    let reply = stub.capture(() => require("service.cli").main([ "installer_start", "core", "full", "0", "en", "", "beta" ], "/lib"));
+    t.eq(reply.result, 0, reply.stdout);
+    t.eq([ state().action, state().variant, state().channel, state().interactive ], [ "core", "full", "beta", false ]);
+    stub.restore();
+    run_with({ action: "core", variant: "full", channel: "beta", interactive: false }, () => {
+        uloop.__exit(0, 0);
+        fs.writefile(installer.paths.manifest, "{}");
+        uloop.__exit(1, 0);
+        let child = uloop.__processes()[3];
+        t.eq(slice(child.args, 4), [ installer.paths.script, "--lang", "ru", "--quiet", "--core-channel=beta", "--variant", "full" ]);
+        t.contains(child.args[1], "</dev/null");
+        t.eq(installer.status(0).channel, "beta");
+        uloop.__exit(3, 0);
+        uloop.__exit(2, 0);
+        uloop.__fire("timer");
+    });
+});
+
+t.test("a beta run forwards the token override to API discovery while mirror downloads stay unauthenticated", () => {
+    run_with({ action: "core", variant: "base", channel: "beta", interactive: false }, () => {
+        t.eq(uloop.__processes()[0].executable, "uclient-fetch");
+        t.eq(uloop.__processes()[0].env.FORKOP_GITHUB_TOKEN, null);
+        uloop.__exit(0, 0);
+        fs.writefile(installer.paths.manifest, "{}");
+        uloop.__exit(1, 0);
+        t.eq(uloop.__processes()[3].env.FORKOP_GITHUB_TOKEN, "github_pat_override");
+        t.excludes(join(" ", uloop.__processes()[3].args), "github_pat_override");
+        uloop.__exit(3, 0);
+        uloop.__exit(2, 0);
+        uloop.__fire("timer");
+    }, null, { FORKOP_GITHUB_TOKEN: "github_pat_override" });
 });
 
 t.done();

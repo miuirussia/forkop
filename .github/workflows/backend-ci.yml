@@ -48,6 +48,30 @@ jobs:
           command -v ucode
           ucode -e 'print("ucode ready\n")'
 
+      - name: Build OpenWrt JSON parser
+        shell: bash
+        run: |
+          set -euo pipefail
+          for dependency in \
+            libubox:c21ce7944b896140582be55c58739e8febc50341 \
+            jsonpath:b9034210bd331749673416c6bf389cccd4e23610; do
+            name=${dependency%%:*}
+            revision=${dependency#*:}
+            directory="$RUNNER_TEMP/$name"
+            git init --quiet "$directory"
+            git -C "$directory" remote add origin "https://github.com/openwrt/$name.git"
+            git -C "$directory" fetch --quiet --depth 1 origin "$revision"
+            git -C "$directory" checkout --quiet --detach FETCH_HEAD
+          done
+          cmake -S "$RUNNER_TEMP/libubox" -B "$RUNNER_TEMP/libubox/build" \
+            -DBUILD_LUA=OFF -DBUILD_EXAMPLES=OFF
+          cmake --build "$RUNNER_TEMP/libubox/build" --parallel 2
+          sudo cmake --install "$RUNNER_TEMP/libubox/build"
+          sudo ldconfig
+          cmake -S "$RUNNER_TEMP/jsonpath" -B "$RUNNER_TEMP/jsonpath"
+          cmake --build "$RUNNER_TEMP/jsonpath" --parallel 2
+          sudo install -m 755 "$RUNNER_TEMP/jsonpath/jsonpath" /usr/local/bin/jsonfilter
+
       - name: Check ucode syntax
         shell: bash
         run: |

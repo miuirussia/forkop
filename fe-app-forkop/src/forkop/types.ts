@@ -495,7 +495,10 @@ export namespace Forkop {
     | 'update'
     | 'reinstall'
     | 'variant'
+    | 'core'
     | 'uninstall';
+
+  export type CoreChannel = 'stable' | 'beta';
 
   export type InstallerTranslation = 'keep' | 'ru' | 'en';
 
@@ -504,6 +507,7 @@ export namespace Forkop {
     id: string;
     action?: InstallerAction;
     variant?: string | null;
+    channel?: CoreChannel | null;
     purge?: boolean;
     interactive?: boolean;
     running: boolean;

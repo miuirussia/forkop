@@ -202,6 +202,7 @@ export function createInstallerRun(options: {
       variant = '',
       purge = false,
       translation?: Forkop.InstallerTranslation,
+      channel?: Forkop.CoreChannel,
     ): Promise<void> {
       if (state.running || state.starting) {
         return;
@@ -215,6 +216,7 @@ export function createInstallerRun(options: {
           purge,
           options.lang(),
           translation,
+          ...(channel ? [channel] : []),
         );
         follow(result.id);
         state = {

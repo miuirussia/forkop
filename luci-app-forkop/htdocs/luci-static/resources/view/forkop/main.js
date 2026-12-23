@@ -3434,6 +3434,66 @@ function renderImportDialog(fileName2, check, onLoad) {
   ];
 }
 
+// src/forkop/tabs/components/coreDialog.ts
+function renderCoreDialog(info, onInstall) {
+  const channel = textE("select", { class: "cbi-input-select" }, [
+    textE("option", { value: "stable" }, _("Stable")),
+    textE("option", { value: "beta" }, _("Beta"))
+  ]);
+  channel.value = /[~_-]beta\.?\d/.test(info.sing_box_version) ? "beta" : "stable";
+  const variant = textE(
+    "select",
+    { class: "cbi-input-select" },
+    ["base", "full", "tiny"].map((value) => textE("option", { value }, value))
+  );
+  variant.value = ["base", "full", "tiny"].includes(info.sing_box_variant) ? info.sing_box_variant : "base";
+  const field2 = (label, input) => textE("p", {}, [
+    textE("label", { class: "fkp_components-page__translation" }, [
+      textE("span", {}, label),
+      input
+    ])
+  ]);
+  return [
+    textE(
+      "p",
+      {},
+      `${_("Installed versions")}: sing-box-forkop ${info.sing_box_version} (${info.sing_box_variant})`
+    ),
+    field2(_("Release channel"), channel),
+    field2(_("Build"), variant),
+    textE(
+      "p",
+      {},
+      _(
+        "Beta is a preview release. Choosing stable can replace a newer beta. The service may stop briefly."
+      )
+    ),
+    textE("div", { class: "button-row fkp-partial-modal__footer" }, [
+      textE(
+        "button",
+        {
+          type: "button",
+          class: "btn cbi-button",
+          click: () => ui.hideModal()
+        },
+        _("Cancel")
+      ),
+      textE(
+        "button",
+        {
+          type: "button",
+          class: "btn cbi-button cbi-button-apply",
+          click: () => {
+            ui.hideModal();
+            onInstall(channel.value, variant.value);
+          }
+        },
+        _("Install")
+      )
+    ])
+  ];
+}
+
 // src/forkop/tabs/components/installerApi.ts
 var INSTALLER_OBJECT = "forkop.installer";
 var START_TIMEOUT_MS = 15e3;
@@ -3447,7 +3507,7 @@ function parseJson(text8) {
   }
 }
 var installerApi = {
-  async start(action, variant, purge, lang, translation) {
+  async start(action, variant, purge, lang, translation, channel) {
     const response = await executeShellCommand({
       command: "/usr/bin/forkop",
       args: [
@@ -3456,7 +3516,7 @@ var installerApi = {
         variant,
         purge ? "1" : "0",
         lang,
-        ...translation ? [translation] : []
+        ...channel ? [translation || "", channel] : translation ? [translation] : []
       ],
       timeout: START_TIMEOUT_MS
     });
@@ -3748,7 +3808,7 @@ function createInstallerRun(options) {
         chain.start(0);
       }
     },
-    async start(action, variant = "", purge = false, translation) {
+    async start(action, variant = "", purge = false, translation, channel) {
       if (state.running || state.starting) {
         return;
       }
@@ -3760,7 +3820,8 @@ function createInstallerRun(options) {
           variant,
           purge,
           options.lang(),
-          translation
+          translation,
+          ...channel ? [channel] : []
         );
         follow(result.id);
         state = {
@@ -4590,8 +4651,16 @@ function initController() {
         [],
         openReinstallDialog
       ),
-      button("variant", renderLayersIcon24, _("Change the build"), [], () => {
-        void run.start("variant").then(() => terminal.focus());
+      button("core", renderLayersIcon24, _("Choose core"), [], () => {
+        ui.showModal(
+          _("Choose core"),
+          renderCoreDialog(
+            store.get().diagnosticsSystemInfo,
+            (channel, variant) => {
+              void run.start("core", variant, false, void 0, channel);
+            }
+          )
+        );
       }),
       button(
         "uninstall",

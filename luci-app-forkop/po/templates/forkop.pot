@@ -7,8 +7,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: FORKOP\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-22 22:25+0300\n"
-"PO-Revision-Date: 2026-12-22 22:25+0300\n"
+"POT-Creation-Date: 2026-12-23 12:11+0300\n"
+"PO-Revision-Date: 2026-12-23 12:11+0300\n"
 "Last-Translator: Kirill Kuznetsov <kdevlab@yandex.ru>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "Language: \n"
@@ -687,6 +687,14 @@ msgstr ""
 msgid "Best observed strategy"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/components/coreDialog.ts
+msgid "Beta"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/components/coreDialog.ts
+msgid "Beta is a preview release. Choosing stable can replace a newer beta. The service may stop briefly."
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
 msgid "Between real segments (between)"
 msgstr ""
@@ -709,6 +717,10 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/tunnels/openconnectForm.ts
 msgid "Browser sign-in"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/components/coreDialog.ts
+msgid "Build"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/form.ts
@@ -737,6 +749,7 @@ msgid "Cache File Path"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/components/configFile.ts
+#: fe-app-forkop/src/forkop/tabs/components/coreDialog.ts
 #: fe-app-forkop/src/forkop/tabs/components/initController.ts
 #: fe-app-forkop/src/forkop/tabs/components/removeDialog.ts
 msgid "Cancel"
@@ -785,10 +798,6 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/tunnels/openvpnForm.ts
 msgid "Certificate profile"
-msgstr ""
-
-#: fe-app-forkop/src/forkop/tabs/components/initController.ts
-msgid "Change the build"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/subscriptions/options.ts
@@ -870,6 +879,10 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/catalogue.ts
 msgid "Choose candidates from the catalogue"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/components/initController.ts
+msgid "Choose core"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/ruleSets.ts
@@ -2456,10 +2469,15 @@ msgstr ""
 msgid "insecure: also MD5 and short keys"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/components/coreDialog.ts
+msgid "Install"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/components/initController.ts
 msgid "Install Russian translation"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/components/coreDialog.ts
 #: fe-app-forkop/src/forkop/tabs/components/render.ts
 msgid "Installed versions"
 msgstr ""
@@ -4061,6 +4079,10 @@ msgstr ""
 msgid "Relearn destination"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/components/coreDialog.ts
+msgid "Release channel"
+msgstr ""
+
 #: fe-app-forkop/src/helpers/parseOpenVPNConfig.ts
 msgid "remote: no server"
 msgstr ""
@@ -4801,6 +4823,10 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
 msgid "Stability measures Adaptive across repetitions. The selected manual recipe comes from one successful repetition."
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/components/coreDialog.ts
+msgid "Stable"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/program.ts
