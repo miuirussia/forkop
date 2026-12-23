@@ -609,7 +609,7 @@ fetch() { # fetch URL FILE [ACCEPT]: 0; 2 when the server answered with an HTTP 
 			"$(t 'Run %s and start the installer again' 'Выполните %s и запустите установщик снова' "$curl_install")"
 		# curl drops Authorization on cross-origin redirects. Read the header from stdin.
 		curl -q -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 30 --speed-limit 1 --speed-time 30 \
-			${3:+"--header=Accept: $3"} --header @- --output "$2" -- "$1" 2>"$WORK/fetch.log" <<EOF
+			${3:+"--header"} ${3:+"Accept: $3"} --header @- --output "$2" -- "$1" 2>"$WORK/fetch.log" <<EOF
 Authorization: Bearer $token
 EOF
 		status=$?

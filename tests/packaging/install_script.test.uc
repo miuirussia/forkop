@@ -37,6 +37,32 @@ read_manifest() {
     return trim(result.stdout);
 }
 
+t.test("authenticated optional Accept headers parse with native curl", () => {
+    let result = shell(`
+GITHUB_TOKEN_OVERRIDE=github_pat_test
+# Replace the final "-- URL" with --version, after all options have been parsed.
+curl() {
+    remaining=$#
+    while [ "$remaining" -gt 2 ]; do
+        argument=$1
+        shift
+        set -- "$@" "$argument"
+        remaining=$((remaining - 1))
+    done
+    shift 2
+    command curl "$@" --version
+}
+fetch https://api.github.com/repos/miuirussia/forkop/releases/assets/1 "$WORK/asset" application/octet-stream || {
+    cat "$WORK/fetch.log"
+    exit 1
+}
+fetch https://api.github.com/rate_limit "$WORK/api" || exit 1
+fetch https://api.github.com/rate_limit "$WORK/api" '' || exit 1
+echo native-curl-options-ok
+`);
+    t.contains(result, "native-curl-options-ok");
+});
+
 t.test("installer API downloads use the saved token or an environment override, keeping it away from other hosts", () => {
     let result = shell(`
 uci() { echo github_pat_saved; }
@@ -45,7 +71,9 @@ wget() { printf '%s\\n' "$@"; }
 fetch https://api.github.com/repos/miuirussia/forkop/releases/latest "$WORK/api"
 GITHUB_TOKEN_OVERRIDE=' github_pat_override '
 fetch https://api.github.com/repos/miuirussia/forkop/releases/assets/1 "$WORK/asset" application/octet-stream
+echo unauthenticated-downloads
 fetch https://mirror.example/file "$WORK/mirror"
+fetch https://mirror.example/file "$WORK/mirror" application/octet-stream
 fetch https://api.github.com.evil.example/file "$WORK/other"
 MIRROR=https://api.github.com
 fetch https://api.github.com/mirror/file "$WORK/mirror"
@@ -54,7 +82,12 @@ fetch https://api.github.com/mirror/file "$WORK/mirror"
     t.eq(length(filter(lines, (line) => index(line, "github_pat_") != -1)), 2);
     t.eq(length(filter(lines, (line) => line == "Authorization: Bearer github_pat_saved")), 1);
     t.eq(length(filter(lines, (line) => line == "Authorization: Bearer github_pat_override")), 1);
-    t.contains(result, "--header=Accept: application/octet-stream");
+    let downloads = split(result, "unauthenticated-downloads\n");
+    t.contains(downloads[0], "--header\nAccept: application/octet-stream");
+    t.excludes(downloads[0], "--header=Accept:");
+    t.contains(downloads[1], "--header=Accept: application/octet-stream");
+    t.excludes(downloads[1], "Authorization");
+    t.excludes(result, "--location-trusted");
     t.excludes(shell(`
 uci() { return 1; }
 wget() { printf '%s\\n' "$@"; }
