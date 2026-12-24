@@ -115,6 +115,11 @@ function warp_autopilot_supported() {
     return report != null && index(report.capabilities ?? [], "warp-autopilot-v1") >= 0;
 }
 
+function warp_find_junk_supported() {
+    let report = report_of_binary();
+    return report != null && index(report.capabilities ?? [], "warp-find-junk-v1") >= 0;
+}
+
 function speedtest_concurrency_supported() {
     let report = report_of_binary();
     return report != null && index(report.capabilities ?? [], "speedtest-concurrency-v1") >= 0;
@@ -386,12 +391,14 @@ function report(present) {
         // The type each share link scheme dials, so the page reads a link the way this does.
         links: singbox_constants.LINK_SCHEME_OUTBOUND_TYPES,
         warp_autopilot: warp_autopilot_supported(),
+        warp_find_junk: warp_find_junk_supported(),
         desync: { required_version: DESYNC_REQUIRED_VERSION, capabilities: desync_capabilities() }
     };
 }
 
 return {
     warp_autopilot_supported,
+    warp_find_junk_supported,
     speedtest_supported,
     speedtest_concurrency_supported,
     speedtest_traffic_limit_supported,

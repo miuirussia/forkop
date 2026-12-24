@@ -7,8 +7,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: FORKOP\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-23 12:11+0300\n"
-"PO-Revision-Date: 2026-12-23 12:11+0300\n"
+"POT-Creation-Date: 2026-12-24 14:23+0300\n"
+"PO-Revision-Date: 2026-12-24 14:23+0300\n"
 "Last-Translator: Kirill Kuznetsov\n"
 "Language-Team: none\n"
 "Language: ru\n"
@@ -407,6 +407,9 @@ msgstr "Применяет WARP+ к аккаунту профиля"
 msgid "Apply settings and start Forkop to enable Autopilot"
 msgstr "Примените настройки и запустите Forkop, чтобы включить Автопилот"
 
+msgid "Apply the WARP tunnel and update sing-box-forkop to use parameter search"
+msgstr "Примените настройки WARP-туннеля и обновите sing-box-forkop для подбора параметров"
+
 msgid "applying..."
 msgstr "применяет настройки..."
 
@@ -427,6 +430,12 @@ msgstr "Не больше одной подсети IPv4"
 
 msgid "At most one IPv6 subnet"
 msgstr "Не больше одной подсети IPv6"
+
+msgid "Attempt"
+msgstr "Попытка"
+
+msgid "Attempt %d / %d; endpoints checked: %d / %d"
+msgstr "Попытка %d / %d; проверено адресов: %d / %d"
 
 msgid "auth in the profile"
 msgstr "auth в профиле"
@@ -500,6 +509,9 @@ msgstr "за NAT провайдера (%s), из интернета недост
 msgid "Best observed strategy"
 msgstr "Лучший наблюдаемый вариант"
 
+msgid "Best result: %d%%; target: %d%%"
+msgstr "Лучший результат: %d%%; цель: %d%%"
+
 msgid "Beta"
 msgstr "Бета"
 
@@ -563,6 +575,9 @@ msgstr "Стратегии (массив JSON; пустое поле испол�
 msgid "Cannot be this section"
 msgstr "Нельзя выбрать эту же секцию"
 
+msgid "Cannot construct WARP check"
+msgstr "Не удалось создать запрос проверки WARP"
+
 msgid "Cannot verify Desync support: %s"
 msgstr "Не удалось проверить поддержку Desync: %s"
 
@@ -571,6 +586,9 @@ msgstr "Передавать трафик через соединение TLS б
 
 msgid "Cascade connection"
 msgstr "Каскадное подключение"
+
+msgid "CDN domains"
+msgstr "Домены CDN"
 
 msgid "cert without key"
 msgstr "cert без key"
@@ -716,6 +734,12 @@ msgstr "Закрыть подключения, подходящие под фи�
 msgid "Closed"
 msgstr "Закрытые"
 
+msgid "Cloudflare trace did not confirm WARP"
+msgstr "Проверка Cloudflare не подтвердила WARP"
+
+msgid "Cloudflare trace returned an error"
+msgstr "Проверка Cloudflare вернула ошибку"
+
 msgid "Collapse section"
 msgstr "Свернуть секцию"
 
@@ -733,6 +757,9 @@ msgstr "Компактный ClientHello (compact)"
 
 msgid "Compare direct HTTPS access with access through this section"
 msgstr "Сравнивать доступ по HTTPS напрямую и через эту секцию"
+
+msgid "Compare obfuscation parameters using real WARP connections. The search uses the applied tunnel and may take several minutes"
+msgstr "Сравнить параметры обфускации через реальные подключения WARP. Подбор использует применённые настройки туннеля и может занять несколько минут"
 
 msgid "Compares HTTPS access directly and through the selected section."
 msgstr "Сравнение доступа по HTTPS напрямую и через выбранную секцию."
@@ -899,6 +926,12 @@ msgstr "Не удалось загрузить каталог SagerNet. Закр
 msgid "Could not read Autopilot status"
 msgstr "Не удалось получить состояние Автопилота"
 
+msgid "Could not read WARP parameter search"
+msgstr "Не удалось получить состояние подбора параметров WARP"
+
+msgid "Could not register the separate WARP scanner profile. Check the WARP request route in Settings"
+msgstr "Не удалось зарегистрировать отдельный профиль для проверки WARP. Проверьте маршрут запросов WARP в настройках"
+
 msgid "Country"
 msgstr "Страна"
 
@@ -913,6 +946,9 @@ msgstr "Создаётся в консоли Tailscale: Settings → Keys"
 
 msgid "Currently unavailable"
 msgstr "Временно недоступно"
+
+msgid "Custom domains"
+msgstr "Свои домены"
 
 msgid "Custom settings (custom)"
 msgstr "Свои настройки (custom)"
@@ -973,6 +1009,9 @@ msgstr "По умолчанию (Linux)"
 
 msgid "Default (SHA1)"
 msgstr "По умолчанию (SHA1)"
+
+msgid "Default domains"
+msgstr "Стандартные домены"
 
 msgid "Degraded"
 msgstr "Проблемы с подключением"
@@ -1214,6 +1253,9 @@ msgstr "Включить доступ YACD WAN"
 msgid "Enabled"
 msgstr "Включено"
 
+msgid "Endpoints per subnet"
+msgstr "Адресов на подсеть"
+
 msgid "Enter a destination host and port"
 msgstr "Укажите хост и порт назначения"
 
@@ -1444,6 +1486,9 @@ msgstr "Заполните учётные данные клиента, чтоб�
 
 msgid "Find a strategy"
 msgstr "Подобрать стратегию"
+
+msgid "Find parameters"
+msgstr "Подобрать параметры"
 
 msgid "Finding the exit…"
 msgstr "Определяем выход…"
@@ -1766,6 +1811,9 @@ msgstr "Установить"
 msgid "Install Russian translation"
 msgstr "Установить русский перевод"
 
+msgid "Installed version %s (%s)"
+msgstr "Установленная версия %s (%s)"
+
 msgid "Installed versions"
 msgstr "Установленные версии"
 
@@ -1816,6 +1864,9 @@ msgstr "Неверный секрет base32"
 
 msgid "Invalid Clash API response"
 msgstr "Некорректный ответ Clash API"
+
+msgid "Invalid Cloudflare trace response"
+msgstr "Неверный ответ проверки Cloudflare"
 
 msgid "Invalid DNS server"
 msgstr "Неверный DNS-сервер"
@@ -1955,6 +2006,9 @@ msgstr "JSON outbound"
 msgid "JSON outbound: %s"
 msgstr "JSON outbound: %s"
 
+msgid "Junk packets only"
+msgstr "Только мусорные пакеты"
+
 msgid "Keep current translation"
 msgstr "Сохранить текущий перевод"
 
@@ -1987,6 +2041,12 @@ msgstr "LAN-подсети, доступные устройствам сети"
 
 msgid "Last check"
 msgstr "Последняя проверка"
+
+msgid "Last failed check"
+msgstr "Последняя ошибка проверки"
+
+msgid "Last failed check: %s"
+msgstr "Последняя ошибка проверки: %s"
 
 msgid "Last observed strategy"
 msgstr "Стратегия последнего наблюдения"
@@ -2411,6 +2471,9 @@ msgstr "Подозрительных соединений пока нет. От�
 msgid "No tag field"
 msgstr "Нет поля tag"
 
+msgid "No working WARP parameter sets found"
+msgstr "Рабочие наборы параметров WARP не найдены"
+
 msgid "Node key"
 msgstr "Ключ узла"
 
@@ -2642,6 +2705,9 @@ msgstr "Параметры"
 msgid "Parameters after ? are not supported"
 msgstr "Параметры после ? не поддерживаются"
 
+msgid "Parameters copied to the form. Save the tunnel and apply settings to use them"
+msgstr "Параметры перенесены в форму. Сохраните туннель и примените настройки, чтобы использовать их"
+
 msgid "Password"
 msgstr "Пароль"
 
@@ -2858,6 +2924,9 @@ msgstr "При блокировке QUIC новые потоки отклоня�
 msgid "QUIC only (quic)"
 msgstr "Только QUIC (quic)"
 
+msgid "Random profile"
+msgstr "Случайный профиль"
+
 msgid "Random server order"
 msgstr "Случайный порядок серверов"
 
@@ -2869,6 +2938,9 @@ msgstr "Исходный JSON диагностики"
 
 msgid "Reach the coordination server through a section instead of the WAN"
 msgstr "Подключаться к серверу координации через секцию, а не напрямую"
+
+msgid "Ready to search"
+msgstr "Готово к подбору"
 
 msgid "Ready-made lists of domains and subnets from %s"
 msgstr "Готовые списки доменов и подсетей из %s"
@@ -3011,6 +3083,9 @@ msgstr "резолвит мимо Forkop"
 msgid "Resolving strategy…"
 msgstr "Получение настроек стратегии из ядра…"
 
+msgid "Response time"
+msgstr "Время ответа"
+
 msgid "Response transfer"
 msgstr "Передача ответа"
 
@@ -3101,6 +3176,9 @@ msgstr "Выполняется"
 msgid "running for %s"
 msgstr "работает %s"
 
+msgid "Russian domains"
+msgstr "Российские домены"
+
 msgid "Same file as the certificate"
 msgstr "Тот же файл, что и сертификат"
 
@@ -3113,6 +3191,9 @@ msgstr "Сохраните и примените настройки перед �
 msgid "Save and apply the settings to start Autodetect."
 msgstr "Сохраните и примените настройки для запуска Autodetect."
 
+msgid "Save the WARP tunnel, apply settings and start Forkop before searching"
+msgstr "Перед подбором сохраните WARP-туннель, примените настройки и запустите Forkop"
+
 msgid "Schedule for built-in lists and remote rule sets. Set the schedule for each DAT source in its own settings"
 msgstr "Расписание для встроенных списков и удалённых наборов правил. Расписание DAT задаётся в настройках каждого источника"
 
@@ -3122,8 +3203,14 @@ msgstr "Поиск"
 msgid "Search candidate profiles"
 msgstr "Поиск стратегий для проверки"
 
+msgid "Search completed"
+msgstr "Подбор завершён"
+
 msgid "Search rule sets"
 msgstr "Поиск наборов правил"
+
+msgid "Search stopped"
+msgstr "Подбор остановлен"
 
 msgid "Search tags"
 msgstr "Поиск тегов"
@@ -3133,6 +3220,9 @@ msgstr "Поиск по результатам"
 
 msgid "Searching for an endpoint"
 msgstr "Поиск рабочего узла"
+
+msgid "Searching for WARP parameters"
+msgstr "Подбор параметров WARP"
 
 msgid "Seconds, or a range such as 25-35"
 msgstr "Секунды или диапазон, например 25-35"
@@ -3151,6 +3241,9 @@ msgstr "Секции"
 
 msgid "Security"
 msgstr "Защита"
+
+msgid "Select"
+msgstr "Выбрать"
 
 msgid "Select a .ovpn, .conf, .xml or .nmconnection file"
 msgstr "Выберите файл .ovpn, .conf, .xml или .nmconnection"
@@ -3347,6 +3440,12 @@ msgstr "Войти"
 msgid "Sign in with a certificate, alone or together with the login"
 msgstr "Вход по сертификату, отдельно или вместе с логином"
 
+msgid "Signature domains"
+msgstr "Домены сигнатур"
+
+msgid "Signature profile"
+msgstr "Профиль сигнатуры"
+
 msgid "sing-box %s, not sing-box-forkop"
 msgstr "sing-box %s, а не sing-box-forkop"
 
@@ -3400,6 +3499,9 @@ msgstr "Сетевой интерфейс источника"
 
 msgid "Spaces are not allowed"
 msgstr "Пробелы недопустимы"
+
+msgid "Specify at least one signature domain"
+msgstr "Укажите хотя бы один домен для сигнатуры"
 
 msgid "Speed"
 msgstr "Скорость"
@@ -3461,11 +3563,17 @@ msgstr "Порог зависания, секунды"
 msgid "Start"
 msgstr "Запустить"
 
+msgid "Start Forkop before searching for WARP parameters"
+msgstr "Перед подбором параметров WARP запустите Forkop"
+
 msgid "Start Forkop: WARP is requested through a section"
 msgstr "Запустите Forkop: WARP запрашивается через секцию"
 
 msgid "Start of the common name (name-prefix)"
 msgstr "Начало имени CN (name-prefix)"
+
+msgid "Start search"
+msgstr "Начать подбор"
 
 msgid "Starting"
 msgstr "Запускается"
@@ -3500,11 +3608,17 @@ msgstr "Статус"
 msgid "Stop"
 msgstr "Остановить"
 
+msgid "Stop search"
+msgstr "Остановить подбор"
+
 msgid "stopped"
 msgstr "остановлен"
 
 msgid "Stopped"
 msgstr "Остановлен"
+
+msgid "Stopping search"
+msgstr "Остановка подбора"
 
 msgid "stopping..."
 msgstr "останавливается..."
@@ -3641,6 +3755,9 @@ msgstr "Детали Tailscale"
 msgid "TAP (layer 2) is not supported, only TUN"
 msgstr "TAP (уровень 2) не поддерживается, только TUN"
 
+msgid "Target successful checks, %"
+msgstr "Целевой процент успешных проверок"
+
 msgid "TCP and TLS"
 msgstr "TCP и TLS"
 
@@ -3736,6 +3853,9 @@ msgstr "Время ожидания соединения истекло."
 
 msgid "The connection was reset."
 msgstr "Соединение было сброшено."
+
+msgid "The core returned an invalid WARP parameter search response"
+msgstr "Ядро вернуло неверный ответ подбора параметров WARP"
 
 msgid "The destination refused the connection."
 msgstr "Сервер отклонил соединение."
@@ -4118,6 +4238,9 @@ msgstr "Интервал обновления"
 msgid "Update lists"
 msgstr "Обновить списки"
 
+msgid "Update sing-box-forkop to search for WARP parameters"
+msgstr "Обновите sing-box-forkop для подбора параметров WARP"
+
 msgid "Update sing-box-forkop to use WARP Autopilot"
 msgstr "Обновите sing-box-forkop для работы Автопилота WARP"
 
@@ -4178,6 +4301,9 @@ msgstr "URLTest: %s"
 msgid "Use 0 or a whole number of bytes of at least 16384"
 msgstr "Укажите 0 или целое число байт не менее 16384"
 
+msgid "Use 1–30 attempts, a 50–100% target and 1–5 endpoints per subnet"
+msgstr "Укажите 1–30 попыток, цель 50–100% и 1–5 адресов на подсеть"
+
 msgid "Use a positive duration up to 1 minute"
 msgstr "Укажите положительное время до 1 минуты"
 
@@ -4201,6 +4327,9 @@ msgstr "Нужен pin-sha256, а не SHA-256 сертификата"
 
 msgid "Use protocol defaults"
 msgstr "Набор ядра для протокола"
+
+msgid "Use selected parameters"
+msgstr "Использовать выбранные параметры"
 
 msgid "Use selected profiles"
 msgstr "Использовать выбранные профили"
@@ -4301,8 +4430,29 @@ msgstr "Автопилот WARP"
 msgid "WARP Autopilot status"
 msgstr "Состояние Автопилота WARP"
 
+msgid "WARP connectivity check failed"
+msgstr "Не удалось проверить соединение WARP"
+
+msgid "WARP parameter search"
+msgstr "Подбор параметров WARP"
+
+msgid "WARP parameter search exceeded 20 minutes"
+msgstr "Подбор параметров WARP превысил 20 минут"
+
+msgid "WARP parameter search failed"
+msgstr "Ошибка подбора параметров WARP"
+
+msgid "WARP parameter search request failed"
+msgstr "Не удалось выполнить запрос подбора параметров WARP"
+
 msgid "WARP profile"
 msgstr "Профиль WARP"
+
+msgid "WARP scanner is busy"
+msgstr "Сканер WARP занят"
+
+msgid "WARP scanner is busy or this search has already been replaced"
+msgstr "Сканер WARP занят или уже запущен другой подбор"
 
 msgid "WARP server address"
 msgstr "Адрес сервера WARP"
@@ -4381,6 +4531,3 @@ msgstr "Цепочка этапов Zapret (chain)"
 
 msgid "Zapret stages (JSON array)"
 msgstr "Этапы Zapret (массив JSON)"
-
-msgid "Installed version %s (%s)"
-msgstr "Установленная версия %s (%s)"

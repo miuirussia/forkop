@@ -570,6 +570,7 @@ export namespace Forkop {
   // (singbox/features.uc). Unknown without a core to ask.
   export interface CoreFeatures {
     warp_autopilot?: boolean;
+    warp_find_junk?: boolean;
     known: boolean;
     tags: string[];
     features: Record<string, { available: boolean; tags: string[] }>;

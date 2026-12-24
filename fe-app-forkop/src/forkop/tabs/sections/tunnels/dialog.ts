@@ -43,6 +43,7 @@ import { addSSHOptions } from './sshForm';
 import { addOpenVPNOptions, applyImportedOpenVPN } from './openvpnForm';
 import { keepWarpGenerateButtonCurrent } from './warpGenerate';
 import { addWarpAutopilotOptions } from './warpAutopilot';
+import { addWarpFindJunkOption } from './warpFindJunk';
 import {
   addOpenConnectOptions,
   applyImportedOpenConnect,
@@ -944,6 +945,13 @@ export function showTunnelSettingsModal(
       option.depends({ tunnel_type: 'warp', amnezia_enabled: '1' });
     }
     amneziaOptions[key] = option;
+  });
+
+  addWarpFindJunkOption(itemSection, {
+    map,
+    tunnelId: context.adding ? '' : tunnelId,
+    options: amneziaOptions,
+    enabled: amneziaEnabledOption,
   });
 
   typeOption.onchange = function (

@@ -174,6 +174,7 @@ const COMMANDS = {
     generate_reality_keypair: { help: "Generate a sing-box Reality key pair in JSON format", run: reply(() => require("server.service").reality_keypair()) },
     generate_vless_encryption_keypair: { args: 1, usage: "<x25519|mlkem768>", help: "Generate a VLESS Encryption key pair in JSON format", run: reply((kind) => require("server.service").vless_encryption_keypair(kind)) },
     generate_warp_profile: { help: "Generate a Cloudflare WARP profile in JSON format", run: warp_profile },
+    warp_find_junk: { args: 3, usage: "<tunnel> <start|status|stop> [json]", help: "Find and compare WARP obfuscation parameters", run: reply((id, action, body) => require("service.warp_find_junk").request(id, action, body)) },
     warp_autopilot_status: { args: 1, help: "Show WARP Autopilot health and endpoint changes", run: json((id) => require("service.warp_autopilot").status(id)) },
     warp_autopilot_worker: { run: () => require("service.warp_autopilot").monitor() },
     warp_autopilot_job: { args: 2, run: (args) => require("service.warp_autopilot").run_job(args[0], args[1]) },

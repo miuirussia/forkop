@@ -1232,17 +1232,17 @@ ${currentText}
     maskValuesInput.className = "cbi-input-checkbox";
     maskValuesInput.checked = true;
     maskValuesInput.addEventListener("change", async () => {
-      const request = ++latestRequest;
+      const request2 = ++latestRequest;
       const maskValues = maskValuesInput.checked;
       try {
         const nextText = await getText({ maskValues });
-        if (request === latestRequest) {
+        if (request2 === latestRequest) {
           currentText = nextText ?? "";
           codeEl.textContent = currentText;
         }
       } catch (error) {
         console.warn("[renderModal] failed to load the text", error);
-        if (request === latestRequest) {
+        if (request2 === latestRequest) {
           maskValuesInput.checked = !maskValues;
           showToast(_("Failed to load diagnostics"), "error");
         }
@@ -1591,8 +1591,8 @@ async function callUbusOnce({
   alignLuciRpcTimeout(timeoutMs);
   try {
     const names2 = Object.keys(params);
-    const request = rpc2.declare({ object: object2, method, params: names2, nobatch });
-    const call2 = request(...names2.map((name) => params[name]));
+    const request2 = rpc2.declare({ object: object2, method, params: names2, nobatch });
+    const call2 = request2(...names2.map((name) => params[name]));
     const data = await withTimeout(call2, timeoutMs, `${object2}.${method}`);
     if (data === null || data === void 0) {
       return { success: false, message: "empty reply", unavailable: false };
@@ -1670,8 +1670,8 @@ async function executeShellCommand({
     if (timeout !== null) {
       alignLuciRpcTimeout(timeout);
     }
-    const request = fs.exec(command, args);
-    return timeout === null ? await request : await withTimeout(request, timeout, [command, ...args].join(" "));
+    const request2 = fs.exec(command, args);
+    return timeout === null ? await request2 : await withTimeout(request2, timeout, [command, ...args].join(" "));
   } catch (err) {
     const error = err;
     const code = typeof error?.code === "number" ? error.code : 1;
@@ -3619,7 +3619,7 @@ function createPollChain(run, nextDelay) {
   let active = false;
   let running = false;
   let timer = null;
-  const request = (current) => {
+  const request2 = (current) => {
     if (current !== generation || running) {
       return;
     }
@@ -3634,7 +3634,7 @@ function createPollChain(run, nextDelay) {
   const schedule = (delay, current) => {
     timer = setTimeout(() => {
       timer = null;
-      whenDocumentVisible(() => request(current));
+      whenDocumentVisible(() => request2(current));
     }, delay);
   };
   const clearTimer = () => {
@@ -8901,6 +8901,9 @@ function coreHas(feature) {
 function coreHasWarpAutopilot() {
   return !report || report.warp_autopilot !== false;
 }
+function coreHasWarpFindJunk() {
+  return !report || report.warp_find_junk !== false;
+}
 function coreFeatureTags(feature) {
   return report?.features[feature]?.tags || [];
 }
@@ -11450,7 +11453,7 @@ function addVlessEncryptionKeypairButton(optionRef) {
     (sectionId) => applyVlessEncryptionKeypair(sectionId, vlessEncryptionAuth(sectionId))
   );
 }
-function addIssueButton(optionRef, label, request) {
+function addIssueButton(optionRef, label, request2) {
   const renderWidget2 = optionRef.renderWidget;
   optionRef.renderWidget = function(sectionId, optionIndex, cfgvalue) {
     const node = renderWidget2.call(
@@ -11467,7 +11470,7 @@ function addIssueButton(optionRef, label, request) {
         return;
       }
       button.disabled = true;
-      request(sectionId, node).catch((error) => {
+      request2(sectionId, node).catch((error) => {
         console.warn(error?.message || "Failed to issue the file");
       }).finally(() => {
         button.disabled = readonly ? true : false;
@@ -13138,7 +13141,7 @@ var desyncApi = {
     strategy
   }),
   clear: (section2) => desyncRequest("desync_clear_cache", { section: section2 }),
-  start: (request) => desyncRequest("desync_tune_start", request),
+  start: (request2) => desyncRequest("desync_tune_start", request2),
   progress: (id) => desyncRequest("desync_tune_progress", { id }),
   cancel: (id) => desyncRequest("desync_tune_cancel", { id })
 };
@@ -17633,9 +17636,9 @@ async function handleStart() {
 async function handleStop() {
   await handleServiceRuntimeAction("stop");
 }
-async function handleAutostartAction(action, request, failure) {
+async function handleAutostartAction(action, request2, failure) {
   setDiagnosticActionLoading(action, true);
-  const result = await request().catch(() => ({ success: false }));
+  const result = await request2().catch(() => ({ success: false }));
   if (!result.success) {
     showToast(failure, "error");
   }
@@ -23020,11 +23023,11 @@ async function showGeodataCatalog(includeGeoip = true, select, sourceId = "", se
     _("Next")
   );
   let offset = 0;
-  let request = 0;
+  let request2 = 0;
   let timer;
   let close = () => ui.hideModal();
   const refresh = async () => {
-    const current = ++request;
+    const current = ++request2;
     if (!source.value) {
       status.textContent = _(
         "Add and download a DAT source on the Geodata tab first"
@@ -23040,7 +23043,7 @@ async function showGeodataCatalog(includeGeoip = true, select, sourceId = "", se
         search.value.trim(),
         offset
       );
-      if (current !== request || !list3.isConnected) return;
+      if (current !== request2 || !list3.isConnected) return;
       const selectedRefs = new Set(selected());
       list3.replaceChildren(
         ...response.tags.map((tag) => {
@@ -23079,7 +23082,7 @@ async function showGeodataCatalog(includeGeoip = true, select, sourceId = "", se
       previous.disabled = offset === 0;
       next.disabled = offset + response.tags.length >= response.total;
     } catch (error) {
-      if (current === request)
+      if (current === request2)
         status.textContent = String(
           error instanceof Error ? error.message : error
         );
@@ -23087,7 +23090,7 @@ async function showGeodataCatalog(includeGeoip = true, select, sourceId = "", se
   };
   search.addEventListener("input", () => {
     offset = 0;
-    ++request;
+    ++request2;
     clearTimeout(timer);
     timer = setTimeout(() => void refresh(), 250);
   });
@@ -23120,7 +23123,7 @@ async function showGeodataCatalog(includeGeoip = true, select, sourceId = "", se
           type: "button",
           class: "cbi-button",
           click: () => {
-            ++request;
+            ++request2;
             clearTimeout(timer);
             close();
           }
@@ -23137,7 +23140,7 @@ async function showGeodataCatalog(includeGeoip = true, select, sourceId = "", se
     buttons.hidden = true;
     buttons.before(content);
     close = () => {
-      ++request;
+      ++request2;
       clearTimeout(timer);
       content.remove();
       active.classList.remove("hidden");
@@ -23259,10 +23262,10 @@ function addListUpdateAction(section2) {
         },
         _("Update lists")
       );
-      function showBusy(request) {
+      function showBusy(request2) {
         button.disabled = true;
         button.classList.add("spinning");
-        void request.then(() => {
+        void request2.then(() => {
           button.disabled = false;
           button.classList.remove("spinning");
         });
@@ -34785,6 +34788,414 @@ function keepWarpGenerateButtonCurrent(option2) {
   };
 }
 
+// src/forkop/tabs/sections/tunnels/warpFindJunk.ts
+var WARP_JUNK_KEYS = [
+  "jc",
+  "jmin",
+  "jmax",
+  "i1",
+  "i2",
+  "i3",
+  "i4",
+  "i5"
+];
+function usableWarpJunkAttempt(attempt) {
+  return !!attempt && !attempt.incomplete && attempt.total > 0 && attempt.scanned === attempt.total && attempt.working > 0;
+}
+function applyWarpJunkAttempt(map, options, enabled, attempt) {
+  if (!usableWarpJunkAttempt(attempt)) return false;
+  setModalOptionValue(map, enabled, "1");
+  WARP_JUNK_KEYS.forEach((key) => {
+    if (options[key])
+      setModalOptionValue(
+        map,
+        options[key],
+        String(attempt.parameters[key] ?? "")
+      );
+  });
+  map.checkDepends();
+  return true;
+}
+function warpJunkNumbers(attempts, threshold, perSubnet) {
+  const values = [attempts, threshold, perSubnet];
+  const bounds = [
+    [1, 30],
+    [50, 100],
+    [1, 5]
+  ];
+  return values.every(
+    (value, i) => /^\d+$/u.test(value) && Number(value) >= bounds[i][0] && Number(value) <= bounds[i][1]
+  );
+}
+function searchError(message2) {
+  const known = {
+    "Start Forkop before searching for WARP parameters": _(
+      "Start Forkop before searching for WARP parameters"
+    ),
+    "Save the WARP tunnel, apply settings and start Forkop before searching": _(
+      "Save the WARP tunnel, apply settings and start Forkop before searching"
+    ),
+    "Apply the WARP tunnel and update sing-box-forkop to use parameter search": _(
+      "Apply the WARP tunnel and update sing-box-forkop to use parameter search"
+    ),
+    "WARP scanner is busy or this search has already been replaced": _(
+      "WARP scanner is busy or this search has already been replaced"
+    ),
+    "WARP parameter search request failed": _(
+      "WARP parameter search request failed"
+    ),
+    "The core returned an invalid WARP parameter search response": _(
+      "The core returned an invalid WARP parameter search response"
+    ),
+    "No working WARP parameter sets found": _(
+      "No working WARP parameter sets found"
+    ),
+    "WARP parameter search exceeded 20 minutes": _(
+      "WARP parameter search exceeded 20 minutes"
+    ),
+    "cannot register the separate WARP scanner profile": _(
+      "Could not register the separate WARP scanner profile. Check the WARP request route in Settings"
+    ),
+    "WARP connectivity check failed": _("WARP connectivity check failed"),
+    "Cloudflare trace returned an error": _(
+      "Cloudflare trace returned an error"
+    ),
+    "Invalid Cloudflare trace response": _("Invalid Cloudflare trace response"),
+    "Cloudflare trace did not confirm WARP": _(
+      "Cloudflare trace did not confirm WARP"
+    ),
+    "Cannot construct WARP check": _("Cannot construct WARP check")
+  };
+  return known[message2] || message2;
+}
+async function request(tunnelId, action, body) {
+  const response = await fs.exec("/usr/bin/forkop", [
+    "warp_find_junk",
+    tunnelId,
+    action,
+    body ? JSON.stringify(body) : ""
+  ]);
+  let data;
+  try {
+    data = JSON.parse(response.stdout);
+  } catch {
+    throw new Error(
+      response.stderr || _("Could not read WARP parameter search")
+    );
+  }
+  if (response.code || !data.success)
+    throw new Error(
+      searchError(data.message || "") || response.stderr || _("WARP parameter search failed")
+    );
+  return data;
+}
+function addWarpFindJunkOption(section2, context) {
+  const option2 = section2.option(
+    form.Button,
+    "_warp_find_junk",
+    _("WARP parameter search")
+  );
+  option2.inputtitle = _("Find parameters");
+  option2.depends("tunnel_type", "warp");
+  option2.description = _(
+    "Compare obfuscation parameters using real WARP connections. The search uses the applied tunnel and may take several minutes"
+  );
+  let panel;
+  let show;
+  const renderWidget2 = option2.renderWidget;
+  option2.renderWidget = function(sectionId, optionIndex, cfgvalue) {
+    const widget = renderWidget2.call(
+      this,
+      sectionId,
+      optionIndex,
+      cfgvalue
+    );
+    panel = textE("div", { style: "display: none" });
+    show = void 0;
+    return textE([widget, panel]);
+  };
+  option2.onclick = () => {
+    if (!panel) return;
+    if (!context.tunnelId || !coreHasWarpFindJunk()) {
+      panel.style.display = "";
+      panel.replaceChildren(
+        textE(
+          "p",
+          {},
+          !context.tunnelId ? _(
+            "Save the WARP tunnel, apply settings and start Forkop before searching"
+          ) : _("Update sing-box-forkop to search for WARP parameters")
+        )
+      );
+      return;
+    }
+    if (!show) show = createPanel(panel, context);
+    show();
+  };
+}
+function createPanel(panel, context) {
+  const select = (values) => textE(
+    "select",
+    { class: "cbi-input-select" },
+    values.map(([value, label]) => textE("option", { value }, label))
+  );
+  const profile = select([
+    ["random", _("Random profile")],
+    ["quic_initial", "QUIC Initial"],
+    ["dns", "DNS"],
+    ["stun", "STUN"],
+    ["dtls", "DTLS"],
+    ["sip", "SIP"],
+    ["none", _("Junk packets only")]
+  ]);
+  const hosts = select([
+    ["default", _("Default domains")],
+    ["ru_whitelist", _("Russian domains")],
+    ["cdn", _("CDN domains")],
+    ["custom", _("Custom domains")]
+  ]);
+  const domains = textE("input", {
+    type: "text",
+    class: "cbi-input-text",
+    placeholder: "example.com, example.org",
+    maxLength: 2048
+  });
+  const number4 = (value, min, max) => textE("input", {
+    type: "number",
+    class: "cbi-input-text",
+    value: String(value),
+    min: String(min),
+    max: String(max),
+    step: "1"
+  });
+  const attempts = number4(10, 1, 30), threshold = number4(95, 50, 100), perSubnet = number4(2, 1, 5);
+  const field2 = (label, input) => textE("div", { class: "cbi-value" }, [
+    textE("div", { class: "cbi-value-title" }, label),
+    textE("div", { class: "cbi-value-field" }, [input])
+  ]);
+  inputsLabel(profile, _("Signature profile"));
+  inputsLabel(hosts, _("Signature domains"));
+  inputsLabel(domains, _("Custom domains"));
+  inputsLabel(attempts, _("Maximum attempts"));
+  inputsLabel(threshold, _("Target successful checks, %"));
+  inputsLabel(perSubnet, _("Endpoints per subnet"));
+  const output = textE("div", { "aria-live": "polite" });
+  const error = textE("p", { role: "status", "aria-live": "polite" });
+  const button = (label) => textE(
+    "button",
+    { type: "button", class: "cbi-button cbi-button-action" },
+    label
+  );
+  const start = button(_("Start search")), stop = button(_("Stop search")), apply = button(_("Use selected parameters"));
+  const inputs = [profile, hosts, domains, attempts, threshold, perSubnet];
+  let state;
+  let selected;
+  let pending = false;
+  let stopping = false;
+  let reconciling = false;
+  let timer;
+  function render7() {
+    const running = !!state?.running;
+    inputs.forEach((input) => {
+      input.disabled = pending || running;
+    });
+    domains.disabled || (domains.disabled = hosts.value !== "custom");
+    start.disabled = pending || running || reconciling || !!state?.busy;
+    stop.disabled = pending || !running || stopping;
+    apply.disabled = pending || running || reconciling || !usableWarpJunkAttempt(chosen());
+    if (!state) return;
+    const progress = state.current;
+    const label = stopping && running ? _("Stopping search") : running ? _("Searching for WARP parameters") : state.cancelled ? _("Search stopped") : state.busy ? _("WARP scanner is busy") : state.run_id ? _("Search completed") : _("Ready to search");
+    output.replaceChildren(
+      textE("p", {}, label),
+      ...progress ? [
+        textE(
+          "p",
+          {},
+          _("Attempt %d / %d; endpoints checked: %d / %d").format(
+            progress.attempt,
+            state.max_attempts,
+            progress.scanned,
+            progress.total
+          )
+        )
+      ] : [],
+      ...state.best ? [
+        textE(
+          "p",
+          {},
+          _("Best result: %d%%; target: %d%%").format(
+            state.best.pct,
+            state.threshold_pct
+          )
+        )
+      ] : [],
+      ...progress?.last_error ? [
+        textE(
+          "p",
+          {},
+          _("Last failed check: %s").format(
+            searchError(progress.last_error)
+          )
+        )
+      ] : [],
+      ...state.attempts.length ? [
+        textE("table", { class: "table" }, [
+          textE(
+            "tr",
+            { class: "tr" },
+            [
+              _("Attempt"),
+              _("Signature profile"),
+              _("Obfuscation parameters"),
+              _("Successful checks"),
+              _("Response time"),
+              _("Last failed check"),
+              ""
+            ].map((text8) => textE("th", { class: "th" }, text8))
+          ),
+          ...state.attempts.map((attempt) => {
+            const choose = button(
+              chosen()?.attempt === attempt.attempt ? _("Selected") : _("Select")
+            );
+            choose.disabled = !usableWarpJunkAttempt(attempt);
+            choose.onclick = () => {
+              selected = attempt.attempt;
+              render7();
+            };
+            return textE("tr", { class: "tr" }, [
+              textE("td", { class: "td" }, String(attempt.attempt)),
+              textE(
+                "td",
+                { class: "td" },
+                [attempt.profile, attempt.domain].filter(Boolean).join(" \xB7 ")
+              ),
+              textE(
+                "td",
+                { class: "td" },
+                `Jc=${attempt.parameters.jc} Jmin=${attempt.parameters.jmin} Jmax=${attempt.parameters.jmax}`
+              ),
+              textE(
+                "td",
+                { class: "td" },
+                `${attempt.working}/${attempt.total} (${attempt.pct}%)`
+              ),
+              textE(
+                "td",
+                { class: "td" },
+                attempt.working ? `${attempt.latency ?? 0} ms` : "\u2014"
+              ),
+              textE(
+                "td",
+                { class: "td" },
+                searchError(attempt.last_error || "")
+              ),
+              textE("td", { class: "td" }, [choose])
+            ]);
+          })
+        ])
+      ] : []
+    );
+    error.textContent = searchError(state.error || "");
+  }
+  function chosen() {
+    return selected == null ? state?.best : state?.attempts.find((attempt) => attempt.attempt === selected);
+  }
+  function schedule() {
+    clearTimeout(timer);
+    if ((state?.running || state?.busy || reconciling) && panel.isConnected)
+      timer = setTimeout(() => {
+        void refresh();
+      }, 1500);
+  }
+  async function perform(action, body) {
+    if (pending) return;
+    pending = true;
+    error.textContent = "";
+    render7();
+    try {
+      const next = await request(context.tunnelId, action, body);
+      if (next.run_id !== state?.run_id) {
+        selected = void 0;
+        stopping = false;
+      }
+      state = next;
+      reconciling = false;
+      if (action === "stop") stopping = true;
+    } catch (reason) {
+      if (action !== "status") reconciling = true;
+      error.textContent = reason instanceof Error ? reason.message : String(reason);
+    } finally {
+      pending = false;
+      const failure = error.textContent;
+      render7();
+      if (failure) error.textContent = failure;
+      if (reconciling && action !== "status" && panel.isConnected)
+        void refresh();
+      else schedule();
+    }
+  }
+  async function refresh() {
+    if (panel.isConnected) await perform("status");
+  }
+  start.onclick = () => {
+    if (!warpJunkNumbers(attempts.value, threshold.value, perSubnet.value)) {
+      error.textContent = _(
+        "Use 1\u201330 attempts, a 50\u2013100% target and 1\u20135 endpoints per subnet"
+      );
+      return;
+    }
+    if (hosts.value === "custom" && profile.value !== "none" && !domains.value.trim()) {
+      error.textContent = _("Specify at least one signature domain");
+      return;
+    }
+    void perform("start", {
+      profile: profile.value,
+      host_preset: hosts.value,
+      domains: hosts.value === "custom" ? domains.value.trim() : "",
+      max_attempts: Number(attempts.value),
+      threshold_pct: Number(threshold.value),
+      per_subnet: Number(perSubnet.value)
+    });
+  };
+  stop.onclick = () => {
+    void perform("stop", { run_id: state?.run_id });
+  };
+  apply.onclick = () => {
+    const attempt = chosen();
+    if (!attempt || state?.running) return;
+    if (applyWarpJunkAttempt(
+      context.map,
+      context.options,
+      context.enabled,
+      attempt
+    ))
+      error.textContent = _(
+        "Parameters copied to the form. Save the tunnel and apply settings to use them"
+      );
+  };
+  hosts.onchange = render7;
+  panel.replaceChildren(
+    field2(_("Signature profile"), profile),
+    field2(_("Signature domains"), hosts),
+    field2(_("Custom domains"), domains),
+    field2(_("Maximum attempts"), attempts),
+    field2(_("Target successful checks, %"), threshold),
+    field2(_("Endpoints per subnet"), perSubnet),
+    textE("div", {}, [start, " ", stop, " ", apply]),
+    output,
+    error
+  );
+  render7();
+  return () => {
+    panel.style.display = "";
+    void refresh();
+  };
+}
+function inputsLabel(input, label) {
+  input.setAttribute("aria-label", label);
+}
+
 // src/forkop/tabs/sections/tunnels/openconnectForm.ts
 var FLAVORS = [
   ["anyconnect", "Cisco AnyConnect, ocserv"],
@@ -36170,6 +36581,12 @@ function showTunnelSettingsModal(section_id, itemValue, option2, widget, itemNod
       option3.depends({ tunnel_type: "warp", amnezia_enabled: "1" });
     }
     amneziaOptions[key] = option3;
+  });
+  addWarpFindJunkOption(itemSection, {
+    map,
+    tunnelId: context.adding ? "" : tunnelId,
+    options: amneziaOptions,
+    enabled: amneziaEnabledOption
   });
   typeOption.onchange = function(_event, _sectionId, value) {
     if (previousTunnelType === "amneziawg" && (value === "wireguard" || value === "warp")) {

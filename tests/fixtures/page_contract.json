@@ -241,6 +241,7 @@
   ],
   "core_report_base": {
     "warp_autopilot": false,
+    "warp_find_junk": false,
     "known": true,
     "tags": [
       "badlinkname",

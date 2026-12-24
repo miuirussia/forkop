@@ -7,8 +7,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: FORKOP\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-23 12:11+0300\n"
-"PO-Revision-Date: 2026-12-23 12:11+0300\n"
+"POT-Creation-Date: 2026-12-24 14:23+0300\n"
+"PO-Revision-Date: 2026-12-24 14:23+0300\n"
 "Last-Translator: Kirill Kuznetsov <kdevlab@yandex.ru>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "Language: \n"
@@ -557,6 +557,10 @@ msgstr ""
 msgid "Apply settings and start Forkop to enable Autopilot"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
+msgid "Apply the WARP tunnel and update sing-box-forkop to use parameter search"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/helpers/serviceStatusDisplay.ts
 msgid "applying..."
 msgstr ""
@@ -583,6 +587,14 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/servers/form/tunnel.ts
 msgid "At most one IPv6 subnet"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
+msgid "Attempt"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
+msgid "Attempt %d / %d; endpoints checked: %d / %d"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/tunnels/openvpnForm.ts
@@ -687,6 +699,10 @@ msgstr ""
 msgid "Best observed strategy"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
+msgid "Best result: %d%%; target: %d%%"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/components/coreDialog.ts
 msgid "Beta"
 msgstr ""
@@ -775,6 +791,10 @@ msgstr ""
 msgid "Cannot be this section"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
+msgid "Cannot construct WARP check"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/sections/desync/form.ts
 msgid "Cannot verify Desync support: %s"
 msgstr ""
@@ -785,6 +805,10 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/cascade.ts
 msgid "Cascade connection"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
+msgid "CDN domains"
 msgstr ""
 
 #: fe-app-forkop/src/helpers/parseOpenVPNConfig.ts
@@ -1003,6 +1027,14 @@ msgstr ""
 msgid "Closed"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
+msgid "Cloudflare trace did not confirm WARP"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
+msgid "Cloudflare trace returned an error"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/dashboard/partials/renderSections.ts
 msgid "Collapse section"
 msgstr ""
@@ -1025,6 +1057,10 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/settings/form/autodetect.ts
 msgid "Compare direct HTTPS access with access through this section"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
+msgid "Compare obfuscation parameters using real WARP connections. The search uses the applied tunnel and may take several minutes"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/autodetect/index.ts
@@ -1216,6 +1252,7 @@ msgstr ""
 msgid "Copy the profile"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/components/render.ts
 #: fe-app-forkop/src/forkop/tabs/dashboard/initController.ts
 #: fe-app-forkop/src/forkop/tabs/diagnostic/checks/service.ts
 msgid "Core"
@@ -1262,6 +1299,14 @@ msgstr ""
 msgid "Could not read Autopilot status"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
+msgid "Could not read WARP parameter search"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
+msgid "Could not register the separate WARP scanner profile. Check the WARP request route in Settings"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/dashboard/partials/renderExitPanel.ts
 msgid "Country"
 msgstr ""
@@ -1281,6 +1326,10 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/dashboard/partials/renderWidget.ts
 msgid "Currently unavailable"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
+msgid "Custom domains"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
@@ -1364,6 +1413,10 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/tunnels/openvpnForm.ts
 msgid "Default (SHA1)"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
+msgid "Default domains"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpAutopilot.ts
@@ -1715,6 +1768,10 @@ msgstr ""
 msgid "Enabled"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
+msgid "Endpoints per subnet"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
 msgid "Enter a destination host and port"
 msgstr ""
@@ -2036,6 +2093,10 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
 msgid "Find a strategy"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
+msgid "Find parameters"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/dashboard/partials/renderExitPanel.ts
@@ -2478,6 +2539,9 @@ msgid "Install Russian translation"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/components/coreDialog.ts
+msgid "Installed version %s (%s)"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/components/render.ts
 msgid "Installed versions"
 msgstr ""
@@ -2547,6 +2611,10 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/methods/custom/clashApi.ts
 msgid "Invalid Clash API response"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
+msgid "Invalid Cloudflare trace response"
 msgstr ""
 
 #: fe-app-forkop/src/validators/validateDns.ts
@@ -2739,6 +2807,10 @@ msgstr ""
 msgid "JSON outbound: %s"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
+msgid "Junk packets only"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/components/initController.ts
 msgid "Keep current translation"
 msgstr ""
@@ -2782,6 +2854,14 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/autodetect/index.ts
 msgid "Last check"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
+msgid "Last failed check"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
+msgid "Last failed check: %s"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
@@ -2998,6 +3078,7 @@ msgid "Max speed to a client, Mbps"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
 msgid "Maximum attempts"
 msgstr ""
 
@@ -3371,6 +3452,10 @@ msgstr ""
 msgid "No tag field"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
+msgid "No working WARP parameter sets found"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/servers/tailscale.ts
 msgid "Node key"
 msgstr ""
@@ -3490,6 +3575,7 @@ msgid "Obfuscation"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/tunnels/dialog.ts
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
 #: fe-app-forkop/src/forkop/tabs/servers/form/amnezia.ts
 msgid "Obfuscation parameters"
 msgstr ""
@@ -3699,6 +3785,10 @@ msgstr ""
 
 #: fe-app-forkop/src/helpers/parseOpenConnectConfig.ts
 msgid "Parameters after ? are not supported"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
+msgid "Parameters copied to the form. Save the tunnel and apply settings to use them"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/tunnels/openconnectForm.ts
@@ -3998,6 +4088,10 @@ msgstr ""
 msgid "QUIC only (quic)"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
+msgid "Random profile"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/sections/tunnels/openvpnForm.ts
 msgid "Random server order"
 msgstr ""
@@ -4013,6 +4107,10 @@ msgstr ""
 #: fe-app-forkop/src/forkop/tabs/sections/tunnels/dialog.ts
 #: fe-app-forkop/src/forkop/tabs/servers/form/identity.ts
 msgid "Reach the coordination server through a section instead of the WAN"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
+msgid "Ready to search"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/form.ts
@@ -4205,6 +4303,10 @@ msgstr ""
 msgid "Resolving strategy…"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
+msgid "Response time"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/autodetect/index.ts
 msgid "Response transfer"
 msgstr ""
@@ -4333,6 +4435,10 @@ msgstr ""
 msgid "running for %s"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
+msgid "Russian domains"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/servers/validators.ts
 msgid "Same file as the certificate"
 msgstr ""
@@ -4350,6 +4456,10 @@ msgstr ""
 msgid "Save and apply the settings to start Autodetect."
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
+msgid "Save the WARP tunnel, apply settings and start Forkop before searching"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/settings/form/updates.ts
 msgid "Schedule for built-in lists and remote rule sets. Set the schedule for each DAT source in its own settings"
 msgstr ""
@@ -4363,8 +4473,16 @@ msgstr ""
 msgid "Search candidate profiles"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
+msgid "Search completed"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/sections/sagerNetCatalog.ts
 msgid "Search rule sets"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
+msgid "Search stopped"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/geodata/catalog.ts
@@ -4377,6 +4495,10 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpAutopilot.ts
 msgid "Searching for an endpoint"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
+msgid "Searching for WARP parameters"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/tunnels/dialog.ts
@@ -4406,6 +4528,10 @@ msgstr ""
 msgid "Security"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
+msgid "Select"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/sections/tunnels/dialog.ts
 msgid "Select a .ovpn, .conf, .xml or .nmconnection file"
 msgstr ""
@@ -4433,6 +4559,7 @@ msgstr ""
 #: fe-app-forkop/src/forkop/tabs/dashboard/initController.ts
 #: fe-app-forkop/src/forkop/tabs/geodata/catalog.ts
 #: fe-app-forkop/src/forkop/tabs/sections/sagerNetCatalog.ts
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
 msgid "Selected"
 msgstr ""
 
@@ -4685,6 +4812,14 @@ msgstr ""
 msgid "Sign in with a certificate, alone or together with the login"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
+msgid "Signature domains"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
+msgid "Signature profile"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/diagnostic/checks/service.ts
 msgid "sing-box %s, not sing-box-forkop"
 msgstr ""
@@ -4755,6 +4890,10 @@ msgstr ""
 
 #: fe-app-forkop/src/helpers/parseOpenConnectConfig.ts
 msgid "Spaces are not allowed"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
+msgid "Specify at least one signature domain"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
@@ -4841,12 +4980,20 @@ msgstr ""
 msgid "Start"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
+msgid "Start Forkop before searching for WARP parameters"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpGenerate.ts
 msgid "Start Forkop: WARP is requested through a section"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/tunnels/openvpnForm.ts
 msgid "Start of the common name (name-prefix)"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
+msgid "Start search"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/servers/tailscale.ts
@@ -4894,12 +5041,20 @@ msgstr ""
 msgid "Stop"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
+msgid "Stop search"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/helpers/serviceStatusDisplay.ts
 msgid "stopped"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/servers/tailscale.ts
 msgid "Stopped"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
+msgid "Stopping search"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/helpers/serviceStatusDisplay.ts
@@ -5003,6 +5158,7 @@ msgid "Success"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
 msgid "Successful checks"
 msgstr ""
 
@@ -5087,6 +5243,10 @@ msgstr ""
 
 #: fe-app-forkop/src/helpers/parseOpenVPNConfig.ts
 msgid "TAP (layer 2) is not supported, only TUN"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
+msgid "Target successful checks, %"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
@@ -5216,6 +5376,10 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
 msgid "The connection was reset."
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
+msgid "The core returned an invalid WARP parameter search response"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
@@ -5745,6 +5909,10 @@ msgstr ""
 msgid "Update lists"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
+msgid "Update sing-box-forkop to search for WARP parameters"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpAutopilot.ts
 msgid "Update sing-box-forkop to use WARP Autopilot"
 msgstr ""
@@ -5828,6 +5996,10 @@ msgstr ""
 msgid "Use 0 or a whole number of bytes of at least 16384"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
+msgid "Use 1–30 attempts, a 50–100% target and 1–5 endpoints per subnet"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/sections/speedtest.ts
 #: fe-app-forkop/src/forkop/tabs/sections/urltest.ts
 msgid "Use a positive duration up to 1 minute"
@@ -5859,6 +6031,10 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
 msgid "Use protocol defaults"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
+msgid "Use selected parameters"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/catalogue.ts
@@ -5997,8 +6173,36 @@ msgstr ""
 msgid "WARP Autopilot status"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
+msgid "WARP connectivity check failed"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
+msgid "WARP parameter search"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
+msgid "WARP parameter search exceeded 20 minutes"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
+msgid "WARP parameter search failed"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
+msgid "WARP parameter search request failed"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/sections/tunnels/dialog.ts
 msgid "WARP profile"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
+msgid "WARP scanner is busy"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
+msgid "WARP scanner is busy or this search has already been replaced"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/tunnels/dialog.ts
@@ -6106,7 +6310,4 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/widget.ts
 msgid "Zapret stages (JSON array)"
-msgstr ""
-
-msgid "Installed version %s (%s)"
 msgstr ""

@@ -28,6 +28,10 @@ export function coreHasWarpAutopilot() {
   return !report || report.warp_autopilot !== false;
 }
 
+export function coreHasWarpFindJunk() {
+  return !report || report.warp_find_junk !== false;
+}
+
 export function coreFeatureTags(feature: string) {
   return report?.features[feature]?.tags || [];
 }
