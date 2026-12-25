@@ -8,6 +8,7 @@ import { PartialStyles } from './partials';
 import { FORKOP_UCI_PACKAGE as FORKOP_CBI_PREFIX } from './constants';
 import { SPIN_PERIOD_MS } from './helpers/spinPhase';
 import { AutodetectTab } from './forkop/tabs/autodetect';
+import { WarpFindJunkStyles } from './forkop/tabs/sections/tunnels/warpFindJunkStyles';
 import { DesyncStyles } from './forkop/tabs/sections/desync/styles';
 
 export const GlobalStyles = `
@@ -19,6 +20,7 @@ ${LogsTab.styles}
 ${ComponentsTab.styles}
 ${PartialStyles}
 ${DesyncStyles}
+${WarpFindJunkStyles}
 
 
 /* The theme draws h2 small in its lowest text colour, nearly black on black in its dark variant. */

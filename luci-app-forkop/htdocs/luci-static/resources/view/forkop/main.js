@@ -20992,6 +20992,317 @@ var AutodetectTab = {
   `
 };
 
+// src/forkop/tabs/sections/tunnels/warpFindJunkStyles.ts
+var WarpFindJunkStyles = `
+/* Search is a full-width tool inside LuCI's tunnel form. */
+.cbi-value:has(> .cbi-value-field > .fkp-warp-search-option) {
+    display: block;
+}
+
+.cbi-value:has(> .cbi-value-field > .fkp-warp-search-option) > .cbi-value-title,
+.cbi-value-field:has(> .fkp-warp-search-option) > .cbi-value-description {
+    display: none;
+}
+
+.cbi-value > .cbi-value-field:has(> .fkp-warp-search-option) {
+    display: block;
+    box-sizing: border-box;
+    float: none;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    margin: 0;
+    padding-inline: 0;
+}
+
+.fkp-warp-search-option {
+    container: warp-search / inline-size;
+    min-width: 0;
+    padding-block: 0.75rem;
+}
+
+.fkp-warp-search-option [hidden] {
+    display: none !important;
+}
+
+.fkp-warp-search__header,
+.fkp-warp-search__actions,
+.fkp-warp-search__footer {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+}
+
+.fkp-warp-search__header,
+.fkp-warp-search__footer {
+    justify-content: space-between;
+}
+
+.fkp-warp-search-option .fkp-warp-search__header > h4 {
+    margin: 0;
+    font-size: 1em;
+    font-weight: 600;
+    color: inherit;
+}
+
+.fkp-warp-search-option .cbi-button {
+    max-width: 100%;
+    margin: 0;
+    white-space: normal;
+}
+
+.fkp-warp-search-option .fkp-warp-search__hint {
+    margin: 0;
+    color: var(--text-color-medium, inherit);
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+.fkp-warp-search-option > .fkp-warp-search__hint {
+    max-width: 75ch;
+    margin-block: 0.5rem 1rem;
+}
+
+.fkp-warp-search {
+    display: grid;
+    gap: 1rem;
+    min-width: 0;
+}
+
+.fkp-warp-search__fields,
+.fkp-warp-search__domains {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: end;
+    gap: 1rem;
+}
+
+.fkp-warp-search-option .fkp-warp-search__field {
+    display: grid;
+    align-self: stretch;
+    align-content: space-between;
+    gap: 0.375rem;
+    min-width: 0;
+    margin: 0;
+    white-space: normal;
+    line-height: 1.4;
+}
+
+.fkp-warp-search-option .fkp-warp-search__field > :is(input, select) {
+    box-sizing: border-box;
+    width: 100% !important;
+    max-width: 100%;
+    min-width: 0;
+    min-height: 2.75rem;
+    margin: 0;
+}
+
+.fkp-warp-search-option :is(button, input, select):focus-visible {
+    outline: 2px solid var(--primary-color-medium, #0075db);
+    outline-offset: 2px;
+}
+
+.fkp-warp-search__output {
+    display: grid;
+    gap: 0.75rem;
+    min-width: 0;
+}
+
+.fkp-warp-search__status {
+    display: grid;
+    gap: 0.375rem;
+    padding-block: 0.75rem;
+    border-block-start: 1px solid var(--border-color-low, #8886);
+    line-height: 1.4;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+
+.fkp-warp-search__status > progress {
+    display: block;
+    width: 100%;
+    height: 0.375rem;
+    margin-block: 0.25rem;
+    accent-color: var(--primary-color-medium, #0075db);
+}
+
+.fkp-warp-search__attempts {
+    display: grid;
+    grid-auto-rows: max-content;
+    align-content: start;
+    gap: 0.375rem;
+    min-width: 0;
+    max-height: 20rem;
+    overflow-y: auto;
+    padding: 0.25rem;
+    scrollbar-gutter: stable;
+}
+
+.fkp-warp-search-option .fkp-warp-search__attempt {
+    display: grid;
+    grid-template-columns: 2.25em minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.375rem 0.75rem;
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    min-height: 2.75rem;
+    height: auto;
+    margin: 0;
+    padding: 0.75rem;
+    border: 1px solid var(--border-color-low, #8886);
+    border-radius: 0.375rem;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    line-height: 1.4;
+    text-align: start;
+    text-transform: none;
+    white-space: normal;
+    box-shadow: none;
+    cursor: pointer;
+    opacity: 1;
+}
+
+.fkp-warp-search__attempt:hover:not(:disabled) {
+    background: color-mix(in srgb, currentColor 5%, transparent);
+}
+
+.fkp-warp-search__attempt[data-best="true"] {
+    border-inline-start: 3px solid var(--success-color-medium, #299764);
+}
+
+.fkp-warp-search__attempt[aria-pressed="true"] {
+    border-color: var(--primary-color-medium, #0075db);
+    background: color-mix(in srgb, var(--primary-color-medium, #0075db) 10%, transparent);
+}
+
+.fkp-warp-search__attempt:disabled {
+    cursor: default;
+}
+
+.fkp-warp-search__number {
+    align-self: start;
+    grid-row: span 2;
+    color: var(--text-color-medium, inherit);
+    font-variant-numeric: tabular-nums;
+}
+
+.fkp-warp-search__signature {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.5rem;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.fkp-warp-search__signature > strong {
+    font-weight: 600;
+}
+
+.fkp-warp-search__signature > span,
+.fkp-warp-search__parameters,
+.fkp-warp-search__latency,
+.fkp-warp-search__diagnostic {
+    color: var(--text-color-medium, inherit);
+    overflow-wrap: anywhere;
+}
+
+.fkp-warp-search__parameters {
+    grid-column: 2;
+    grid-row: 2;
+    font-variant-numeric: tabular-nums;
+}
+
+.fkp-warp-search__score {
+    grid-column: 3;
+    grid-row: 1;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.fkp-warp-search__latency {
+    grid-column: 3;
+    text-align: end;
+    font-size: 0.875em;
+}
+
+.fkp-warp-search__signature > .fkp-warp-search__badge {
+    font-size: 0.875em;
+    color: var(--primary-color-medium, #0075db);
+}
+
+.fkp-warp-search__diagnostic {
+    grid-column: 2 / -1;
+    font-size: 0.875em;
+}
+
+.fkp-warp-search__footer {
+    padding-block-start: 0.75rem;
+    border-block-start: 1px solid var(--border-color-low, #8886);
+}
+
+.fkp-warp-search__selection {
+    font-variant-numeric: tabular-nums;
+}
+
+.fkp-warp-search-option .fkp-warp-search__message {
+    margin: 0;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+.fkp-warp-search__message:empty {
+    display: none;
+}
+
+@container warp-search (min-width: 44rem) {
+    .fkp-warp-search__attempt {
+        grid-template-columns: 2.25em minmax(0, 1fr) auto auto;
+    }
+
+    .fkp-warp-search__parameters {
+        grid-column: 3;
+        grid-row: 1;
+    }
+
+    .fkp-warp-search__score,
+    .fkp-warp-search__latency {
+        grid-column: 4;
+    }
+
+    .fkp-warp-search__fields {
+        grid-template-columns: minmax(0, 1.5fr) repeat(3, minmax(0, 1fr));
+    }
+}
+
+@container warp-search (max-width: 28rem) {
+    .fkp-warp-search__field:first-child,
+    .fkp-warp-search__fields > .fkp-warp-search__field:last-child {
+        grid-column: 1 / -1;
+    }
+
+    .fkp-warp-search__domains {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .fkp-warp-search__attempt {
+        column-gap: 0.5rem;
+    }
+
+    .fkp-warp-search__signature {
+        grid-column: 2 / -1;
+    }
+
+    .fkp-warp-search__score {
+        grid-row: 2;
+    }
+}
+`;
+
 // src/forkop/tabs/sections/desync/styles.ts
 var DesyncStyles = `
 .cbi-value-field > .fkp-desync,
@@ -21596,6 +21907,7 @@ ${LogsTab.styles}
 ${ComponentsTab.styles}
 ${PartialStyles}
 ${DesyncStyles}
+${WarpFindJunkStyles}
 
 
 /* The theme draws h2 small in its lowest text colour, nearly black on black in its dark variant. */
@@ -34901,6 +35213,7 @@ function addWarpFindJunkOption(section2, context) {
     "Compare obfuscation parameters using real WARP connections. The search uses the applied tunnel and may take several minutes"
   );
   let panel;
+  let actions;
   let show;
   const renderWidget2 = option2.renderWidget;
   option2.renderWidget = function(sectionId, optionIndex, cfgvalue) {
@@ -34910,14 +35223,22 @@ function addWarpFindJunkOption(section2, context) {
       optionIndex,
       cfgvalue
     );
-    panel = textE("div", { style: "display: none" });
+    panel = textE("div", { class: "fkp-warp-search", hidden: true });
+    actions = textE("div", { class: "fkp-warp-search__actions" }, [widget]);
     show = void 0;
-    return textE([widget, panel]);
+    return textE("div", { class: "fkp-warp-search-option" }, [
+      textE("div", { class: "fkp-warp-search__header" }, [
+        textE("h4", {}, _("WARP parameter search")),
+        actions
+      ]),
+      textE("p", { class: "fkp-warp-search__hint" }, option2.description),
+      panel
+    ]);
   };
   option2.onclick = () => {
     if (!panel) return;
     if (!context.tunnelId || !coreHasWarpFindJunk()) {
-      panel.style.display = "";
+      panel.hidden = false;
       panel.replaceChildren(
         textE(
           "p",
@@ -34929,11 +35250,11 @@ function addWarpFindJunkOption(section2, context) {
       );
       return;
     }
-    if (!show) show = createPanel(panel, context);
+    if (!show) show = createPanel(panel, context, actions);
     show();
   };
 }
-function createPanel(panel, context) {
+function createPanel(panel, context, actions) {
   const select = (values) => textE(
     "select",
     { class: "cbi-input-select" },
@@ -34969,24 +35290,32 @@ function createPanel(panel, context) {
     step: "1"
   });
   const attempts = number4(10, 1, 30), threshold = number4(95, 50, 100), perSubnet = number4(2, 1, 5);
-  const field2 = (label, input) => textE("div", { class: "cbi-value" }, [
-    textE("div", { class: "cbi-value-title" }, label),
-    textE("div", { class: "cbi-value-field" }, [input])
+  const field2 = (label, input) => textE("label", { class: "fkp-warp-search__field" }, [
+    textE("span", {}, label),
+    input
   ]);
-  inputsLabel(profile, _("Signature profile"));
-  inputsLabel(hosts, _("Signature domains"));
-  inputsLabel(domains, _("Custom domains"));
-  inputsLabel(attempts, _("Maximum attempts"));
-  inputsLabel(threshold, _("Target successful checks, %"));
-  inputsLabel(perSubnet, _("Endpoints per subnet"));
-  const output = textE("div", { "aria-live": "polite" });
-  const error = textE("p", { role: "status", "aria-live": "polite" });
-  const button = (label) => textE(
+  const domainFields = textE("div", { class: "fkp-warp-search__domains" }, [
+    field2(_("Signature domains"), hosts),
+    field2(_("Custom domains"), domains)
+  ]);
+  const customField = domainFields.children[1];
+  const output = textE("div", { class: "fkp-warp-search__output" });
+  const error = textE("p", {
+    class: "fkp-warp-search__message",
+    role: "status",
+    "aria-live": "polite"
+  });
+  const button = (label, kind = "action") => textE(
     "button",
-    { type: "button", class: "cbi-button cbi-button-action" },
+    { type: "button", class: `btn cbi-button cbi-button-${kind}` },
     label
   );
-  const start = button(_("Start search")), stop = button(_("Stop search")), apply = button(_("Use selected parameters"));
+  const start = button(_("Start search"), "apply"), stop = button(_("Stop search"), "remove"), apply = button(_("Use selected parameters"), "apply");
+  const selection = textE("span", { class: "fkp-warp-search__selection" });
+  const footer = textE("div", { class: "fkp-warp-search__footer", hidden: true }, [
+    selection,
+    apply
+  ]);
   const inputs = [profile, hosts, domains, attempts, threshold, perSubnet];
   let state;
   let selected;
@@ -34999,103 +35328,146 @@ function createPanel(panel, context) {
     inputs.forEach((input) => {
       input.disabled = pending || running;
     });
-    domains.disabled || (domains.disabled = hosts.value !== "custom");
+    const hasSignature = profile.value !== "none";
+    domainFields.hidden = !hasSignature;
+    customField.hidden = hosts.value !== "custom";
+    hosts.disabled || (hosts.disabled = !hasSignature);
+    domains.disabled || (domains.disabled = !hasSignature || hosts.value !== "custom");
+    start.hidden = running;
+    stop.hidden = !running;
     start.disabled = pending || running || reconciling || !!state?.busy;
     stop.disabled = pending || !running || stopping;
     apply.disabled = pending || running || reconciling || !usableWarpJunkAttempt(chosen());
+    const active = chosen();
+    footer.hidden = running || !usableWarpJunkAttempt(active);
+    selection.textContent = active ? `${_("Attempt")} ${active.attempt} \xB7 ${active.working}/${active.total} (${active.pct}%)` : "";
     if (!state) return;
     const progress = state.current;
     const label = stopping && running ? _("Stopping search") : running ? _("Searching for WARP parameters") : state.cancelled ? _("Search stopped") : state.busy ? _("WARP scanner is busy") : state.run_id ? _("Search completed") : _("Ready to search");
+    const scrollTop = output.querySelector(".fkp-warp-search__attempts")?.scrollTop ?? 0;
     output.replaceChildren(
-      textE("p", {}, label),
-      ...progress ? [
-        textE(
-          "p",
-          {},
-          _("Attempt %d / %d; endpoints checked: %d / %d").format(
-            progress.attempt,
-            state.max_attempts,
-            progress.scanned,
-            progress.total
-          )
-        )
-      ] : [],
-      ...state.best ? [
-        textE(
-          "p",
-          {},
-          _("Best result: %d%%; target: %d%%").format(
-            state.best.pct,
-            state.threshold_pct
-          )
-        )
-      ] : [],
-      ...progress?.last_error ? [
-        textE(
-          "p",
-          {},
-          _("Last failed check: %s").format(
-            searchError(progress.last_error)
-          )
-        )
-      ] : [],
-      ...state.attempts.length ? [
-        textE("table", { class: "table" }, [
+      textE("div", { class: "fkp-warp-search__status", "aria-live": "polite" }, [
+        textE("strong", {}, label),
+        ...progress && running ? [
           textE(
-            "tr",
-            { class: "tr" },
-            [
-              _("Attempt"),
-              _("Signature profile"),
-              _("Obfuscation parameters"),
-              _("Successful checks"),
-              _("Response time"),
-              _("Last failed check"),
-              ""
-            ].map((text8) => textE("th", { class: "th" }, text8))
+            "span",
+            {},
+            _("Attempt %d / %d; endpoints checked: %d / %d").format(
+              progress.attempt,
+              state.max_attempts,
+              progress.scanned,
+              progress.total
+            )
           ),
-          ...state.attempts.map((attempt) => {
-            const choose = button(
-              chosen()?.attempt === attempt.attempt ? _("Selected") : _("Select")
+          textE("progress", {
+            max: Math.max(1, progress.total),
+            value: String(progress.scanned),
+            "aria-label": _("Endpoints checked")
+          })
+        ] : [],
+        ...state.best ? [
+          textE(
+            "span",
+            {},
+            _("Best result: %d%%; target: %d%%").format(
+              state.best.pct,
+              state.threshold_pct
+            )
+          )
+        ] : [],
+        ...progress?.last_error && running ? [
+          textE(
+            "span",
+            { class: "fkp-warp-search__hint" },
+            _("Last failed check: %s").format(
+              searchError(progress.last_error)
+            )
+          )
+        ] : []
+      ]),
+      ...state.attempts.length ? [
+        textE(
+          "div",
+          {
+            class: "fkp-warp-search__attempts",
+            role: "group",
+            "aria-label": _("WARP parameter search")
+          },
+          state.attempts.map((attempt) => {
+            const usable = usableWarpJunkAttempt(attempt);
+            const isSelected = usable && chosen()?.attempt === attempt.attempt;
+            const isBest = usable && state?.best?.attempt === attempt.attempt;
+            const choose = textE(
+              "button",
+              {
+                type: "button",
+                class: "fkp-warp-search__attempt",
+                "aria-pressed": String(isSelected),
+                "data-best": String(isBest)
+              },
+              [
+                textE(
+                  "span",
+                  { class: "fkp-warp-search__number" },
+                  `#${attempt.attempt}`
+                ),
+                textE("span", { class: "fkp-warp-search__signature" }, [
+                  textE("strong", {}, profileLabel(attempt.profile)),
+                  ...attempt.domain ? [textE("span", {}, attempt.domain)] : [],
+                  ...isSelected ? [
+                    textE(
+                      "span",
+                      { class: "fkp-warp-search__badge" },
+                      _("Selected")
+                    )
+                  ] : []
+                ]),
+                textE(
+                  "span",
+                  { class: "fkp-warp-search__parameters" },
+                  `Jc ${attempt.parameters.jc} (${attempt.parameters.jmin}\u2013${attempt.parameters.jmax})`
+                ),
+                textE(
+                  "span",
+                  { class: "fkp-warp-search__score" },
+                  `${attempt.working}/${attempt.total} (${attempt.pct}%)`
+                ),
+                ...attempt.working && attempt.latency != null ? [
+                  textE(
+                    "span",
+                    { class: "fkp-warp-search__latency" },
+                    `${attempt.latency} ms`
+                  )
+                ] : [],
+                ...attempt.incomplete ? [
+                  textE(
+                    "span",
+                    { class: "fkp-warp-search__diagnostic" },
+                    _("Incomplete check")
+                  )
+                ] : [],
+                ...attempt.last_error ? [
+                  textE(
+                    "span",
+                    { class: "fkp-warp-search__diagnostic" },
+                    searchError(attempt.last_error)
+                  )
+                ] : []
+              ]
             );
-            choose.disabled = !usableWarpJunkAttempt(attempt);
+            choose.disabled = pending || running || reconciling || !usable;
             choose.onclick = () => {
               selected = attempt.attempt;
               render7();
+              output.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true });
             };
-            return textE("tr", { class: "tr" }, [
-              textE("td", { class: "td" }, String(attempt.attempt)),
-              textE(
-                "td",
-                { class: "td" },
-                [attempt.profile, attempt.domain].filter(Boolean).join(" \xB7 ")
-              ),
-              textE(
-                "td",
-                { class: "td" },
-                `Jc=${attempt.parameters.jc} Jmin=${attempt.parameters.jmin} Jmax=${attempt.parameters.jmax}`
-              ),
-              textE(
-                "td",
-                { class: "td" },
-                `${attempt.working}/${attempt.total} (${attempt.pct}%)`
-              ),
-              textE(
-                "td",
-                { class: "td" },
-                attempt.working ? `${attempt.latency ?? 0} ms` : "\u2014"
-              ),
-              textE(
-                "td",
-                { class: "td" },
-                searchError(attempt.last_error || "")
-              ),
-              textE("td", { class: "td" }, [choose])
-            ]);
+            return choose;
           })
-        ])
+        )
       ] : []
     );
+    const list3 = output.querySelector(".fkp-warp-search__attempts");
+    if (list3) list3.scrollTop = scrollTop;
     error.textContent = searchError(state.error || "");
   }
   function chosen() {
@@ -35175,25 +35547,37 @@ function createPanel(panel, context) {
       );
   };
   hosts.onchange = render7;
+  profile.onchange = render7;
+  actions.replaceChildren(start, stop);
   panel.replaceChildren(
-    field2(_("Signature profile"), profile),
-    field2(_("Signature domains"), hosts),
-    field2(_("Custom domains"), domains),
-    field2(_("Maximum attempts"), attempts),
-    field2(_("Target successful checks, %"), threshold),
-    field2(_("Endpoints per subnet"), perSubnet),
-    textE("div", {}, [start, " ", stop, " ", apply]),
+    textE("div", { class: "fkp-warp-search__fields" }, [
+      field2(_("Signature profile"), profile),
+      field2(_("Maximum attempts"), attempts),
+      field2(_("Target successful checks, %"), threshold),
+      field2(_("Endpoints per subnet"), perSubnet)
+    ]),
+    domainFields,
     output,
+    footer,
     error
   );
   render7();
   return () => {
-    panel.style.display = "";
+    panel.hidden = false;
     void refresh();
   };
 }
-function inputsLabel(input, label) {
-  input.setAttribute("aria-label", label);
+function profileLabel(profile) {
+  const labels = {
+    random: _("Random profile"),
+    quic_initial: "QUIC Initial",
+    dns: "DNS",
+    stun: "STUN",
+    dtls: "DTLS",
+    sip: "SIP",
+    none: _("Junk packets only")
+  };
+  return labels[profile] || profile;
 }
 
 // src/forkop/tabs/sections/tunnels/openconnectForm.ts

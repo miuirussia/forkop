@@ -10,16 +10,21 @@ class NodeStub {
   children: Array<NodeStub | string>;
   value: string;
   disabled = false;
+  hidden = false;
+  focused = false;
+  scrollTop = 0;
   isConnected = true;
   style = { display: '' };
   textContent = '';
   onclick?: () => void;
+  onchange?: () => void;
   constructor(
     readonly tag: string,
     readonly attrs: Record<string, unknown> = {},
     children: NodeStub | string | Array<NodeStub | string> = [],
   ) {
     this.children = Array.isArray(children) ? children : [children];
+    this.hidden = !!attrs.hidden;
     this.value = String(attrs.value ?? '');
     if (tag === 'select') this.value = (this.children[0] as NodeStub).value;
     this.textContent = this.children
@@ -31,6 +36,17 @@ class NodeStub {
   }
   setAttribute(name: string, value: string) {
     this.attrs[name] = value;
+  }
+  querySelector(selector: string) {
+    return nodes(this).find((node) =>
+      selector.startsWith('.')
+        ? node.attrs.class === selector.slice(1)
+        : selector === '[aria-pressed="true"]' &&
+          node.attrs['aria-pressed'] === 'true',
+    );
+  }
+  focus() {
+    this.focused = true;
   }
   click() {
     if (!this.disabled) this.onclick?.();
@@ -100,11 +116,19 @@ async function openPanel() {
     depends: vi.fn(),
   } as unknown as CBIOption;
   const section = { option: () => option } as unknown as CBISection;
+  const set = vi.fn();
   addWarpFindJunkOption(section, {
-    map: {} as CBIMap,
+    map: {
+      config: 'dialog',
+      data: { set },
+      checkDepends: vi.fn(),
+    } as unknown as CBIMap,
     tunnelId: 'warp',
-    options: {},
-    enabled: {} as CBIOption,
+    options: { jc: { option: 'amnezia_jc' } } as unknown as Record<
+      string,
+      CBIOption
+    >,
+    enabled: { option: 'amnezia_enabled' } as CBIOption,
   });
   const root = (await option.renderWidget(
     'settings',
@@ -113,7 +137,11 @@ async function openPanel() {
   )) as unknown as NodeStub;
   option.onclick?.(new Event('click'));
   await vi.advanceTimersByTimeAsync(0);
-  return { root, panel: root.children[1] as NodeStub };
+  return {
+    root,
+    set,
+    panel: nodes(root).find((node) => node.attrs.class === 'fkp-warp-search')!,
+  };
 }
 
 describe('WARP search request recovery', () => {
@@ -250,5 +278,109 @@ describe('WARP probe diagnostics', () => {
       'Cloudflare trace returned an error',
     );
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe('WARP search controls and selection', () => {
+  const attempt = (number: number, working = 2) => ({
+    attempt: number,
+    profile: 'dns',
+    parameters: { jc: number, jmin: 20, jmax: 80 },
+    working,
+    scanned: 2,
+    total: 2,
+    pct: working * 50,
+  });
+  const find = (root: NodeStub, className: string) => {
+    const node = nodes(root).find((node) => node.attrs.class === className);
+    if (!node) throw new Error(`Missing ${className}`);
+    return node;
+  };
+
+  it('only shows domain controls when the selected profile needs them', async () => {
+    exec.mockResolvedValueOnce(reply(idle()));
+    const { root } = await openPanel();
+    const [profile, hosts] = nodes(root).filter(
+      (node) => node.tag === 'select',
+    );
+    const domainFields = find(root, 'fkp-warp-search__domains');
+    const custom = domainFields.children[1] as NodeStub;
+    expect(domainFields.hidden).toBe(false);
+    expect(custom.hidden).toBe(true);
+    hosts.value = 'custom';
+    hosts.onchange?.();
+    expect(custom.hidden).toBe(false);
+    profile.value = 'none';
+    profile.onchange?.();
+    expect(domainFields.hidden).toBe(true);
+    expect(hosts.disabled).toBe(true);
+    exec.mockResolvedValueOnce(reply(running()));
+    button(root, 'Start search').click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(exec).toHaveBeenLastCalledWith('/usr/bin/forkop', [
+      'warp_find_junk',
+      'warp',
+      'start',
+      JSON.stringify({
+        profile: 'none',
+        host_preset: 'custom',
+        domains: '',
+        max_attempts: 10,
+        threshold_pct: 95,
+        per_subnet: 2,
+      }),
+    ]);
+  });
+
+  it('selects the best completed result and copies a different picked row to the tunnel draft', async () => {
+    const best = attempt(1);
+    exec.mockResolvedValueOnce(
+      reply({
+        ...idle(),
+        run_id: 'done',
+        attempts: [
+          best,
+          attempt(2, 1),
+          attempt(3, 0),
+          { ...attempt(4), incomplete: true },
+        ],
+        best,
+      }),
+    );
+    const { root, set } = await openPanel();
+    const rows = () =>
+      nodes(root).filter(
+        (node) => node.attrs.class === 'fkp-warp-search__attempt',
+      );
+    expect(rows()[0].attrs['aria-pressed']).toBe('true');
+    expect(rows()[0].attrs['data-best']).toBe('true');
+    expect(rows()[2].disabled).toBe(true);
+    expect(rows()[3].disabled).toBe(true);
+    expect(find(root, 'fkp-warp-search__footer').hidden).toBe(false);
+    find(root, 'fkp-warp-search__attempts').scrollTop = 120;
+    rows()[1].click();
+    expect(rows()[1].focused).toBe(true);
+    expect(find(root, 'fkp-warp-search__attempts').scrollTop).toBe(120);
+    expect(rows()[0].attrs['aria-pressed']).toBe('false');
+    expect(rows()[1].attrs['aria-pressed']).toBe('true');
+    button(root, 'Use selected parameters').click();
+    expect(set).toHaveBeenCalledWith(
+      'dialog',
+      'settings',
+      'amnezia_enabled',
+      '1',
+    );
+    expect(set).toHaveBeenCalledWith('dialog', 'settings', 'amnezia_jc', '2');
+  });
+
+  it('shows only the stop action while running and prevents applying or selecting attempts', async () => {
+    const best = attempt(1);
+    exec.mockResolvedValueOnce(reply({ ...running(), best, attempts: [best] }));
+    const { root } = await openPanel();
+    expect(button(root, 'Start search').hidden).toBe(true);
+    expect(button(root, 'Stop search').hidden).toBe(false);
+    expect(find(root, 'fkp-warp-search__attempt').disabled).toBe(true);
+    expect(find(root, 'fkp-warp-search__footer').hidden).toBe(true);
+    expect(button(root, 'Use selected parameters').disabled).toBe(true);
   });
 });

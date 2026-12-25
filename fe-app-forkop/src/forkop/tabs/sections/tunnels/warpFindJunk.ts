@@ -176,6 +176,7 @@ export function addWarpFindJunkOption(
     'Compare obfuscation parameters using real WARP connections. The search uses the applied tunnel and may take several minutes',
   );
   let panel: HTMLElement | undefined;
+  let actions: HTMLElement;
   let show: (() => void) | undefined;
   const renderWidget = option.renderWidget;
   option.renderWidget = function (sectionId, optionIndex, cfgvalue) {
@@ -185,14 +186,22 @@ export function addWarpFindJunkOption(
       optionIndex,
       cfgvalue,
     ) as DocumentFragment;
-    panel = E('div', { style: 'display: none' });
+    panel = E('div', { class: 'fkp-warp-search', hidden: true });
+    actions = E('div', { class: 'fkp-warp-search__actions' }, [widget]);
     show = undefined;
-    return E([widget, panel]);
+    return E('div', { class: 'fkp-warp-search-option' }, [
+      E('div', { class: 'fkp-warp-search__header' }, [
+        E('h4', {}, _('WARP parameter search')),
+        actions,
+      ]),
+      E('p', { class: 'fkp-warp-search__hint' }, option.description),
+      panel,
+    ]);
   };
   option.onclick = () => {
     if (!panel) return;
     if (!context.tunnelId || !coreHasWarpFindJunk()) {
-      panel.style.display = '';
+      panel.hidden = false;
       panel.replaceChildren(
         E(
           'p',
@@ -206,7 +215,7 @@ export function addWarpFindJunkOption(
       );
       return;
     }
-    if (!show) show = createPanel(panel, context);
+    if (!show) show = createPanel(panel, context, actions);
     show();
   };
 }
@@ -219,6 +228,7 @@ function createPanel(
     options: Record<string, CBIOption>;
     enabled: CBIOption;
   },
+  actions: HTMLElement,
 ) {
   const select = (values: [string, string][]) =>
     E(
@@ -260,27 +270,35 @@ function createPanel(
     threshold = number(95, 50, 100),
     perSubnet = number(2, 1, 5);
   const field = (label: string, input: HTMLElement) =>
-    E('div', { class: 'cbi-value' }, [
-      E('div', { class: 'cbi-value-title' }, label),
-      E('div', { class: 'cbi-value-field' }, [input]),
+    E('label', { class: 'fkp-warp-search__field' }, [
+      E('span', {}, label),
+      input,
     ]);
-  inputsLabel(profile, _('Signature profile'));
-  inputsLabel(hosts, _('Signature domains'));
-  inputsLabel(domains, _('Custom domains'));
-  inputsLabel(attempts, _('Maximum attempts'));
-  inputsLabel(threshold, _('Target successful checks, %'));
-  inputsLabel(perSubnet, _('Endpoints per subnet'));
-  const output = E('div', { 'aria-live': 'polite' });
-  const error = E('p', { role: 'status', 'aria-live': 'polite' });
-  const button = (label: string) =>
+  const domainFields = E('div', { class: 'fkp-warp-search__domains' }, [
+    field(_('Signature domains'), hosts),
+    field(_('Custom domains'), domains),
+  ]);
+  const customField = domainFields.children[1] as HTMLElement;
+  const output = E('div', { class: 'fkp-warp-search__output' });
+  const error = E('p', {
+    class: 'fkp-warp-search__message',
+    role: 'status',
+    'aria-live': 'polite',
+  });
+  const button = (label: string, kind = 'action') =>
     E(
       'button',
-      { type: 'button', class: 'cbi-button cbi-button-action' },
+      { type: 'button', class: `btn cbi-button cbi-button-${kind}` },
       label,
     ) as HTMLButtonElement;
-  const start = button(_('Start search')),
-    stop = button(_('Stop search')),
-    apply = button(_('Use selected parameters'));
+  const start = button(_('Start search'), 'apply'),
+    stop = button(_('Stop search'), 'remove'),
+    apply = button(_('Use selected parameters'), 'apply');
+  const selection = E('span', { class: 'fkp-warp-search__selection' });
+  const footer = E('div', { class: 'fkp-warp-search__footer', hidden: true }, [
+    selection,
+    apply,
+  ]);
   const inputs = [profile, hosts, domains, attempts, threshold, perSubnet];
   let state: WarpJunkStatus | undefined;
   let selected: number | undefined;
@@ -294,11 +312,22 @@ function createPanel(
     inputs.forEach((input) => {
       input.disabled = pending || running;
     });
-    domains.disabled ||= hosts.value !== 'custom';
+    const hasSignature = profile.value !== 'none';
+    domainFields.hidden = !hasSignature;
+    customField.hidden = hosts.value !== 'custom';
+    hosts.disabled ||= !hasSignature;
+    domains.disabled ||= !hasSignature || hosts.value !== 'custom';
+    start.hidden = running;
+    stop.hidden = !running;
     start.disabled = pending || running || reconciling || !!state?.busy;
     stop.disabled = pending || !running || stopping;
     apply.disabled =
       pending || running || reconciling || !usableWarpJunkAttempt(chosen());
+    const active = chosen();
+    footer.hidden = running || !usableWarpJunkAttempt(active);
+    selection.textContent = active
+      ? `${_('Attempt')} ${active.attempt} · ${active.working}/${active.total} (${active.pct}%)`
+      : '';
     if (!state) return;
     const progress = state.current;
     const label =
@@ -313,108 +342,153 @@ function createPanel(
               : state.run_id
                 ? _('Search completed')
                 : _('Ready to search');
+    const scrollTop =
+      output.querySelector('.fkp-warp-search__attempts')?.scrollTop ?? 0;
     output.replaceChildren(
-      E('p', {}, label),
-      ...(progress
-        ? [
-            E(
-              'p',
-              {},
-              _('Attempt %d / %d; endpoints checked: %d / %d').format(
-                progress.attempt,
-                state.max_attempts,
-                progress.scanned,
-                progress.total,
+      E('div', { class: 'fkp-warp-search__status', 'aria-live': 'polite' }, [
+        E('strong', {}, label),
+        ...(progress && running
+          ? [
+              E(
+                'span',
+                {},
+                _('Attempt %d / %d; endpoints checked: %d / %d').format(
+                  progress.attempt,
+                  state.max_attempts,
+                  progress.scanned,
+                  progress.total,
+                ),
               ),
-            ),
-          ]
-        : []),
-      ...(state.best
-        ? [
-            E(
-              'p',
-              {},
-              _('Best result: %d%%; target: %d%%').format(
-                state.best.pct,
-                state.threshold_pct,
+              E('progress', {
+                max: Math.max(1, progress.total),
+                value: String(progress.scanned),
+                'aria-label': _('Endpoints checked'),
+              }),
+            ]
+          : []),
+        ...(state.best
+          ? [
+              E(
+                'span',
+                {},
+                _('Best result: %d%%; target: %d%%').format(
+                  state.best.pct,
+                  state.threshold_pct,
+                ),
               ),
-            ),
-          ]
-        : []),
-      ...(progress?.last_error
-        ? [
-            E(
-              'p',
-              {},
-              _('Last failed check: %s').format(
-                searchError(progress.last_error),
+            ]
+          : []),
+        ...(progress?.last_error && running
+          ? [
+              E(
+                'span',
+                { class: 'fkp-warp-search__hint' },
+                _('Last failed check: %s').format(
+                  searchError(progress.last_error),
+                ),
               ),
-            ),
-          ]
-        : []),
+            ]
+          : []),
+      ]),
       ...(state.attempts.length
         ? [
-            E('table', { class: 'table' }, [
-              E(
-                'tr',
-                { class: 'tr' },
-                [
-                  _('Attempt'),
-                  _('Signature profile'),
-                  _('Obfuscation parameters'),
-                  _('Successful checks'),
-                  _('Response time'),
-                  _('Last failed check'),
-                  '',
-                ].map((text) => E('th', { class: 'th' }, text)),
-              ),
-              ...state.attempts.map((attempt) => {
-                const choose = button(
-                  chosen()?.attempt === attempt.attempt
-                    ? _('Selected')
-                    : _('Select'),
-                );
-                choose.disabled = !usableWarpJunkAttempt(attempt);
+            E(
+              'div',
+              {
+                class: 'fkp-warp-search__attempts',
+                role: 'group',
+                'aria-label': _('WARP parameter search'),
+              },
+              state.attempts.map((attempt) => {
+                const usable = usableWarpJunkAttempt(attempt);
+                const isSelected =
+                  usable && chosen()?.attempt === attempt.attempt;
+                const isBest =
+                  usable && state?.best?.attempt === attempt.attempt;
+                const choose = E(
+                  'button',
+                  {
+                    type: 'button',
+                    class: 'fkp-warp-search__attempt',
+                    'aria-pressed': String(isSelected),
+                    'data-best': String(isBest),
+                  },
+                  [
+                    E(
+                      'span',
+                      { class: 'fkp-warp-search__number' },
+                      `#${attempt.attempt}`,
+                    ),
+                    E('span', { class: 'fkp-warp-search__signature' }, [
+                      E('strong', {}, profileLabel(attempt.profile)),
+                      ...(attempt.domain
+                        ? [E('span', {}, attempt.domain)]
+                        : []),
+                      ...(isSelected
+                        ? [
+                            E(
+                              'span',
+                              { class: 'fkp-warp-search__badge' },
+                              _('Selected'),
+                            ),
+                          ]
+                        : []),
+                    ]),
+                    E(
+                      'span',
+                      { class: 'fkp-warp-search__parameters' },
+                      `Jc ${attempt.parameters.jc} (${attempt.parameters.jmin}–${attempt.parameters.jmax})`,
+                    ),
+                    E(
+                      'span',
+                      { class: 'fkp-warp-search__score' },
+                      `${attempt.working}/${attempt.total} (${attempt.pct}%)`,
+                    ),
+                    ...(attempt.working && attempt.latency != null
+                      ? [
+                          E(
+                            'span',
+                            { class: 'fkp-warp-search__latency' },
+                            `${attempt.latency} ms`,
+                          ),
+                        ]
+                      : []),
+                    ...(attempt.incomplete
+                      ? [
+                          E(
+                            'span',
+                            { class: 'fkp-warp-search__diagnostic' },
+                            _('Incomplete check'),
+                          ),
+                        ]
+                      : []),
+                    ...(attempt.last_error
+                      ? [
+                          E(
+                            'span',
+                            { class: 'fkp-warp-search__diagnostic' },
+                            searchError(attempt.last_error),
+                          ),
+                        ]
+                      : []),
+                  ],
+                ) as HTMLButtonElement;
+                choose.disabled = pending || running || reconciling || !usable;
                 choose.onclick = () => {
                   selected = attempt.attempt;
                   render();
+                  output
+                    .querySelector<HTMLButtonElement>('[aria-pressed="true"]')
+                    ?.focus({ preventScroll: true });
                 };
-                return E('tr', { class: 'tr' }, [
-                  E('td', { class: 'td' }, String(attempt.attempt)),
-                  E(
-                    'td',
-                    { class: 'td' },
-                    [attempt.profile, attempt.domain]
-                      .filter(Boolean)
-                      .join(' · '),
-                  ),
-                  E(
-                    'td',
-                    { class: 'td' },
-                    `Jc=${attempt.parameters.jc} Jmin=${attempt.parameters.jmin} Jmax=${attempt.parameters.jmax}`,
-                  ),
-                  E(
-                    'td',
-                    { class: 'td' },
-                    `${attempt.working}/${attempt.total} (${attempt.pct}%)`,
-                  ),
-                  E(
-                    'td',
-                    { class: 'td' },
-                    attempt.working ? `${attempt.latency ?? 0} ms` : '—',
-                  ),
-                  E(
-                    'td',
-                    { class: 'td' },
-                    searchError(attempt.last_error || ''),
-                  ),
-                  E('td', { class: 'td' }, [choose]),
-                ]);
+                return choose;
               }),
-            ]),
+            ),
           ]
         : []),
     );
+    const list = output.querySelector('.fkp-warp-search__attempts');
+    if (list) list.scrollTop = scrollTop;
     error.textContent = searchError(state.error || '');
   }
 
@@ -510,24 +584,36 @@ function createPanel(
       );
   };
   hosts.onchange = render;
+  profile.onchange = render;
+  actions.replaceChildren(start, stop);
   panel.replaceChildren(
-    field(_('Signature profile'), profile),
-    field(_('Signature domains'), hosts),
-    field(_('Custom domains'), domains),
-    field(_('Maximum attempts'), attempts),
-    field(_('Target successful checks, %'), threshold),
-    field(_('Endpoints per subnet'), perSubnet),
-    E('div', {}, [start, ' ', stop, ' ', apply]),
+    E('div', { class: 'fkp-warp-search__fields' }, [
+      field(_('Signature profile'), profile),
+      field(_('Maximum attempts'), attempts),
+      field(_('Target successful checks, %'), threshold),
+      field(_('Endpoints per subnet'), perSubnet),
+    ]),
+    domainFields,
     output,
+    footer,
     error,
   );
   render();
   return () => {
-    panel.style.display = '';
+    panel.hidden = false;
     void refresh();
   };
 }
 
-function inputsLabel(input: HTMLElement, label: string) {
-  input.setAttribute('aria-label', label);
+function profileLabel(profile: string) {
+  const labels: Record<string, string> = {
+    random: _('Random profile'),
+    quic_initial: 'QUIC Initial',
+    dns: 'DNS',
+    stun: 'STUN',
+    dtls: 'DTLS',
+    sip: 'SIP',
+    none: _('Junk packets only'),
+  };
+  return labels[profile] || profile;
 }

@@ -7,8 +7,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: FORKOP\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-24 14:23+0300\n"
-"PO-Revision-Date: 2026-12-24 14:23+0300\n"
+"POT-Creation-Date: 2026-12-25 14:21+0300\n"
+"PO-Revision-Date: 2026-12-25 14:21+0300\n"
 "Last-Translator: Kirill Kuznetsov <kdevlab@yandex.ru>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "Language: \n"
@@ -1769,6 +1769,10 @@ msgid "Enabled"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
+msgid "Endpoints checked"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
 msgid "Endpoints per subnet"
 msgstr ""
 
@@ -2514,6 +2518,10 @@ msgstr ""
 msgid "Includes connection setup and the TLS handshake"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
+msgid "Incomplete check"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/autodetect/index.ts
 msgid "Inconclusive"
 msgstr ""
@@ -2854,10 +2862,6 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/autodetect/index.ts
 msgid "Last check"
-msgstr ""
-
-#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
-msgid "Last failed check"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
@@ -3575,7 +3579,6 @@ msgid "Obfuscation"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/tunnels/dialog.ts
-#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
 #: fe-app-forkop/src/forkop/tabs/servers/form/amnezia.ts
 msgid "Obfuscation parameters"
 msgstr ""
@@ -4303,10 +4306,6 @@ msgstr ""
 msgid "Resolving strategy…"
 msgstr ""
 
-#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
-msgid "Response time"
-msgstr ""
-
 #: fe-app-forkop/src/forkop/tabs/autodetect/index.ts
 msgid "Response transfer"
 msgstr ""
@@ -4526,10 +4525,6 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/servers/form/security.ts
 msgid "Security"
-msgstr ""
-
-#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
-msgid "Select"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/tunnels/dialog.ts
@@ -5158,7 +5153,6 @@ msgid "Success"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
-#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
 msgid "Successful checks"
 msgstr ""
 

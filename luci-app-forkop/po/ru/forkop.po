@@ -7,8 +7,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: FORKOP\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-24 14:23+0300\n"
-"PO-Revision-Date: 2026-12-24 14:23+0300\n"
+"POT-Creation-Date: 2026-12-25 14:21+0300\n"
+"PO-Revision-Date: 2026-12-25 14:21+0300\n"
 "Last-Translator: Kirill Kuznetsov\n"
 "Language-Team: none\n"
 "Language: ru\n"
@@ -1253,6 +1253,9 @@ msgstr "Включить доступ YACD WAN"
 msgid "Enabled"
 msgstr "Включено"
 
+msgid "Endpoints checked"
+msgstr "Проверено адресов"
+
 msgid "Endpoints per subnet"
 msgstr "Адресов на подсеть"
 
@@ -1793,6 +1796,9 @@ msgstr "Включить серверы"
 msgid "Includes connection setup and the TLS handshake"
 msgstr "Учитывает установку соединения и TLS-рукопожатие"
 
+msgid "Incomplete check"
+msgstr "Проверка не завершена"
+
 msgid "Inconclusive"
 msgstr "Не определено"
 
@@ -2041,9 +2047,6 @@ msgstr "LAN-подсети, доступные устройствам сети"
 
 msgid "Last check"
 msgstr "Последняя проверка"
-
-msgid "Last failed check"
-msgstr "Последняя ошибка проверки"
 
 msgid "Last failed check: %s"
 msgstr "Последняя ошибка проверки: %s"
@@ -3083,9 +3086,6 @@ msgstr "резолвит мимо Forkop"
 msgid "Resolving strategy…"
 msgstr "Получение настроек стратегии из ядра…"
 
-msgid "Response time"
-msgstr "Время ответа"
-
 msgid "Response transfer"
 msgstr "Передача ответа"
 
@@ -3241,9 +3241,6 @@ msgstr "Секции"
 
 msgid "Security"
 msgstr "Защита"
-
-msgid "Select"
-msgstr "Выбрать"
 
 msgid "Select a .ovpn, .conf, .xml or .nmconnection file"
 msgstr "Выберите файл .ovpn, .conf, .xml или .nmconnection"
