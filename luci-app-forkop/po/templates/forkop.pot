@@ -7,8 +7,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: FORKOP\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-25 14:21+0300\n"
-"PO-Revision-Date: 2026-12-25 14:21+0300\n"
+"POT-Creation-Date: 2026-12-25 15:02+0300\n"
+"PO-Revision-Date: 2026-12-25 15:02+0300\n"
 "Last-Translator: Kirill Kuznetsov <kdevlab@yandex.ru>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "Language: \n"
@@ -1899,6 +1899,10 @@ msgstr ""
 #: fe-app-forkop/src/forkop/tabs/sections/desync/diagnostics.ts
 #: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
 msgid "Failed"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
+msgid "Failed checks: %d / %d. Last error: %s"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/desync/tools.ts
@@ -6172,6 +6176,10 @@ msgid "WARP connectivity check failed"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
+msgid "WARP connectivity check timed out"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
 msgid "WARP parameter search"
 msgstr ""
 
@@ -6205,6 +6213,10 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/tunnels/dialog.ts
 msgid "WARP server port"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
+msgid "WARP TLS certificate verification failed"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/components/configFile.ts

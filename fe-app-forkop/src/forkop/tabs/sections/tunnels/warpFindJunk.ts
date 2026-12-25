@@ -120,6 +120,10 @@ function searchError(message: string) {
       'Could not register the separate WARP scanner profile. Check the WARP request route in Settings',
     ),
     'WARP connectivity check failed': _('WARP connectivity check failed'),
+    'WARP connectivity check timed out': _('WARP connectivity check timed out'),
+    'WARP TLS certificate verification failed': _(
+      'WARP TLS certificate verification failed',
+    ),
     'Cloudflare trace returned an error': _(
       'Cloudflare trace returned an error',
     ),
@@ -462,12 +466,16 @@ function createPanel(
                           ),
                         ]
                       : []),
-                    ...(attempt.last_error
+                    ...(attempt.last_error && attempt.scanned > attempt.working
                       ? [
                           E(
                             'span',
                             { class: 'fkp-warp-search__diagnostic' },
-                            searchError(attempt.last_error),
+                            _('Failed checks: %d / %d. Last error: %s').format(
+                              attempt.scanned - attempt.working,
+                              attempt.scanned,
+                              searchError(attempt.last_error),
+                            ),
                           ),
                         ]
                       : []),

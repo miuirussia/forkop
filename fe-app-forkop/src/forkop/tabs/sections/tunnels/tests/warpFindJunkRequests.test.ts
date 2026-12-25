@@ -275,10 +275,48 @@ describe('WARP probe diagnostics', () => {
     );
     await vi.advanceTimersByTimeAsync(1500);
     expect(nodes(root).map((node) => node.textContent)).toContain(
-      'Cloudflare trace returned an error',
+      'Failed checks: 2 / 2. Last error: Cloudflare trace returned an error',
     );
     expect(vi.getTimerCount()).toBe(0);
   });
+
+  it.each([27, 3, 0, 30])(
+    'reports failed endpoints separately from %d successful checks',
+    async (working) => {
+      const attempt = {
+        attempt: 1,
+        profile: 'stun',
+        parameters: { jc: 6, jmin: 32, jmax: 71 },
+        working,
+        scanned: 30,
+        total: 30,
+        pct: Math.floor((working * 100) / 30),
+        last_error: 'WARP connectivity check failed',
+      };
+      exec.mockResolvedValueOnce(
+        reply({
+          ...idle(),
+          run_id: 'done',
+          attempts: [attempt],
+          best: working ? attempt : undefined,
+        }),
+      );
+      const { root } = await openPanel();
+      const diagnostics = nodes(root).filter(
+        (node) => node.attrs.class === 'fkp-warp-search__diagnostic',
+      );
+      expect(diagnostics.map((node) => node.textContent)).toEqual(
+        working < 30
+          ? [
+              `Failed checks: ${30 - working} / 30. Last error: WARP connectivity check failed`,
+            ]
+          : [],
+      );
+      expect(button(root, 'Use selected parameters').disabled).toBe(
+        working === 0,
+      );
+    },
+  );
 });
 
 describe('WARP search controls and selection', () => {

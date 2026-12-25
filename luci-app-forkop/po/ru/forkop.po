@@ -7,8 +7,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: FORKOP\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-25 14:21+0300\n"
-"PO-Revision-Date: 2026-12-25 14:21+0300\n"
+"POT-Creation-Date: 2026-12-25 15:02+0300\n"
+"PO-Revision-Date: 2026-12-25 15:02+0300\n"
 "Last-Translator: Kirill Kuznetsov\n"
 "Language-Team: none\n"
 "Language: ru\n"
@@ -1348,6 +1348,9 @@ msgstr "ошибка"
 
 msgid "Failed"
 msgstr "Ошибка"
+
+msgid "Failed checks: %d / %d. Last error: %s"
+msgstr "Неудачных проверок: %d из %d. Последняя ошибка: %s"
 
 msgid "Failed only"
 msgstr "Только неуспешные"
@@ -4430,6 +4433,9 @@ msgstr "Состояние Автопилота WARP"
 msgid "WARP connectivity check failed"
 msgstr "Не удалось проверить соединение WARP"
 
+msgid "WARP connectivity check timed out"
+msgstr "Истекло время проверки соединения WARP"
+
 msgid "WARP parameter search"
 msgstr "Подбор параметров WARP"
 
@@ -4456,6 +4462,9 @@ msgstr "Адрес сервера WARP"
 
 msgid "WARP server port"
 msgstr "Порт сервера WARP"
+
+msgid "WARP TLS certificate verification failed"
+msgstr "Не удалось проверить TLS-сертификат при проверке WARP"
 
 msgid "What the update changes in it:"
 msgstr "Что изменится при переводе:"
