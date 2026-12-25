@@ -20995,7 +20995,7 @@ var AutodetectTab = {
 // src/forkop/tabs/sections/tunnels/warpFindJunkStyles.ts
 var WarpFindJunkStyles = `
 /* Search is a full-width tool inside LuCI's tunnel form. */
-.cbi-value:has(> .cbi-value-field > .fkp-warp-search-option) {
+.cbi-value:not(.hidden):has(> .cbi-value-field > .fkp-warp-search-option) {
     display: block;
 }
 
@@ -21015,9 +21015,17 @@ var WarpFindJunkStyles = `
     padding-inline: 0;
 }
 
+.cbi-value > .cbi-value-field > .fkp-warp-search-option,
 .fkp-warp-search-option {
     container: warp-search / inline-size;
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 100%;
     min-width: 0;
+    flex: 1 1 100%;
+    grid-column: 1 / -1;
+    grid-row: auto;
+    justify-self: stretch;
     padding-block: 0.75rem;
 }
 
