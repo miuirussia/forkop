@@ -55,7 +55,7 @@ export function addWarpAutopilotOptions(section: CBISection, tunnelId: string) {
     value !== '1' || coreHasWarpAutopilot()
       ? true
       : _('Update sing-box-forkop to use WARP Autopilot');
-  enabled.depends('tunnel_type', 'warp');
+  enabled.depends({ tunnel_type: 'warp', warp_protocol: 'wireguard' });
 
   const labels = {
     interval: _('Check interval, seconds'),
@@ -73,7 +73,11 @@ export function addWarpAutopilotOptions(section: CBISection, tunnelId: string) {
     option.placeholder = String(value);
     option.rmempty = true;
     option.validate = wholeNumberField(min, max);
-    option.depends({ tunnel_type: 'warp', warp_autopilot: '1' });
+    option.depends({
+      tunnel_type: 'warp',
+      warp_protocol: 'wireguard',
+      warp_autopilot: '1',
+    });
   });
 
   const colos = section.option(
@@ -87,7 +91,11 @@ export function addWarpAutopilotOptions(section: CBISection, tunnelId: string) {
   colos.rmempty = true;
   colos.validate = (_id, value) =>
     validLocationCodes(value, 3) ? true : message.fixSettings();
-  colos.depends({ tunnel_type: 'warp', warp_autopilot: '1' });
+  colos.depends({
+    tunnel_type: 'warp',
+    warp_protocol: 'wireguard',
+    warp_autopilot: '1',
+  });
 
   const countries = section.option(
     form.Value,
@@ -100,7 +108,11 @@ export function addWarpAutopilotOptions(section: CBISection, tunnelId: string) {
   countries.rmempty = true;
   countries.validate = (_id, value) =>
     validLocationCodes(value, 2) ? true : message.fixSettings();
-  countries.depends({ tunnel_type: 'warp', warp_autopilot: '1' });
+  countries.depends({
+    tunnel_type: 'warp',
+    warp_protocol: 'wireguard',
+    warp_autopilot: '1',
+  });
 
   if (!tunnelId) return;
   const status = section.option(
@@ -109,7 +121,11 @@ export function addWarpAutopilotOptions(section: CBISection, tunnelId: string) {
     _('WARP Autopilot status'),
   );
   status.inputtitle = _('Show status');
-  status.depends({ tunnel_type: 'warp', warp_autopilot: '1' });
+  status.depends({
+    tunnel_type: 'warp',
+    warp_protocol: 'wireguard',
+    warp_autopilot: '1',
+  });
   let panel: HTMLElement | undefined;
   const renderWidget = status.renderWidget;
   status.renderWidget = function (sectionId, optionIndex, cfgvalue) {

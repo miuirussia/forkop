@@ -6,6 +6,8 @@ let uci = require("core.uci");
 function request(id, action, body) {
     if (!require("config.warp_autopilot").valid_id(id)) die("Invalid WARP tunnel ID");
     let tunnel = uci.get_all("forkop", id);
+    if (tunnel?.warp_protocol == "masque")
+        die("WARP parameter search is available for WireGuard only");
     let section = uci.get_all("forkop", tunnel?.section ?? "");
     if (tunnel?.kind != "warp" || !common.bool_option(section, "enabled", true) ||
         !require("config.connections").is_outbound_action(section?.action))

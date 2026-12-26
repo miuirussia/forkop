@@ -175,7 +175,7 @@ export function addWarpFindJunkOption(
     _('WARP parameter search'),
   );
   option.inputtitle = _('Find parameters');
-  option.depends('tunnel_type', 'warp');
+  option.depends({ tunnel_type: 'warp', warp_protocol: 'wireguard' });
   option.description = _(
     'Compare obfuscation parameters using real WARP connections. The search uses the applied tunnel and may take several minutes',
   );

@@ -501,7 +501,7 @@ function is_wireguard_type(type_name) {
 function add_tunnel_udp_probes(config) {
     let pending = [];
     for (let endpoint in config.endpoints)
-        if ((is_wireguard_type(endpoint.type) || endpoint.type == "warp") && endpoint.detour)
+        if ((is_wireguard_type(endpoint.type) || (endpoint.type == "warp" && endpoint.masque?.version != 2)) && endpoint.detour)
             push(pending, endpoint.detour);
     if (length(pending) == 0 || !require("core.version").version_at_least(require("singbox.features").version(), "1.14.4-r13"))
         return;
@@ -529,6 +529,7 @@ function add_tunnel_udp_probes(config) {
 function wireguard_identities(endpoint) {
     let type_name = lc(as_string(endpoint.type || ""));
     if (type_name == "warp") {
+        if (endpoint.masque != null) return [];
         let key = as_string(object_or_empty(endpoint.profile).private_key || "");
         return key == "" ? [] : [ "warp/" + key ];
     }
@@ -570,7 +571,7 @@ function assert_compatible_wireguard_endpoints(config) {
 function share_warp_endpoints(config) {
     let profiles = {};
     config.endpoints = filter(config.endpoints, (endpoint) => {
-        if (endpoint?.type != "warp" || (endpoint.system !== true && endpoint.kernel !== true))
+        if (endpoint?.type != "warp" || endpoint.masque != null || (endpoint.system !== true && endpoint.kernel !== true))
             return true;
         let identity = wireguard_identities(endpoint)[0];
         if (identity == null)

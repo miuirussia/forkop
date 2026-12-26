@@ -26,6 +26,7 @@ import { openVPNEndpoint, openVPNInitialSettings } from './openvpn';
 import { openConnectEndpoint, openConnectInitialSettings } from './openconnect';
 import { tunnelCoreFeature } from '../coreSupport';
 import { WARP_AUTOPILOT_KEYS } from './warpAutopilot';
+import { warpUsesMasque } from './warpMasque';
 import {
   WIREGUARD_MODE_TUNNEL_KINDS,
   wireGuardModeOptions,
@@ -211,6 +212,8 @@ export function tunnelInitialSettings(
     mtu: tunnel.mtu ? `${tunnel.mtu}` : '',
     peer_ids: tunnelPeerIds(`${value || ''}`),
     warp_keepalive: tunnel.warp_keepalive ? `${tunnel.warp_keepalive}` : '',
+    warp_protocol: `${tunnel.warp_protocol || 'wireguard'}`,
+    warp_masque_version: `${tunnel.warp_masque_version || '3'}`,
     warp_address: `${tunnel.warp_address || ''}`,
     warp_port: `${tunnel.warp_port || ''}`,
     warp_profile_id: `${tunnel.warp_profile_id || ''}`,
@@ -254,6 +257,8 @@ function tunnelSettingsKeys() {
     'mtu',
     'warp_kernel', // Cleared when saving the old WARP flag as wireguard_mode.
     'warp_keepalive',
+    'warp_protocol',
+    'warp_masque_version',
     'warp_address',
     'warp_port',
     'warp_profile_id',
@@ -284,6 +289,7 @@ function setsAmneziaParameter(key: string, value: unknown) {
 export function oneSidedAmneziaEnabled(kind: string, settings: ChildSettings) {
   return (
     (kind === 'wireguard' || kind === 'warp') &&
+    !warpUsesMasque(settings) &&
     `${settings.amnezia_enabled || ''}` === '1'
   );
 }
@@ -335,6 +341,7 @@ export function tunnelStorageSettings(settings: ChildSettings) {
     kind,
     wireguard_mode:
       WIREGUARD_MODE_TUNNEL_KINDS.includes(kind) &&
+      !warpUsesMasque(settings) &&
       (mode === 'system' || mode === 'kernel')
         ? mode
         : '',
@@ -345,7 +352,13 @@ export function tunnelStorageSettings(settings: ChildSettings) {
     private_key: `${settings.private_key || ''}`.trim(),
     listen_port: `${settings.listen_port || ''}`.trim(),
     mtu: `${settings.mtu || ''}`.trim(),
-    warp_keepalive: `${settings.warp_keepalive || ''}`.trim(),
+    warp_protocol: warpUsesMasque(settings) ? 'masque' : '',
+    warp_masque_version: warpUsesMasque(settings)
+      ? `${settings.warp_masque_version || '3'}`
+      : '',
+    warp_keepalive: warpUsesMasque(settings)
+      ? ''
+      : `${settings.warp_keepalive || ''}`.trim(),
     warp_address: `${settings.warp_address || ''}`.trim(),
     warp_port: `${settings.warp_port || ''}`.trim(),
     warp_profile_id: `${settings.warp_profile_id || ''}`.trim(),
@@ -355,7 +368,9 @@ export function tunnelStorageSettings(settings: ChildSettings) {
     ...Object.fromEntries(
       WARP_AUTOPILOT_KEYS.map((key) => [
         key,
-        kind !== 'warp' ? '' : `${settings[key] ?? ''}`.trim().toUpperCase(),
+        kind !== 'warp' || warpUsesMasque(settings)
+          ? ''
+          : `${settings[key] ?? ''}`.trim().toUpperCase(),
       ]),
     ),
     tailscale_auth_key: `${settings.tailscale_auth_key || ''}`.trim(),
@@ -520,13 +535,18 @@ export function tunnelEndpointFromSettings(
   if (kind === 'warp') {
     const endpoint: Record<string, unknown> = {
       type: 'warp',
-      ...wireGuardModeOptions(settings.wireguard_mode),
+      ...(warpUsesMasque(settings)
+        ? { masque: { version: Number(settings.warp_masque_version || '3') } }
+        : wireGuardModeOptions(settings.wireguard_mode)),
     };
     if (`${settings.warp_address || ''}`.trim())
       endpoint.address = `${settings.warp_address}`.trim();
     if (`${settings.warp_port || ''}`.trim())
       endpoint.port = Number(settings.warp_port);
-    if (`${settings.warp_keepalive || ''}`.trim()) {
+    if (
+      !warpUsesMasque(settings) &&
+      `${settings.warp_keepalive || ''}`.trim()
+    ) {
       const value = `${settings.warp_keepalive}`.trim();
       endpoint.persistent_keepalive_interval = value.includes('-')
         ? value

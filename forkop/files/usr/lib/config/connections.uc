@@ -319,14 +319,18 @@ function tunnel_endpoint(tunnel) {
     }
 
     if (kind == "warp") {
+        let masque = option(tunnel, "warp_protocol", "wireguard") == "masque";
         let fallback_mode = bool_option(tunnel, "warp_kernel", false) ? "kernel" : "";
-        endpoint = { ...endpoint, ...wireguard_mode_options(tunnel, fallback_mode) };
+        if (masque)
+            endpoint.masque = { version: int(option(tunnel, "warp_masque_version", "3") || "3", 10) };
+        else
+            endpoint = { ...endpoint, ...wireguard_mode_options(tunnel, fallback_mode) };
         let address = trim(as_string(option(tunnel, "warp_address", "")));
         let port = trim(as_string(option(tunnel, "warp_port", "")));
         if (address != "") endpoint.address = address;
         if (port != "") endpoint.port = int(port, 10);
         let keepalive = trim(as_string(option(tunnel, "warp_keepalive", "")));
-        if (keepalive != "")
+        if (!masque && keepalive != "")
             endpoint.persistent_keepalive_interval = index(keepalive, "-") >= 0 ? keepalive : int(keepalive, 10);
         let profile = {};
         for (let key in [ "id", "auth_token", "private_key", "license_key" ]) {
@@ -336,7 +340,7 @@ function tunnel_endpoint(tunnel) {
         }
         if (length(keys(profile)) > 0)
             endpoint.profile = profile;
-        let one_sided = amnezia.object(tunnel, amnezia.ONE_SIDED_KEYS);
+        let one_sided = masque ? null : amnezia.object(tunnel, amnezia.ONE_SIDED_KEYS);
         if (one_sided)
             endpoint.amnezia = one_sided;
         return endpoint;

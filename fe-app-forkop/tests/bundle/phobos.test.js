@@ -196,7 +196,7 @@ describe('Phobos tunnels', () => {
       { tunnel_type: 'wireguard' },
       { tunnel_type: 'amneziawg' },
       { tunnel_type: 'phobos' },
-      { tunnel_type: 'warp' },
+      { tunnel_type: 'warp', warp_protocol: 'wireguard' },
     ]);
     expect(mode.formvalue('settings')).toBe('userspace');
     mode.formvalue = () => 'kernel';

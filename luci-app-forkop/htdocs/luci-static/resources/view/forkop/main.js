@@ -8904,6 +8904,9 @@ function coreHasWarpAutopilot() {
 function coreHasWarpFindJunk() {
   return !report || report.warp_find_junk !== false;
 }
+function coreHasWarpMasque() {
+  return !report || report.warp_masque !== false;
+}
 function coreFeatureTags(feature) {
   return report?.features[feature]?.tags || [];
 }
@@ -27957,7 +27960,7 @@ function addWarpAutopilotOptions(section2, tunnelId) {
   );
   enabled.default = "0";
   enabled.validate = (_id, value) => value !== "1" || coreHasWarpAutopilot() ? true : _("Update sing-box-forkop to use WARP Autopilot");
-  enabled.depends("tunnel_type", "warp");
+  enabled.depends({ tunnel_type: "warp", warp_protocol: "wireguard" });
   const labels = {
     interval: _("Check interval, seconds"),
     failures: _("Consecutive failures before replacement"),
@@ -27974,7 +27977,11 @@ function addWarpAutopilotOptions(section2, tunnelId) {
     option2.placeholder = String(value);
     option2.rmempty = true;
     option2.validate = wholeNumberField(min, max);
-    option2.depends({ tunnel_type: "warp", warp_autopilot: "1" });
+    option2.depends({
+      tunnel_type: "warp",
+      warp_protocol: "wireguard",
+      warp_autopilot: "1"
+    });
   });
   const colos = section2.option(
     form.Value,
@@ -27986,7 +27993,11 @@ function addWarpAutopilotOptions(section2, tunnelId) {
   );
   colos.rmempty = true;
   colos.validate = (_id, value) => validLocationCodes(value, 3) ? true : message.fixSettings();
-  colos.depends({ tunnel_type: "warp", warp_autopilot: "1" });
+  colos.depends({
+    tunnel_type: "warp",
+    warp_protocol: "wireguard",
+    warp_autopilot: "1"
+  });
   const countries = section2.option(
     form.Value,
     "warp_autopilot_countries",
@@ -27997,7 +28008,11 @@ function addWarpAutopilotOptions(section2, tunnelId) {
   );
   countries.rmempty = true;
   countries.validate = (_id, value) => validLocationCodes(value, 2) ? true : message.fixSettings();
-  countries.depends({ tunnel_type: "warp", warp_autopilot: "1" });
+  countries.depends({
+    tunnel_type: "warp",
+    warp_protocol: "wireguard",
+    warp_autopilot: "1"
+  });
   if (!tunnelId) return;
   const status = section2.option(
     form.Button,
@@ -28005,7 +28020,11 @@ function addWarpAutopilotOptions(section2, tunnelId) {
     _("WARP Autopilot status")
   );
   status.inputtitle = _("Show status");
-  status.depends({ tunnel_type: "warp", warp_autopilot: "1" });
+  status.depends({
+    tunnel_type: "warp",
+    warp_protocol: "wireguard",
+    warp_autopilot: "1"
+  });
   let panel;
   const renderWidget2 = status.renderWidget;
   status.renderWidget = function(sectionId, optionIndex, cfgvalue) {
@@ -28102,6 +28121,34 @@ function addWarpAutopilotOptions(section2, tunnelId) {
       );
     }
   };
+}
+
+// src/forkop/tabs/sections/tunnels/warpMasque.ts
+function warpUsesMasque(settings) {
+  return settings.tunnel_type === "warp" && settings.warp_protocol === "masque";
+}
+function validWarpPrivateKey(value, masque) {
+  if (!masque) return validateWireGuardKey(`${value ?? ""}`);
+  try {
+    const bytes = atob(`${value ?? ""}`.trim());
+    const scalar = Array.from(
+      bytes.slice(7, 39),
+      (byte) => byte.charCodeAt(0).toString(16).padStart(2, "0")
+    ).join("");
+    return (
+      // SEC1: version 1, 32-byte scalar, named P-256 curve, uncompressed public key.
+      bytes.length === 121 && bytes.startsWith("0w ") && bytes.slice(39, 57) === atob("oAoGCCqGSM49AwEHoUQDQgAE") && scalar > "0".repeat(64) && scalar < "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551"
+    );
+  } catch {
+    return false;
+  }
+}
+function warpMasqueSupport(version) {
+  if (!coreHasWarpMasque())
+    return _("Update sing-box-forkop to use WARP MASQUE");
+  if (`${version || "3"}` !== "2" && !coreHas("quic"))
+    return _("WARP MASQUE over HTTP/3 requires QUIC support");
+  return true;
 }
 
 // src/forkop/tabs/sections/wireguardMode.ts
@@ -28245,6 +28292,8 @@ function tunnelInitialSettings(value, sectionId) {
     mtu: tunnel.mtu ? `${tunnel.mtu}` : "",
     peer_ids: tunnelPeerIds(`${value || ""}`),
     warp_keepalive: tunnel.warp_keepalive ? `${tunnel.warp_keepalive}` : "",
+    warp_protocol: `${tunnel.warp_protocol || "wireguard"}`,
+    warp_masque_version: `${tunnel.warp_masque_version || "3"}`,
     warp_address: `${tunnel.warp_address || ""}`,
     warp_port: `${tunnel.warp_port || ""}`,
     warp_profile_id: `${tunnel.warp_profile_id || ""}`,
@@ -28286,6 +28335,8 @@ function tunnelSettingsKeys() {
     "warp_kernel",
     // Cleared when saving the old WARP flag as wireguard_mode.
     "warp_keepalive",
+    "warp_protocol",
+    "warp_masque_version",
     "warp_address",
     "warp_port",
     "warp_profile_id",
@@ -28310,7 +28361,7 @@ function setsAmneziaParameter(key, value) {
   return amneziaParameter(key)?.kind === "flag" ? text8 === "1" : text8 !== "";
 }
 function oneSidedAmneziaEnabled(kind, settings) {
-  return (kind === "wireguard" || kind === "warp") && `${settings.amnezia_enabled || ""}` === "1";
+  return (kind === "wireguard" || kind === "warp") && !warpUsesMasque(settings) && `${settings.amnezia_enabled || ""}` === "1";
 }
 function dialogValue(map, option2) {
   return `${option2.formvalue("settings") ?? map.data.get(map.config, "settings", option2.option) ?? ""}`.trim();
@@ -28334,14 +28385,16 @@ function tunnelStorageSettings(settings) {
   const storedAmneziaFields = kind === "amneziawg" ? AMNEZIA_KEYS : oneSidedAmneziaEnabled(kind, settings) ? ONE_SIDED_AMNEZIA_KEYS : [];
   const result = {
     kind,
-    wireguard_mode: WIREGUARD_MODE_TUNNEL_KINDS.includes(kind) && (mode === "system" || mode === "kernel") ? mode : "",
+    wireguard_mode: WIREGUARD_MODE_TUNNEL_KINDS.includes(kind) && !warpUsesMasque(settings) && (mode === "system" || mode === "kernel") ? mode : "",
     name: kind === "json" ? "" : `${settings.name || ""}`.trim(),
     address: normalizeOptionValues(settings.address),
     phobos_obfuscation: kind === "phobos" ? `${settings.phobos_obfuscation || ""}`.trim() : "",
     private_key: `${settings.private_key || ""}`.trim(),
     listen_port: `${settings.listen_port || ""}`.trim(),
     mtu: `${settings.mtu || ""}`.trim(),
-    warp_keepalive: `${settings.warp_keepalive || ""}`.trim(),
+    warp_protocol: warpUsesMasque(settings) ? "masque" : "",
+    warp_masque_version: warpUsesMasque(settings) ? `${settings.warp_masque_version || "3"}` : "",
+    warp_keepalive: warpUsesMasque(settings) ? "" : `${settings.warp_keepalive || ""}`.trim(),
     warp_address: `${settings.warp_address || ""}`.trim(),
     warp_port: `${settings.warp_port || ""}`.trim(),
     warp_profile_id: `${settings.warp_profile_id || ""}`.trim(),
@@ -28351,7 +28404,7 @@ function tunnelStorageSettings(settings) {
     ...Object.fromEntries(
       WARP_AUTOPILOT_KEYS.map((key) => [
         key,
-        kind !== "warp" ? "" : `${settings[key] ?? ""}`.trim().toUpperCase()
+        kind !== "warp" || warpUsesMasque(settings) ? "" : `${settings[key] ?? ""}`.trim().toUpperCase()
       ])
     ),
     tailscale_auth_key: `${settings.tailscale_auth_key || ""}`.trim(),
@@ -28469,13 +28522,13 @@ function tunnelEndpointFromSettings(settings, tunnelId, peerOption) {
   if (kind === "warp") {
     const endpoint2 = {
       type: "warp",
-      ...wireGuardModeOptions(settings.wireguard_mode)
+      ...warpUsesMasque(settings) ? { masque: { version: Number(settings.warp_masque_version || "3") } } : wireGuardModeOptions(settings.wireguard_mode)
     };
     if (`${settings.warp_address || ""}`.trim())
       endpoint2.address = `${settings.warp_address}`.trim();
     if (`${settings.warp_port || ""}`.trim())
       endpoint2.port = Number(settings.warp_port);
-    if (`${settings.warp_keepalive || ""}`.trim()) {
+    if (!warpUsesMasque(settings) && `${settings.warp_keepalive || ""}`.trim()) {
       const value = `${settings.warp_keepalive}`.trim();
       endpoint2.persistent_keepalive_interval = value.includes("-") ? value : Number(value);
     }
@@ -35220,7 +35273,7 @@ function addWarpFindJunkOption(section2, context) {
     _("WARP parameter search")
   );
   option2.inputtitle = _("Find parameters");
-  option2.depends("tunnel_type", "warp");
+  option2.depends({ tunnel_type: "warp", warp_protocol: "wireguard" });
   option2.description = _(
     "Compare obfuscation parameters using real WARP connections. The search uses the applied tunnel and may take several minutes"
   );
@@ -36142,6 +36195,11 @@ function amneziaProblem(kind, settings) {
   return validateAmneziaSet(values);
 }
 function warpComplete(settings, endpoint) {
+  if (!["", "wireguard", "masque"].includes(`${settings.warp_protocol || ""}`))
+    return false;
+  if (warpUsesMasque(settings)) {
+    return ["2", "3"].includes(`${settings.warp_masque_version || "3"}`) && warpMasqueSupport(settings.warp_masque_version) === true && hostField("", settings.warp_address) === true && isOptionalUint16(settings.warp_port, 0) && !!endpoint.profile?.id && !!endpoint.profile?.auth_token && validWarpPrivateKey(endpoint.profile?.private_key, true);
+  }
   return hostField("", settings.warp_address) === true && isOptionalUint16(settings.warp_port, 0) && validateAmneziaRange(settings.warp_keepalive) === true && validWarpAutopilot(settings) && [
     endpoint.profile?.id,
     endpoint.profile?.auth_token,
@@ -36595,9 +36653,35 @@ function showTunnelSettingsModal(section_id, itemValue, option2, widget, itemNod
     "ssh"
   ].forEach((kind) => o.depends("tunnel_type", kind));
   const mode = addWireGuardModeOption(itemSection);
-  WIREGUARD_MODE_TUNNEL_KINDS.forEach(
+  WIREGUARD_MODE_TUNNEL_KINDS.filter((kind) => kind !== "warp").forEach(
     (kind) => mode.depends("tunnel_type", kind)
   );
+  mode.depends({ tunnel_type: "warp", warp_protocol: "wireguard" });
+  const warpProtocol = itemSection.option(
+    form.ListValue,
+    "warp_protocol",
+    _("WARP protocol")
+  );
+  warpProtocol.value("wireguard", "WireGuard");
+  warpProtocol.value("masque", "MASQUE");
+  warpProtocol.default = "wireguard";
+  warpProtocol.rmempty = false;
+  warpProtocol.depends("tunnel_type", "warp");
+  warpProtocol.description = _(
+    "MASQUE needs its own profile. Generate a new profile after changing the protocol"
+  );
+  warpProtocol.validate = (_id, value) => value === "wireguard" ? true : value === "masque" ? warpMasqueSupport(masqueVersion.formvalue("settings")) : message.fixSettings();
+  const masqueVersion = itemSection.option(
+    form.ListValue,
+    "warp_masque_version",
+    _("MASQUE transport")
+  );
+  masqueVersion.value("3", "HTTP/3 (QUIC)");
+  masqueVersion.value("2", "HTTP/2 (TCP)");
+  masqueVersion.default = "3";
+  masqueVersion.rmempty = false;
+  masqueVersion.depends({ tunnel_type: "warp", warp_protocol: "masque" });
+  masqueVersion.validate = (_id, value) => ["2", "3"].includes(`${value}`) ? warpMasqueSupport(value) : message.fixSettings();
   const importButton = itemSection.option(
     form.Button,
     "_import_config",
@@ -36866,7 +36950,7 @@ function showTunnelSettingsModal(section_id, itemValue, option2, widget, itemNod
   );
   warpPrivateKeyOption.password = true;
   warpPrivateKeyOption.validate = required(
-    (_itemId, value) => validateWireGuardKey(value) ? true : message.invalidKey()
+    (_itemId, value) => validWarpPrivateKey(value, warpProtocol.formvalue("settings") === "masque") ? true : message.invalidKey()
   );
   warpPrivateKeyOption.depends("tunnel_type", "warp");
   const warpLicenseKeyOption = itemSection.option(
@@ -36896,14 +36980,18 @@ function showTunnelSettingsModal(section_id, itemValue, option2, widget, itemNod
     return validateAmneziaRange(value);
   };
   o.rmempty = true;
-  o.depends("tunnel_type", "warp");
+  o.depends({ tunnel_type: "warp", warp_protocol: "wireguard" });
   addWarpAutopilotOptions(itemSection, context.adding ? "" : tunnelId);
   warpGenerateButton.onclick = function() {
-    return fs.exec("/usr/bin/forkop", ["generate_warp_profile"]).then((response) => {
+    const protocol = warpProtocol.formvalue("settings") || map.data.get(map.config, "settings", "warp_protocol") || "wireguard";
+    const args = protocol === "masque" ? ["generate_warp_profile", "masque"] : ["generate_warp_profile"];
+    return fs.exec("/usr/bin/forkop", args).then((response) => {
       if ((response.code ?? 0) !== 0) {
         return;
       }
       const profile = JSON.parse(response.stdout);
+      const currentProtocol = warpProtocol.formvalue("settings") || map.data.get(map.config, "settings", "warp_protocol") || "wireguard";
+      if (protocol !== currentProtocol) return;
       setModalOptionValue(map, warpProfileIdOption, profile.id);
       setModalOptionValue(map, warpAuthTokenOption, profile.auth_token);
       setModalOptionValue(map, warpPrivateKeyOption, profile.private_key);
@@ -36945,7 +37033,10 @@ function showTunnelSettingsModal(section_id, itemValue, option2, widget, itemNod
   amneziaEnabledOption.default = "0";
   amneziaEnabledOption.rmempty = false;
   amneziaEnabledOption.depends("tunnel_type", "wireguard");
-  amneziaEnabledOption.depends("tunnel_type", "warp");
+  amneziaEnabledOption.depends({
+    tunnel_type: "warp",
+    warp_protocol: "wireguard"
+  });
   const amneziaGenerateButton = itemSection.option(
     form.Button,
     "_generate_amnezia",
@@ -36957,7 +37048,11 @@ function showTunnelSettingsModal(section_id, itemValue, option2, widget, itemNod
     tunnel_type: "wireguard",
     amnezia_enabled: "1"
   });
-  amneziaGenerateButton.depends({ tunnel_type: "warp", amnezia_enabled: "1" });
+  amneziaGenerateButton.depends({
+    tunnel_type: "warp",
+    warp_protocol: "wireguard",
+    amnezia_enabled: "1"
+  });
   amneziaGenerateButton.onclick = () => fillGeneratedOneSidedAmnezia(map, amneziaOptions);
   AMNEZIA_PARAMETERS.forEach(({ key, conf, kind, oneSided }) => {
     const option3 = itemSection.option(
@@ -36978,7 +37073,11 @@ function showTunnelSettingsModal(section_id, itemValue, option2, widget, itemNod
     option3.depends("tunnel_type", "amneziawg");
     if (oneSided) {
       option3.depends({ tunnel_type: "wireguard", amnezia_enabled: "1" });
-      option3.depends({ tunnel_type: "warp", amnezia_enabled: "1" });
+      option3.depends({
+        tunnel_type: "warp",
+        warp_protocol: "wireguard",
+        amnezia_enabled: "1"
+      });
     }
     amneziaOptions[key] = option3;
   });

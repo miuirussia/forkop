@@ -571,6 +571,7 @@ export namespace Forkop {
   export interface CoreFeatures {
     warp_autopilot?: boolean;
     warp_find_junk?: boolean;
+    warp_masque?: boolean;
     known: boolean;
     tags: string[];
     features: Record<string, { available: boolean; tags: string[] }>;

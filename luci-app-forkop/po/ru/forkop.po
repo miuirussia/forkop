@@ -7,8 +7,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: FORKOP\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-25 15:02+0300\n"
-"PO-Revision-Date: 2026-12-25 15:02+0300\n"
+"POT-Creation-Date: 2026-12-26 18:52+0300\n"
+"PO-Revision-Date: 2026-12-26 18:52+0300\n"
 "Last-Translator: Kirill Kuznetsov\n"
 "Language-Team: none\n"
 "Language: ru\n"
@@ -2192,6 +2192,12 @@ msgstr "Управление обученными назначениями"
 msgid "Masking type"
 msgstr "Тип маскировки"
 
+msgid "MASQUE needs its own profile. Generate a new profile after changing the protocol"
+msgstr "Для MASQUE нужен отдельный профиль. После смены протокола сгенерируйте новый профиль"
+
+msgid "MASQUE transport"
+msgstr "Транспорт MASQUE"
+
 msgid "Masquerade"
 msgstr "Маскировка"
 
@@ -4244,6 +4250,9 @@ msgstr "Обновите sing-box-forkop для подбора параметр�
 msgid "Update sing-box-forkop to use WARP Autopilot"
 msgstr "Обновите sing-box-forkop для работы Автопилота WARP"
 
+msgid "Update sing-box-forkop to use WARP MASQUE"
+msgstr "Обновите sing-box-forkop для использования WARP MASQUE"
+
 msgid "Update subscriptions"
 msgstr "Обновить подписки"
 
@@ -4436,6 +4445,9 @@ msgstr "Не удалось проверить соединение WARP"
 msgid "WARP connectivity check timed out"
 msgstr "Истекло время проверки соединения WARP"
 
+msgid "WARP MASQUE over HTTP/3 requires QUIC support"
+msgstr "Для WARP MASQUE через HTTP/3 нужна поддержка QUIC"
+
 msgid "WARP parameter search"
 msgstr "Подбор параметров WARP"
 
@@ -4450,6 +4462,9 @@ msgstr "Не удалось выполнить запрос подбора па�
 
 msgid "WARP profile"
 msgstr "Профиль WARP"
+
+msgid "WARP protocol"
+msgstr "Протокол WARP"
 
 msgid "WARP scanner is busy"
 msgstr "Сканер WARP занят"

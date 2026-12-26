@@ -7,7 +7,11 @@ let harness;
 
 beforeEach(() => {
   harness = createHarness();
-  harness.bundle.setCoreFeatures({ ...coreFeatures(), warp_autopilot: true });
+  harness.bundle.setCoreFeatures({
+    ...coreFeatures(),
+    warp_autopilot: true,
+    warp_masque: true,
+  });
   harness.uci.add('forkop', 'section', 'sec');
   Object.assign(harness.store.get('sec'), {
     action: 'connection',
@@ -55,6 +59,74 @@ function seedWarpTunnel(extra = {}) {
   });
   return stored;
 }
+
+const masqueKey =
+  'MHcCAQEEIJOGZczLpXTvOtJwf5sXEiT7o31q9oT+tuDf/29Dxhu7oAoGCCqGSM49AwEHoUQDQgAEgMdSOYlPZHsl2ARwe8lM8ANzxffIEEmwcezHLfwSkAoR+/ZHLf85Qx9HLnlZhQBkff6srLC4v8MtZ2KQtlDAvg==';
+
+it('saves and reopens MASQUE while hiding WireGuard controls', async () => {
+  const stored = seedWarpTunnel({
+    warp_protocol: 'masque',
+    warp_masque_version: '2',
+    warp_profile_private_key: masqueKey,
+    wireguard_mode: 'kernel',
+    amnezia_jc: '-1',
+    warp_autopilot: '1',
+  });
+  const dialog = await openTunnel('tun');
+  const section = dialog.map.children[0];
+  for (const name of [
+    'wireguard_mode',
+    'warp_keepalive',
+    'amnezia_enabled',
+    '_warp_find_junk',
+    'warp_autopilot',
+    'warp_autopilot_interval',
+  ]) {
+    expect(option(section, name).isActive('settings'), name).toBe(false);
+  }
+  expect(option(section, 'warp_masque_version').formvalue('settings')).toBe(
+    '2',
+  );
+  expect(await dialog.save()).toEqual({ saved: true });
+  expect(stored.warp_protocol).toBe('masque');
+  expect(stored.warp_masque_version).toBe('2');
+  expect(stored).not.toHaveProperty('wireguard_mode');
+  expect(stored).not.toHaveProperty('amnezia_jc');
+  expect(stored).not.toHaveProperty('warp_autopilot');
+  const reopened = await openTunnel('tun');
+  expect(
+    option(reopened.map.children[0], 'warp_protocol').formvalue('settings'),
+  ).toBe('masque');
+});
+
+it('asks for a MASQUE profile and ignores a response after switching protocols', async () => {
+  seedWarpTunnel({ warp_protocol: 'masque' });
+  const dialog = await openTunnel('tun');
+  const section = dialog.map.children[0];
+  let finish;
+  let requested;
+  harness.commands.generate_warp_profile = (...args) => {
+    requested = args;
+    return new Promise((resolve) => {
+      finish = resolve;
+    });
+  };
+  const pending = option(section, '_generate_warp_profile').onclick();
+  expect(JSON.stringify(requested)).toContain('masque');
+  option(section, 'warp_protocol').formvalue = () => 'wireguard';
+  finish({
+    code: 0,
+    stdout: JSON.stringify({
+      id: 'new-id',
+      auth_token: 'new-token',
+      private_key: masqueKey,
+    }),
+  });
+  await pending;
+  expect(
+    dialog.map.data.get(dialog.map.config, 'settings', 'warp_profile_id'),
+  ).toBe('profile-id');
+});
 
 it.each(['system', 'kernel'])(
   'saves and clears the WARP %s mode',

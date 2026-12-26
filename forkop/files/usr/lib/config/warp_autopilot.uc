@@ -9,7 +9,7 @@ const NUMBERS = {
 let paths = { directory: "/var/run/forkop/warp-autopilot" };
 
 function enabled(tunnel) {
-    return tunnel?.kind == "warp" && common.bool_option(tunnel, "warp_autopilot", false);
+    return tunnel?.kind == "warp" && tunnel.warp_protocol != "masque" && common.bool_option(tunnel, "warp_autopilot", false);
 }
 
 function controller_enabled(tunnel) {
@@ -67,7 +67,7 @@ function write(tunnel, state) {
 }
 
 function overlay(tunnel, endpoint) {
-    if (tunnel?.kind != "warp") return endpoint;
+    if (tunnel?.kind != "warp" || tunnel.warp_protocol == "masque") return endpoint;
     let active = enabled(tunnel) ? read(tunnel)?.active : null;
     // The core shares System/Kernel endpoints with the same profile. A single
     // controller therefore also updates its aliases in other sections.

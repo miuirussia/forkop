@@ -132,4 +132,14 @@ t.test("WARP Autopilot requires an explicit core capability", () => {
     stub.restore();
 });
 
+t.test("WARP MASQUE is detected from the capability rather than the version", () => {
+    core(BASE);
+    t.eq(features.warp_masque_supported(), false);
+    core(BASE);
+    stub.commands([ [ features.paths.binary + " version", { status: 0, stdout: version_text(BASE) + "Capabilities: warp-masque-v1\n" } ] ]);
+    t.eq(features.warp_masque_supported(), true);
+    t.eq(features.report().warp_masque, true);
+    stub.restore();
+});
+
 t.done();

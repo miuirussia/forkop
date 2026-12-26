@@ -32,6 +32,10 @@ export function coreHasWarpFindJunk() {
   return !report || report.warp_find_junk !== false;
 }
 
+export function coreHasWarpMasque() {
+  return !report || report.warp_masque !== false;
+}
+
 export function coreFeatureTags(feature: string) {
   return report?.features[feature]?.tags || [];
 }

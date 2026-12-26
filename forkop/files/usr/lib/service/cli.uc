@@ -23,9 +23,9 @@ function reply(fn) {
     };
 }
 
-function warp_profile() {
+function warp_profile(args) {
     try {
-        print(sprintf("%J\n", require("singbox.runtime").warp_profile()));
+        print(sprintf("%J\n", require("singbox.runtime").warp_profile(args[0])));
         return 0;
     }
     catch (e) {
@@ -173,7 +173,7 @@ const COMMANDS = {
     installer_log: { help: "Print the log of install.sh's last run", run: installer_log },
     generate_reality_keypair: { help: "Generate a sing-box Reality key pair in JSON format", run: reply(() => require("server.service").reality_keypair()) },
     generate_vless_encryption_keypair: { args: 1, usage: "<x25519|mlkem768>", help: "Generate a VLESS Encryption key pair in JSON format", run: reply((kind) => require("server.service").vless_encryption_keypair(kind)) },
-    generate_warp_profile: { help: "Generate a Cloudflare WARP profile in JSON format", run: warp_profile },
+    generate_warp_profile: { args: 1, help: "Generate a Cloudflare WARP profile in JSON format", run: warp_profile },
     warp_find_junk: { args: 3, usage: "<tunnel> <start|status|stop> [json]", help: "Find and compare WARP obfuscation parameters", run: reply((id, action, body) => require("service.warp_find_junk").request(id, action, body)) },
     warp_autopilot_status: { args: 1, help: "Show WARP Autopilot health and endpoint changes", run: json((id) => require("service.warp_autopilot").status(id)) },
     warp_autopilot_worker: { run: () => require("service.warp_autopilot").monitor() },

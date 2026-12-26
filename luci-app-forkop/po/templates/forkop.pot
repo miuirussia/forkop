@@ -7,8 +7,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: FORKOP\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-25 15:02+0300\n"
-"PO-Revision-Date: 2026-12-25 15:02+0300\n"
+"POT-Creation-Date: 2026-12-26 18:52+0300\n"
+"PO-Revision-Date: 2026-12-26 18:52+0300\n"
 "Last-Translator: Kirill Kuznetsov <kdevlab@yandex.ru>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "Language: \n"
@@ -3065,6 +3065,14 @@ msgstr ""
 msgid "Masking type"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/dialog.ts
+msgid "MASQUE needs its own profile. Generate a new profile after changing the protocol"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/dialog.ts
+msgid "MASQUE transport"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/servers/form/protocol.ts
 msgid "Masquerade"
 msgstr ""
@@ -5915,6 +5923,10 @@ msgstr ""
 msgid "Update sing-box-forkop to use WARP Autopilot"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpMasque.ts
+msgid "Update sing-box-forkop to use WARP MASQUE"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/dashboard/partials/renderToolbar.ts
 msgid "Update subscriptions"
 msgstr ""
@@ -6179,6 +6191,10 @@ msgstr ""
 msgid "WARP connectivity check timed out"
 msgstr ""
 
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpMasque.ts
+msgid "WARP MASQUE over HTTP/3 requires QUIC support"
+msgstr ""
+
 #: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts
 msgid "WARP parameter search"
 msgstr ""
@@ -6197,6 +6213,10 @@ msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/tunnels/dialog.ts
 msgid "WARP profile"
+msgstr ""
+
+#: fe-app-forkop/src/forkop/tabs/sections/tunnels/dialog.ts
+msgid "WARP protocol"
 msgstr ""
 
 #: fe-app-forkop/src/forkop/tabs/sections/tunnels/warpFindJunk.ts

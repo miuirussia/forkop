@@ -42,6 +42,7 @@ import { parseOutboundJsonObject } from '../outboundJson';
 import { addSSHOptions } from './sshForm';
 import { addOpenVPNOptions, applyImportedOpenVPN } from './openvpnForm';
 import { keepWarpGenerateButtonCurrent } from './warpGenerate';
+import { validWarpPrivateKey, warpMasqueSupport } from './warpMasque';
 import { addWarpAutopilotOptions } from './warpAutopilot';
 import { addWarpFindJunkOption } from './warpFindJunk';
 import {
@@ -504,9 +505,44 @@ export function showTunnelSettingsModal(
   ].forEach((kind: string) => o.depends('tunnel_type', kind));
 
   const mode = addWireGuardModeOption(itemSection);
-  WIREGUARD_MODE_TUNNEL_KINDS.forEach((kind) =>
-    mode.depends('tunnel_type', kind),
+  WIREGUARD_MODE_TUNNEL_KINDS.filter((kind) => kind !== 'warp').forEach(
+    (kind) => mode.depends('tunnel_type', kind),
   );
+  mode.depends({ tunnel_type: 'warp', warp_protocol: 'wireguard' });
+
+  const warpProtocol = itemSection.option(
+    form.ListValue,
+    'warp_protocol',
+    _('WARP protocol'),
+  );
+  warpProtocol.value('wireguard', 'WireGuard');
+  warpProtocol.value('masque', 'MASQUE');
+  warpProtocol.default = 'wireguard';
+  warpProtocol.rmempty = false;
+  warpProtocol.depends('tunnel_type', 'warp');
+  warpProtocol.description = _(
+    'MASQUE needs its own profile. Generate a new profile after changing the protocol',
+  );
+  warpProtocol.validate = (_id, value) =>
+    value === 'wireguard'
+      ? true
+      : value === 'masque'
+        ? warpMasqueSupport(masqueVersion.formvalue('settings'))
+        : message.fixSettings();
+  const masqueVersion = itemSection.option(
+    form.ListValue,
+    'warp_masque_version',
+    _('MASQUE transport'),
+  );
+  masqueVersion.value('3', 'HTTP/3 (QUIC)');
+  masqueVersion.value('2', 'HTTP/2 (TCP)');
+  masqueVersion.default = '3';
+  masqueVersion.rmempty = false;
+  masqueVersion.depends({ tunnel_type: 'warp', warp_protocol: 'masque' });
+  masqueVersion.validate = (_id, value) =>
+    ['2', '3'].includes(`${value}`)
+      ? warpMasqueSupport(value)
+      : message.fixSettings();
 
   const importButton = itemSection.option(
     form.Button,
@@ -814,7 +850,9 @@ export function showTunnelSettingsModal(
   );
   warpPrivateKeyOption.password = true;
   warpPrivateKeyOption.validate = required((_itemId, value) =>
-    validateWireGuardKey(value) ? true : message.invalidKey(),
+    validWarpPrivateKey(value, warpProtocol.formvalue('settings') === 'masque')
+      ? true
+      : message.invalidKey(),
   );
   warpPrivateKeyOption.depends('tunnel_type', 'warp');
 
@@ -847,20 +885,33 @@ export function showTunnelSettingsModal(
     return validateAmneziaRange(value);
   };
   o.rmempty = true;
-  o.depends('tunnel_type', 'warp');
+  o.depends({ tunnel_type: 'warp', warp_protocol: 'wireguard' });
 
   addWarpAutopilotOptions(itemSection, context.adding ? '' : tunnelId);
 
   // A refused generation is logged, which raises an alert; only a call that never reached the router
   // is reported here.
   warpGenerateButton.onclick = function () {
+    const protocol =
+      warpProtocol.formvalue('settings') ||
+      map.data.get(map.config, 'settings', 'warp_protocol') ||
+      'wireguard';
+    const args =
+      protocol === 'masque'
+        ? ['generate_warp_profile', 'masque']
+        : ['generate_warp_profile'];
     return fs
-      .exec('/usr/bin/forkop', ['generate_warp_profile'])
+      .exec('/usr/bin/forkop', args)
       .then((response) => {
         if ((response.code ?? 0) !== 0) {
           return;
         }
         const profile = JSON.parse(response.stdout) as Record<string, unknown>;
+        const currentProtocol =
+          warpProtocol.formvalue('settings') ||
+          map.data.get(map.config, 'settings', 'warp_protocol') ||
+          'wireguard';
+        if (protocol !== currentProtocol) return;
         setModalOptionValue(map, warpProfileIdOption, profile.id);
         setModalOptionValue(map, warpAuthTokenOption, profile.auth_token);
         setModalOptionValue(map, warpPrivateKeyOption, profile.private_key);
@@ -906,7 +957,10 @@ export function showTunnelSettingsModal(
   amneziaEnabledOption.default = '0';
   amneziaEnabledOption.rmempty = false;
   amneziaEnabledOption.depends('tunnel_type', 'wireguard');
-  amneziaEnabledOption.depends('tunnel_type', 'warp');
+  amneziaEnabledOption.depends({
+    tunnel_type: 'warp',
+    warp_protocol: 'wireguard',
+  });
 
   const amneziaGenerateButton = itemSection.option(
     form.Button,
@@ -919,7 +973,11 @@ export function showTunnelSettingsModal(
     tunnel_type: 'wireguard',
     amnezia_enabled: '1',
   });
-  amneziaGenerateButton.depends({ tunnel_type: 'warp', amnezia_enabled: '1' });
+  amneziaGenerateButton.depends({
+    tunnel_type: 'warp',
+    warp_protocol: 'wireguard',
+    amnezia_enabled: '1',
+  });
   amneziaGenerateButton.onclick = () =>
     fillGeneratedOneSidedAmnezia(map, amneziaOptions);
 
@@ -942,7 +1000,11 @@ export function showTunnelSettingsModal(
     option.depends('tunnel_type', 'amneziawg');
     if (oneSided) {
       option.depends({ tunnel_type: 'wireguard', amnezia_enabled: '1' });
-      option.depends({ tunnel_type: 'warp', amnezia_enabled: '1' });
+      option.depends({
+        tunnel_type: 'warp',
+        warp_protocol: 'wireguard',
+        amnezia_enabled: '1',
+      });
     }
     amneziaOptions[key] = option;
   });

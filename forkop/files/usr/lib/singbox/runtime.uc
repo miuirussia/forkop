@@ -163,7 +163,10 @@ function process_running() {
 
 // Cloudflare's registration API is blocked on some networks: with a section chosen the request
 // goes through the core's inbound for it, never directly; without one it is the router's own.
-function warp_profile() {
+function warp_profile(protocol) {
+    protocol = protocol || "wireguard";
+    if (index([ "wireguard", "masque" ], protocol) < 0)
+        die("Invalid WARP protocol");
     let values = settings();
     let section = connections.download_via_proxy_enabled(values, "warp_profiles")
         ? connections.download_via_proxy_section(values, "warp_profiles") : null;
@@ -173,8 +176,12 @@ function warp_profile() {
         exec.log("error", message);
         die(message);
     };
+    if (protocol == "masque" && !require("singbox.features").warp_masque_supported())
+        fail(": Update sing-box-forkop to generate a WARP MASQUE profile");
 
     let argv = [ "sing-box", "--disable-color", "generate", "warp-profile", "--json" ];
+    if (protocol == "masque")
+        push(argv, "--protocol", "masque");
     if (section != null) {
         let proxy = singbox_constants.SERVICE_MIXED_INBOUND_ADDRESS + ":" + singbox_constants.WARP_PROFILES_MIXED_INBOUND_PORT;
         if (!netstat.tcp_endpoint_in_use(exec.output([ "netstat", "-lnt" ]), proxy))

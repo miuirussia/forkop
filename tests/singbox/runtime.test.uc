@@ -311,4 +311,23 @@ t.test("a WARP registration the core gave up on is logged with the core's reason
     t.eq(logs, [ "[error] Failed to generate WARP profile through section 'Proxy': " + reason ]);
 });
 
+t.test("MASQUE registration uses the selected protocol and the configured proxy", () => {
+    let features = require("singbox.features");
+    let previous = features.warp_masque_supported;
+    features.warp_masque_supported = () => true;
+    for (let proxied in [ false, true ]) {
+        warp_settings(proxied);
+        tools([ WARP_PROXY_LISTENING, [ (proxied ? PROXIED_WARP_COMMAND : WARP_COMMAND) + " --protocol masque", { stdout: PROFILE } ] ]);
+        let result = stub.capture(() => cli.main([ "generate_warp_profile", "masque" ], "/lib"));
+        t.eq(result.result, 0);
+        t.eq(json(result.stdout).id, "profile-id");
+        stub.restore();
+    }
+    features.warp_masque_supported = () => false;
+    let refused = stub.capture(() => cli.main([ "generate_warp_profile", "masque" ], "/lib"));
+    t.eq(refused.result, 1);
+    t.contains(refused.stderr, "Update sing-box-forkop");
+    features.warp_masque_supported = previous;
+});
+
 t.done();

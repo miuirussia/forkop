@@ -11,6 +11,11 @@ import { validateSSHSettings } from './ssh';
 import { validateOpenVPNSettings } from './openvpn';
 import { validateOpenConnectSettings } from './openconnect';
 import { validWarpAutopilot } from './warpAutopilot';
+import {
+  warpUsesMasque,
+  warpMasqueSupport,
+  validWarpPrivateKey,
+} from './warpMasque';
 import { normalizeDynamicListItems } from '../../../cbi/listValues';
 import {
   AMNEZIA_KEYS,
@@ -151,6 +156,19 @@ function warpComplete(
   settings: ChildSettings,
   endpoint: NonNullable<ReturnType<typeof tunnelEndpointFromSettings>>,
 ) {
+  if (!['', 'wireguard', 'masque'].includes(`${settings.warp_protocol || ''}`))
+    return false;
+  if (warpUsesMasque(settings)) {
+    return (
+      ['2', '3'].includes(`${settings.warp_masque_version || '3'}`) &&
+      warpMasqueSupport(settings.warp_masque_version) === true &&
+      hostField('', settings.warp_address) === true &&
+      isOptionalUint16(settings.warp_port, 0) &&
+      !!endpoint.profile?.id &&
+      !!endpoint.profile?.auth_token &&
+      validWarpPrivateKey(endpoint.profile?.private_key, true)
+    );
+  }
   return (
     hostField('', settings.warp_address) === true &&
     isOptionalUint16(settings.warp_port, 0) &&

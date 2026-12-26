@@ -813,8 +813,10 @@ function validate_tunnel_values(section) {
             fail_validation(owner + " has an invalid tunnel endpoint");
         if (trim(as_string(connections.option(tunnel, "name", ""))) == "")
             fail_validation("A tunnel in section '" + section_label(section) + "' has no name");
+        if (endpoint_type == "warp" && index([ "wireguard", "masque" ], connections.option(tunnel, "warp_protocol", "wireguard") || "wireguard") < 0)
+            fail_validation(owner + " has an invalid WARP protocol");
 
-        if (endpoint_type == "wireguard" || endpoint_type == "amneziawg" || endpoint_type == "phobos" || endpoint_type == "warp")
+        if (endpoint_type == "wireguard" || endpoint_type == "amneziawg" || endpoint_type == "phobos" || (endpoint_type == "warp" && endpoint.masque == null))
             validate_wireguard_mode(tunnel, owner);
 
         if (wrapper_kind == "ssh") {
@@ -885,7 +887,7 @@ function validate_tunnel_values(section) {
                     fail_validation(owner + " has invalid Phobos obfuscation parameters");
             }
         }
-        let amnezia_problem = amnezia.problem(tunnel, endpoint_type == "amneziawg" ? amnezia.KEYS : amnezia.ONE_SIDED_KEYS);
+        let amnezia_problem = endpoint.masque != null ? "" : amnezia.problem(tunnel, endpoint_type == "amneziawg" ? amnezia.KEYS : amnezia.ONE_SIDED_KEYS);
         if (amnezia_problem != "")
             fail_validation(owner + " " + amnezia_problem);
 
@@ -894,6 +896,21 @@ function validate_tunnel_values(section) {
             fail_validation(owner + " has an invalid WARP persistent keepalive interval. Use values from 0 to 4294967295 with the start no greater than the end");
 
         if (endpoint_type == "warp") {
+            let protocol = connections.option(tunnel, "warp_protocol", "wireguard") || "wireguard";
+            if (protocol == "masque") {
+                if (index([ "2", "3" ], as_string(connections.option(tunnel, "warp_masque_version", "3") || "3")) < 0)
+                    fail_validation(owner + " has an invalid MASQUE transport. Choose HTTP/2 or HTTP/3");
+                let private_key = trim(as_string(endpoint.profile?.private_key ?? ""));
+                let decoded = null;
+                try { decoded = b64dec(private_key); } catch (e) {}
+                let scalar = hexenc(substr(decoded ?? "", 7, 32));
+                // Full generated SEC1 structure: version, scalar length, P-256 OID and public BIT STRING.
+                if (length(decoded ?? "") != 121 || substr(decoded, 0, 7) != b64dec("MHcCAQEEIA==") ||
+                    substr(decoded, 39, 18) != b64dec("oAoGCCqGSM49AwEHoUQDQgAE") ||
+                    scalar <= "0000000000000000000000000000000000000000000000000000000000000000" ||
+                    scalar >= "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551")
+                    fail_validation(owner + " needs a MASQUE profile with a P-256 private key. Generate a new profile for MASQUE");
+            }
             if (require("config.warp_autopilot").enabled(tunnel)) {
                 require("config.warp_autopilot").options(tunnel);
                 for (let other in sections_by_type("tunnel"))
@@ -1828,6 +1845,8 @@ function validate_core_features(settings, sections, servers, core_tags) {
                 ? "a JSON endpoint '" + as_string(endpoint.tag ?? tunnel_id) + "' of type " + endpoint.type
                 : "a " + kind + " tunnel '" + trim(as_string(connections.option(tunnel, "name", tunnel_id))) + "'";
             refuse_without(feature, core_tags, "Section '" + section_label(section) + "' has " + what);
+            if (kind == "warp" && tunnel.warp_protocol == "masque" && (tunnel.warp_masque_version || "3") == "3")
+                refuse_without("quic", core_tags, "WARP MASQUE over HTTP/3");
         }
         for (let item in connections.connection_link_items(section)) {
             let link = connections.option(item, "uri", "");
@@ -1894,6 +1913,12 @@ function validate_runtime_config(context) {
             if (require("config.warp_autopilot").enabled(tunnel) && section_enabled(owner) && connections.is_outbound_action(owner?.action))
                 fail_validation("Update sing-box-forkop to use WARP Autopilot: warp-autopilot-v1 is required");
         }
+    if (context.core_tags != null && !context.warp_masque)
+        for (let tunnel in sections_by_type("tunnel")) {
+            let owner = uci_core.get_all(CONFIG_NAME, tunnel.section);
+            if (tunnel.kind == "warp" && tunnel.warp_protocol == "masque" && section_enabled(owner) && connections.is_outbound_action(owner?.action))
+                fail_validation("Update sing-box-forkop to use WARP MASQUE: warp-masque-v1 is required");
+        }
     validate_runtime_mark_ranges_context(context);
     validate_dns_settings(settings, sections, context);
     validate_native_rule_set_update_settings(settings);
@@ -1947,7 +1972,8 @@ function context_from_runtime() {
         sing_box_version: features.version(),
         // Unknown without a core to ask, which the requirement check refuses first.
         core_tags: features.tags(),
-        warp_autopilot: features.warp_autopilot_supported()
+        warp_autopilot: features.warp_autopilot_supported(),
+        warp_masque: features.warp_masque_supported()
     };
 }
 
