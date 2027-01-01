@@ -52,16 +52,38 @@ function download_once(source, path) {
         common.remove_tree(directory);
         if (!common.ensure_dir(directory))
             die("Cannot create geodata download directory");
-        let result = exec.monitored([ paths.binary, "--disable-color", "geodata", "fetch", "--url", source.input,
-            "--output", directory + "/source.dat", "--routing-mark", constants.NFT_OUTBOUND_MARK ], {
+        // The system resolver may forward to the stopped core. Use only the
+        // configured bootstrap servers, with their transports and fallback policy.
+        let dns = require("singbox.dns");
+        let tag = require("singbox.constants").BOOTSTRAP_DNS_SERVER_TAG;
+        let servers = [];
+        let values = dns.bootstrap_servers(settings);
+        let unsupported = length(values) == 0 ? "No Bootstrap DNS servers are available for geodata download" :
+            dns.add_uri_server_group(servers, values, tag,
+                common.option(settings, "dns_bootstrap_fallback_strategy", "parallel"), "", true);
+        if (unsupported != "" || !common.write_file_atomic(directory + "/dns.json", sprintf("%J\n", { servers, final: tag }))) {
+            common.remove_tree(directory);
+            die(unsupported || "Cannot write geodata download DNS configuration");
+        }
+        let args = [ paths.binary, "--disable-color", "geodata", "fetch", "--url", source.input,
+            "--output", directory + "/source.dat", "--routing-mark", constants.NFT_OUTBOUND_MARK ];
+        let options = {
             seconds: 600, idle_seconds: 30, cancelled: cancel.cancelled,
             progress: () => { let size = 0; for (let file in fs.lsdir(directory) ?? []) size += fs.stat(directory + "/" + file)?.size ?? 0; return size; }
-        });
+        };
+        let result = exec.monitored([ ...args, "--dns-config", directory + "/dns.json" ], options);
+        // Keep existing cores usable until the matching core update is installed.
+        let legacy = result.status != 0 && match(result.output, /^Error: unknown flag: --dns-config(\r?\n|$)/) != null;
+        if (legacy) {
+            cancel.check();
+            result = exec.monitored(args, options);
+        }
         let published = result.status == 0 && fs.rename(directory + "/source.dat", path);
         common.remove_tree(directory);
         cancel.check();
         if (!published)
-            die("Geodata download failed: " + (trim(result.output) || "cannot publish downloaded DAT"));
+            die("Geodata download failed: " + (trim(split(result.output, "\n")[0]) || "cannot publish downloaded DAT") +
+                (legacy ? "; update sing-box-forkop to use Bootstrap DNS for DAT downloads" : ""));
         return;
     }
     let section = uci.get_all("forkop", via);

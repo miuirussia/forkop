@@ -29,7 +29,7 @@ function setup(extra) {
     fixture.seed(config);
     service.paths.binary = "fake-sing-box";
     service.paths.job = root + "/job.json";
-    let state = { sha: "a", fail: false, invalid: false, exports: 0, batches: [], fetches: 0 };
+    let state = { sha: "a", fail: false, invalid: false, exports: 0, batches: [], fetches: 0, download_dns: [] };
     stub.commands([ [ "logger", {} ], [ (argv) => argv[0] == "fake-sing-box", (argv) => {
         if (index(argv, "list") >= 0) {
             if (state.invalid)
@@ -60,8 +60,13 @@ function setup(extra) {
             state.fetches++;
             t.eq(argument(argv, "--routing-mark"), constants.NFT_OUTBOUND_MARK,
                 "direct DAT downloads must pass the guard without a running core");
+            let configured = index(argv, "--dns-config") >= 0;
+            if (state.legacy_fetch && configured)
+                return { status: 1, stdout: "Error: unknown flag: --dns-config\nUsage:\n" };
+            if (configured)
+                push(state.download_dns, json(fs.readfile(argument(argv, "--dns-config"))));
             if (state.fetch_fails)
-                return { status: 1, stdout: "download failed" };
+                return { status: 1, stdout: state.fetch_error ?? "download failed" };
             fs.writefile(argument(argv, "--output"), "valid-dat");
             return { status: 0 };
         }
@@ -258,8 +263,76 @@ t.test("a failed bootstrap DAT download can be retried with the guard's outbound
     run.state.fetch_fails = false;
     service.prepare();
     t.eq(run.state.fetches, 4, "three bounded attempts, followed by a successful new start");
+    t.eq(run.state.download_dns[0], {
+        servers: [ { type: "udp", tag: "bootstrap-dns-server", server: "77.88.8.8", server_port: 53 } ],
+        final: "bootstrap-dns-server"
+    }, "cold downloads use Bootstrap DNS instead of the system resolver");
+    t.eq(fs.stat(sources.directory("sites") + "/candidate.dat.download"), null);
     t.eq(fs.readfile(sources.resolve("dat:sites:youtube")), "SRS-a");
     global.sleep = real_sleep;
+    stub.restore();
+});
+
+t.test("direct DAT downloads preserve encrypted bootstrap transports and fallback policy", () => {
+    let run = setup();
+    run.config.geodata[0].input = "https://example.com/geosite.dat";
+    run.config.settings.bootstrap_dns_server = [ "https://1.1.1.1/dns-query", "tcp://[2606:4700:4700::1111]:5353" ];
+    run.config.settings.dns_bootstrap_fallback_strategy = "sequential";
+    run.config.settings.dns_detour_enabled = "1";
+    run.config.settings.dns_detour_section = "stopped-proxy";
+    fixture.seed(run.config);
+    service.prepare();
+    t.eq(run.state.download_dns[0], {
+        servers: [
+            { type: "https", tag: "bootstrap-dns-server-1", server: "1.1.1.1", server_port: 443, path: "/dns-query" },
+            { type: "tcp", tag: "bootstrap-dns-server-2", server: "2606:4700:4700::1111", server_port: 5353 },
+            { type: "fallback", tag: "bootstrap-dns-server", servers: [ "bootstrap-dns-server-1", "bootstrap-dns-server-2" ], strategy: "sequential" }
+        ],
+        final: "bootstrap-dns-server"
+    });
+    t.eq(fs.stat(sources.directory("sites") + "/candidate.dat.download"), null);
+    stub.restore();
+});
+
+t.test("older cores keep direct downloads and explain Bootstrap DNS when system DNS fails", () => {
+    let run = setup();
+    run.config.geodata[0].input = "https://example.com/geosite.dat";
+    fixture.seed(run.config);
+    run.state.legacy_fetch = true;
+    service.prepare();
+    t.eq(run.state.fetches, 2);
+    let previous = sources.active("sites");
+    run.state.fetch_fails = true;
+    run.state.fetch_error = "Error: lookup raw.githubusercontent.com on [::1]:53: server misbehaving\nUsage:\n  sing-box geodata fetch [flags]\n";
+    let real_sleep = global.sleep;
+    global.sleep = () => {};
+    t.eq(service.run("sites", false), false);
+    t.contains(service.status().sources[0].error, "update sing-box-forkop to use Bootstrap DNS");
+    t.contains(service.status().sources[0].error, "lookup raw.githubusercontent.com on [::1]:53");
+    t.eq(index(service.status().sources[0].error, "Usage:"), -1);
+    t.eq(sources.active("sites").revision, previous.revision);
+    t.eq(fs.stat(sources.directory("sites") + "/candidate.dat.download"), null);
+    global.sleep = real_sleep;
+    stub.restore();
+});
+
+t.test("network Bootstrap DNS never falls back to the router's system resolver", () => {
+    let run = setup();
+    let dns = require("singbox.dns");
+    let saved = { ...dns.paths };
+    dns.paths.network_resolv = run.root + "/resolv.conf.auto";
+    dns.paths.legacy_network_resolv = run.root + "/legacy-resolv.conf.auto";
+    run.config.geodata[0].input = "https://example.com/geosite.dat";
+    run.config.settings.bootstrap_dns_server = [ "network" ];
+    fixture.seed(run.config);
+    t.contains(t.throws(() => service.prepare()).message, "No Bootstrap DNS servers");
+    t.eq(run.state.fetches, 0);
+    t.eq(fs.stat(sources.directory("sites") + "/candidate.dat.download"), null);
+    fs.writefile(dns.paths.network_resolv, "nameserver ::1\nnameserver 127.0.0.1\nnameserver 9.9.9.9\n");
+    service.prepare();
+    t.eq(run.state.download_dns[0].servers[0].server, "9.9.9.9");
+    dns.paths.network_resolv = saved.network_resolv;
+    dns.paths.legacy_network_resolv = saved.legacy_network_resolv;
     stub.restore();
 });
 
