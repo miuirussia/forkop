@@ -58,25 +58,36 @@ controls. */
     padding: 10px;
 
     display: grid;
-    grid-template-columns: auto;
+    grid-template-columns: max-content minmax(0, 1fr);
+    grid-column-gap: 10px;
     grid-row-gap: 10px;
 }
 
+.fkp_diagnostic-page__controls__system-info__title {
+    grid-column: 1 / -1;
+}
+
 .fkp_diagnostic-page__controls__system-info__row {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    grid-column-gap: 5px;
+    display: contents;
 }
 
 /* A version string has nowhere to break, so it may break anywhere. */
 .fkp_diagnostic-page__controls__system-info__row > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem 0.4rem;
     min-width: 0;
     overflow-wrap: anywhere;
 }
 
+.fkp_diagnostic-page__controls__system-info__row > div > span {
+    min-width: 0;
+}
+
 .fkp_diagnostic-page__controls__system-info__badge {
     display: inline-block;
-    margin-left: 0.4rem;
+    flex-shrink: 0;
     padding: 0.1rem 0.35rem;
     border-radius: 0.25rem;
     color: var(--text-color-medium);
