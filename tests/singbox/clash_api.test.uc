@@ -68,6 +68,16 @@ t.test("a SpeedTest round can be scheduled through the dashboard transport", () 
     t.eq(received()[0].line, "POST /proxies/Office%2FDownload/speedtest HTTP/1.0");
 });
 
+t.test("a tunnel absent from the proxy listing can be read by its encoded tag", () => {
+    config(controller.endpoint);
+    let proxy = { type: "Phobos", name: "DirectPL/pl", udp: true, history: [] };
+    controller.reply({ status: 200, body: sprintf("%J", proxy) });
+    received();
+    let result = call([ "clash_api", "GET", "/proxies/DirectPL%2Fpl" ]);
+    t.eq([ result.status, result.reply.status, json(result.reply.body) ], [ 0, 200, proxy ]);
+    t.eq(received()[0].line, "GET /proxies/DirectPL%2Fpl HTTP/1.0");
+});
+
 t.test("the pages' own requests pass, with their methods and bodies", () => {
     config(controller.endpoint);
     controller.reply({ status: 204 });
@@ -179,6 +189,8 @@ t.test("anything else is refused before it reaches the controller", () => {
     received();
     for (let request in [ [ "GET", "/configs", "" ], [ "PUT", "/configs", "{\"mode\":\"global\"}" ], [ "POST", "/proxies", "{\"name\":\"x\"}" ],
         [ "GET", "/proxies/../configs", "" ], [ "PUT", "/proxies/main-out", "{\"name\":\"x\",\"extra\":1}" ], [ "PUT", "/proxies/main-out", "not-json" ],
+        [ "GET", "/proxies/", "" ], [ "GET", "/proxies/..", "" ], [ "GET", "/proxies/.", "" ],
+        [ "GET", "/proxies//main-out", "" ], [ "GET", "/proxies/main-out", "{}" ],
         [ "GET", "/proxies/main-out/delay?url=x&timeout=abc", "" ], [ "DELETE", "/connections", "{\"all\":true}" ],
         [ "GET", "/proxies/main-out/exit", "" ], [ "GET", "/proxies/main-out/exit?timeout=5000&url=https%3A%2F%2Fexample.com", "" ],
         [ "GET", "/group/main/exit?timeout=5000", "" ], [ "GET", "/tailscale?tag=x", "" ], [ "PUT", "/tailscale", "" ],

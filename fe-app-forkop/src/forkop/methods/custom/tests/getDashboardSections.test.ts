@@ -188,6 +188,76 @@ describe('getDashboardSections', () => {
     vi.stubGlobal('fetch', undefined);
   });
 
+  it('renders tunnel cards and URLTest member details when endpoints are absent from the listing', async () => {
+    mocks.getConfigSections.mockResolvedValue([
+      section({ tunnels: ['warp', 'phobos'] }),
+      child('urltest', 'fastest', { name: 'Fastest' }),
+    ]);
+    const warp = proxy('WARP', {
+      name: 'Office/WARP',
+      history: [{ time: '2027-01-02T06:34:28Z', delay: 63 }],
+    });
+    const phobos = proxy('Phobos', {
+      name: 'Office/Phobos',
+      history: [{ time: '2027-01-02T06:34:28Z', delay: 87 }],
+    });
+    setClashProxies({
+      Office: proxy('Selector', {
+        all: ['Office/Fastest', warp.name, phobos.name],
+        now: warp.name,
+      }),
+      'Office/Fastest': proxy('URLTest', {
+        all: [warp.name, phobos.name],
+        now: phobos.name,
+      }),
+    });
+    mocks.clashApi.mockImplementation(async (_method: string, path: string) => {
+      if (path === '/proxies')
+        return clashApiJson(200, { proxies: clashProxies });
+      return clashApiJson(
+        200,
+        path === '/proxies/Office%2FWARP' ? warp : phobos,
+      );
+    });
+
+    const result = await getDashboardSections();
+
+    expect(result.success).toBe(true);
+    expect(result.data[0].outbounds).toMatchObject([
+      {
+        code: 'Office/Fastest',
+        type: 'URLTest',
+        latency: 87,
+        selected: false,
+        urlTestInfo: {
+          outbounds: [
+            { code: phobos.name, type: 'Phobos', latency: 87, selected: true },
+            { code: warp.name, type: 'WARP', latency: 63, selected: false },
+          ],
+        },
+      },
+      {
+        code: warp.name,
+        displayName: 'WARP',
+        type: 'WARP',
+        latency: 63,
+        selected: true,
+      },
+      {
+        code: phobos.name,
+        displayName: 'Phobos',
+        type: 'Phobos',
+        latency: 87,
+        selected: false,
+      },
+    ]);
+    expect(mocks.clashApi.mock.calls.map((call) => call[1]).sort()).toEqual([
+      '/proxies',
+      '/proxies/Office%2FPhobos',
+      '/proxies/Office%2FWARP',
+    ]);
+  });
+
   it('keeps bandwidth results separate from latency and hydrates SpeedTest settings', async () => {
     mocks.getConfigSections.mockResolvedValue([
       section(),

@@ -73,7 +73,7 @@ function allowed(method, path, body) {
         let query = index(path, "?");
         if (query < 0) {
             let link = segments(path, "/proxies/");
-            return length(link) == 2 && link[1] == "link";
+            return length(link) == 1 || (length(link) == 2 && link[1] == "link");
         }
         let target = segments(substr(path, 0, query), "/");
         if (length(target) != 3)

@@ -2174,12 +2174,41 @@ function updateClashApiRuleProviders() {
     CLASH_API_RULE_SET_UPDATE_TIMEOUT_MS
   );
 }
-function getClashApiProxies() {
-  return requestClashApi(
+async function getClashApiProxies() {
+  const response = await requestClashApi(
     "/proxies",
     void 0,
     CLASH_API_FETCH_TIMEOUT_MS
   );
+  if (!response.success || !response.data?.proxies) return response;
+  const proxies = response.data.proxies;
+  const requested = new Set(Object.keys(proxies));
+  let pending = Object.values(proxies);
+  while (pending.length) {
+    const missing = new Set(
+      pending.flatMap((proxy) => [
+        ...proxy.all || [],
+        ...proxy.now ? [proxy.now] : [],
+        ...(proxy.groups || []).flatMap((group) => group.outbounds || [])
+      ]).filter((tag) => tag && !requested.has(tag))
+    );
+    pending = [];
+    await Promise.all(
+      [...missing].map(async (tag) => {
+        requested.add(tag);
+        const member = await requestClashApi(
+          `/proxies/${encodeURIComponent(tag)}`,
+          void 0,
+          CLASH_API_FETCH_TIMEOUT_MS
+        );
+        if (member.success && member.data?.type) {
+          proxies[tag] = member.data;
+          pending.push(member.data);
+        }
+      })
+    );
+  }
+  return response;
 }
 function getClashApiTailscale() {
   return requestClashApi(

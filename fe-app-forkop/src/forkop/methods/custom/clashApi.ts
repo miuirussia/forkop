@@ -391,12 +391,49 @@ export function updateClashApiRuleProviders() {
   );
 }
 
-export function getClashApiProxies() {
-  return requestClashApi<ClashAPI.Proxies>(
+export async function getClashApiProxies() {
+  const response = await requestClashApi<ClashAPI.Proxies>(
     '/proxies',
     undefined,
     CLASH_API_FETCH_TIMEOUT_MS,
   );
+
+  if (!response.success || !response.data?.proxies) return response;
+
+  const proxies = response.data.proxies;
+  const requested = new Set(Object.keys(proxies));
+  let pending = Object.values(proxies);
+
+  // Some cores list endpoints only through GET /proxies/:tag, while groups still
+  // reference them in their membership and selection.
+  while (pending.length) {
+    const missing = new Set(
+      pending
+        .flatMap((proxy) => [
+          ...(proxy.all || []),
+          ...(proxy.now ? [proxy.now] : []),
+          ...(proxy.groups || []).flatMap((group) => group.outbounds || []),
+        ])
+        .filter((tag) => tag && !requested.has(tag)),
+    );
+    pending = [];
+    await Promise.all(
+      [...missing].map(async (tag) => {
+        requested.add(tag);
+        const member = await requestClashApi<ClashAPI.ProxyBase>(
+          `/proxies/${encodeURIComponent(tag)}`,
+          undefined,
+          CLASH_API_FETCH_TIMEOUT_MS,
+        );
+        if (member.success && member.data?.type) {
+          proxies[tag] = member.data;
+          pending.push(member.data);
+        }
+      }),
+    );
+  }
+
+  return response;
 }
 
 export function getClashApiTailscale() {
